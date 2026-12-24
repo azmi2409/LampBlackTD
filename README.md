@@ -1,35 +1,47 @@
 # Lampblack
 
-An original 3D lane defense game for the browser, built with Three.js. You lead one of four peoples of a ruined city, place fighters on a rooftop, and hold off 15 waves of collection machines with a computer ally while two computer rivals try to outlast you. A match takes about 17 minutes at normal speed.
+**[Play it in your browser](https://lampblacktd.vercel.app/)**
 
-The world, names, figures, waves, interface, sounds and music were all made for this game.
+[![The Lampblack title screen: four peoples to choose from, and rooftops with tollgates under a red sky](docs/title.jpg)](https://lampblacktd.vercel.app/)
 
-## Run it
+An original 3D lane defense game, built with Three.js. The Tally bought the sun and switched it off. Now its machines come through the tollgates for the last lamps in the city.
 
-There is no build step and nothing to install. Serve the folder and open it:
+You lead one of four peoples and hold a rooftop for 15 waves. A computer ally holds the roof beside yours, and two computer rivals try to outlast you both. A match takes about 17 minutes at normal speed.
+
+The world, names, figures, sounds and music were all made for this game.
+
+## Play
+
+1. **Place fighters** on your roof before each wave. They battle by themselves.
+2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
+3. **Keep your lamp lit.** A team loses when its lamp goes out. After wave 15, the brighter lamp wins.
+
+![Orc fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
+
+Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom.
+
+Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you've selected, Space pauses, Esc backs out.
+
+## The four peoples
+
+| People | Who they are | Their edge |
+| --- | --- | --- |
+| **Kiln Union**, orcs | Foundry workers with furnaces on their backs | 10% more health |
+| **Vitrine**, elves | Glassmakers dressed in what is left of the windows | Attack and heal 15% faster |
+| **Night Shift**, humans | Tram crews and medics nobody has paid in years | Upgrades cost 10% less |
+| **The Overdue**, undead | The dead who still owed money, and quit | Each gets up once a wave with 22% health |
+
+Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.
+
+## Run it locally
+
+There is no build step and nothing to install. In this folder, run:
 
 ```
 python3 -m http.server 8000
 ```
 
-Then go to http://localhost:8000. The page loads Three.js r149 from jsDelivr (unpkg as a second source) and its fonts from Google Fonts, so it needs a connection.
-
-## Play
-
-Place fighters before each wave and they battle by themselves. Spend oil on upgrades, on pumps for income, or on raiders that join a rival's wave. A team loses when its lamp goes out. After wave 15 the brighter lamp wins.
-
-Drag to look around, pinch or scroll to zoom. Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades, Space pauses, Esc backs out.
-
-## The four peoples
-
-The world: the Tally bought the sun and switched it off. Its collection machines come through the tollgates for the last lamps. Four peoples hold the rooftops, one for each player.
-
-- Kiln Union, orcs: wide foundry workers with clay-red skin and a furnace on the back. 10% more health.
-- Vitrine, elves: tall glassmakers in mirror masks, with green panes on their coats. Attack and heal 15% faster.
-- Night Shift, humans: tram crews in masks and red caps with a lamp. Upgrades cost 10% less.
-- The Overdue, undead: bones dipped in wax, a candle in the ribs, bills pinned on. Each gets up once a wave with 22% health.
-
-All four fill the same six jobs: guard, blade, gunner, burster, mender and breaker.
+Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unpkg as a second source) and its fonts from Google Fonts, so it needs a connection and a browser with WebGL.
 
 ## Code
 
