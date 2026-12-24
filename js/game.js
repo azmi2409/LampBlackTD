@@ -47,7 +47,7 @@ window.startLampblack = () => {
     }
     view.resize(w, h, R, Math.min(devicePixelRatio || 1, dprCap));
   }
-  new ResizeObserver(layout).observe(document.body); new ResizeObserver(layout).observe($('dock'));
+  new ResizeObserver(layout).observe(document.body); new ResizeObserver(layout).observe($('dock')); addEventListener('resize', () => { if (wide.matches || tall) remeasure(); });
 
   /* ---- commands ---- */
   function send(cmd, quiet) {
@@ -70,7 +70,7 @@ window.startLampblack = () => {
         case 'die': if (e.lane === ME && !demo) Sound.play(e.boss ? 'blast' : 'die'); break;
         case 'rise': if (e.lane === ME && !demo) Sound.play('rise'); break;
         case 'blast': if (e.lane === ME) Sound.play('blast'); break;
-        case 'wave': if (demo) break; { const w = WAVES[e.wave - 1]; Sound.play(w.trait === 'Boss' ? 'boss' : 'wave'); Sound.tense = 1; toast(w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } picked = null; type = null; hover = cursor = null; if (tab === 'fight') panel(); break;
+        case 'wave': if (demo) break; { const w = WAVES[e.wave - 1]; Sound.play(w.trait === 'Boss' ? 'boss' : 'wave'); Sound.tense = 1; toast(w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } last = 0; picked = null; type = null; hover = cursor = null; if (tab === 'fight') panel(); break;
         case 'leak': if (e.lane === ME && !demo) { Sound.play('leak'); toast((FOES[e.type] || RAIDERS[e.type]).name + ' got past you', 'bad'); } break;
         case 'bite': if (!demo) { bump(document.querySelector(e.team ? '.them' : '.us'), 'bump'); if (!e.team) Sound.play('bite'); } break;
         case 'raid': if (!demo && S.players[e.from].team === 1 && e.to === ME) toast(S.players[e.from].name + ' sent a ' + RAIDERS[e.type].name + ' at you', 'bad'); break;
@@ -89,6 +89,10 @@ window.startLampblack = () => {
   /* ---- panels ---- */
   const btn = (attrs, html) => `<button ${attrs}>${html}</button>`, pic = (n, s = 132) => `<canvas width="${s}" height="${s}" data-pic="${n}"></canvas>`;
   const num = n => Math.round(n);
+  // On wide screens the panel keeps the height of its tallest view, so the tabs and Start wave stay under the pointer.
+  const wide = matchMedia('(min-width: 641px) and (min-height: 521px)'); let tall = 0;
+  function steady(box) { box.style.minHeight = ''; if (!wide.matches) return; tall = Math.max(tall, box.offsetHeight); box.style.minHeight = tall + 'px'; }
+  function remeasure() { tall = 0; if (!playing) return; const was = [tab, picked]; picked = null; for (tab of ['raid', 'mill', 'fight']) panel(); [tab, picked] = was; panel(); }
   function panel() {
     const box = $('panel'), p = S.players[ME], f = picked && S.units.find(u => u.id === picked && u.f);
     document.querySelectorAll('#tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.t === tab));
@@ -98,7 +102,7 @@ window.startLampblack = () => {
       box.className = 'pick'; box.innerHTML = `<div class="one">${pic(p.people + '_' + f.type, 168)}<div><h2>${v.name}, level ${L}</h2><p><b>${v.kind}</b>, reach ${v.reach}, aggro ${v.aggro}.<br>${numbers(v)}</p><p>${nx ? `<b>Level ${L + 1}:</b> ${nx.hp} health, ${nx.heal ? nx.heal + ' healing' : nx.dmg + ' damage'}${nx.hasSkill ? ' and a skill' : ''}.` : `<b>Skill:</b> ${v.skill}`}</p></div></div>
         <div class="row">${btn(`class="main" id="upB" data-cost="${L < 3 ? up : ''}" ${L > 2 ? 'disabled' : ''}`, L < 3 ? `Upgrade for ${up}` : 'Top level')}${btn('id="sellB"', `Sell for ${Sim.refund(S, f)}`)}${btn('id="moreB" aria-haspopup="dialog"', 'Details')}${btn('id="backB"', 'Done')}</div>`;
       $('moreB').onclick = () => guide('fight', f.type, p.people);
-      $('upB').onclick = () => { send({ k: 'up', id: f.id }); panel(); }; $('sellB').onclick = () => { send({ k: 'sell', id: f.id }); picked = null; panel(); }; $('backB').onclick = () => { picked = null; panel(); };
+      $('upB').onclick = () => { send({ k: 'up', id: f.id }); panel(); }; $('sellB').onclick = () => { send({ k: 'sell', id: f.id }); last = 0; picked = null; panel(); }; $('backB').onclick = () => { last = 0; picked = null; panel(); };
     } else if (tab === 'fight') {
       box.className = 'fight'; const fighting = S.phase === 'battle';
       box.innerHTML = `<div class="cards">${Object.entries(FIGHTERS).map(([k, d]) => btn(`class="card${type === k ? ' on' : ''}" data-f="${k}" data-cost="${d.cost}" aria-pressed="${type === k}"`, `${pic(p.people + '_' + k)}<span>${unit(k)}<b>${d.cost} <em>${Info.fighter(k, p.people, 1).kind}</em></b></span>`)).join('')}</div>
@@ -118,10 +122,10 @@ window.startLampblack = () => {
       box.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { target = +b.dataset.to; panel(); });
       box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const k = b.dataset.r; if (send({ k: 'raid', type: k, target }).ok) { sentLast = k; panel(); const v = Info.raider(k, Math.min(CFG.WAVES, lands)); $('say').textContent = `${v.name} is on its way to ${S.players[target].name}. ${v.kind}${v.fly ? ', flies' : ''}, ${v.hp} health, ${v.dmg} damage.`; } });
     }
-    paintAll(box); refresh();
+    paintAll(box); refresh(); steady(box);
   }
   const numbers = v => `${v.hp} health, ${v.heal ? `heals ${v.heal}` : `${v.dmg} damage`} every ${v.every}.${v.hits === 'Ground only' ? ' No flyers.' : ''}`;
-  const brief = v => `<b>${v.kind}</b>, reach ${v.reach}, aggro ${v.aggro}.<br>${numbers(v)}`;
+  const brief = v => `<b>${v.kind}</b>, reach ${v.reach}, aggro ${v.aggro}. <br>${numbers(v)}`;
   let sentLast = 'bat';
 
   /* ---- unit details: a sheet with three lists. The match waits while it is open. ---- */
@@ -180,7 +184,8 @@ window.startLampblack = () => {
     put('nextName', `${b ? 'Next' : 'Now'}: ${list}`); put('nextTip', `${w.trait}. ${w.tip}` + (inc && b ? ` Plus ${inc} ${inc === 1 ? 'raider' : 'raiders'}.` : ''));
     if (shown.pic !== w.u[0][0]) { shown.pic = w.u[0][0]; paint($('nextPic'), shown.pic); }
     const go = b ? (p.ready ? 'Starting…' : 'Start wave') : 'In battle'; put('go', go); $('go').classList.toggle('wait', !b || p.ready); $('go').disabled = !b || p.ready;
-    document.querySelectorAll('#panel [data-cost]').forEach(el => { if (el.dataset.cost) { const poor = p.brass < +el.dataset.cost; el.classList.toggle('poor', poor); if (el.classList.contains('main')) el.disabled = poor || (el.id === 'upB' && !b); } });
+    // Fighters can only be placed between waves, so their cards are dim in battle.
+    document.querySelectorAll('#panel [data-cost]').forEach(el => { if (el.dataset.cost) { const poor = p.brass < +el.dataset.cost; el.classList.toggle('poor', poor || (!!el.dataset.f && !b)); if (el.classList.contains('main')) el.disabled = poor || (el.id === 'upB' && !b); } });
     const sb = $('sellB'); if (sb) sb.disabled = !b;
   }
 
@@ -221,8 +226,8 @@ window.startLampblack = () => {
   });
 
   /* ---- buttons ---- */
-  $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; Sound.play('tap'); tab = b.dataset.t; type = picked = null; panel(); };
-  $('go').onclick = () => { if (!S.units.some(u => u.f && u.lane === ME)) return toast('Place a fighter first, or your lamp takes the whole wave.', 'bad'); send({ k: 'ready' }); type = picked = null; panel(); };
+  $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; Sound.play('tap'); tab = b.dataset.t; last = 0; type = picked = null; panel(); };
+  $('go').onclick = () => { if (!S.units.some(u => u.f && u.lane === ME)) return toast('Place a fighter first, or your lamp takes the whole wave.', 'bad'); send({ k: 'ready' }); last = 0; type = picked = null; panel(); };
   $('views').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { Sound.play('tap'); look(b.dataset.v); } };
   $('speed').onclick = () => { pref.speed = pref.speed % 3 + 1; prefs(); };
   $('sound').onclick = () => { pref.sound = !pref.sound; prefs(); Sound.start(); Sound.play('tap'); };
@@ -254,7 +259,7 @@ window.startLampblack = () => {
   function begin(state) {
     S = state; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
     $('menu').hidden = true; $('over').hidden = true; $('paused').hidden = true; document.body.classList.remove('menu'); $('toasts').textContent = '';
-    Sound.start(); Sound.tense = S.phase === 'battle'; panel(); layout(); look('mine'); prefs();
+    Sound.start(); Sound.tense = S.phase === 'battle'; remeasure(); layout(); look('mine'); prefs();
   }
   function home() {
     playing = false; demo = true; S = Sim.solo((Math.random() * 1e9) | 0, 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
