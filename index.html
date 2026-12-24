@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lampblack</title>
+<meta name="claude:search" content="Lampblack is a dark, dystopian 3D lane defense game played in the browser. You lead one of four peoples of a ruined city (orcs, elves, humans or undead), place fighters on a rooftop, watch them hold off 15 waves of collection machines, pump oil for income and send raiders at two computer rivals, with a computer ally beside you. Smoky red sky, concrete, lamplight. Also: tower defense, auto battler, income wars, 2v2. Earlier name: Springhold.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Saira+Stencil+One&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="menu">
+<canvas id="stage" aria-label="The rooftops. Tap a tile to place or pick a fighter, drag to look around, pinch to zoom."></canvas>
+
+<header id="top">
+  <div id="clock"><b id="waveNo">Wave 1 of 15</b><span id="phase">Build time 0:45</span></div>
+  <div id="cores">
+    <div class="core us"><span>Your lamp</span><i><u id="coreA"></u></i><b id="coreAn">1200</b></div>
+    <div class="core them"><span>Rival lamp</span><i><u id="coreB"></u></i><b id="coreBn">1200</b></div>
+  </div>
+  <nav id="tools" aria-label="Game controls">
+    <button id="viewB" aria-label="Change what you look at">View: You</button>
+    <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+    <button id="speed" aria-label="Game speed">1×</button>
+    <button id="sound" aria-label="Sound on" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wv" d="M14.5 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+    <button id="help" aria-label="How to play">?</button>
+  </nav>
+</header>
+<div id="info">
+  <div id="purse" title="Oil now, and what each wave pays you"><b id="oil">0</b><span id="income">+0 a wave</span></div>
+  <button id="nextUp" aria-haspopup="dialog"><canvas id="nextPic" width="88" height="88"></canvas><span class="tx"><b id="nextName"></b><span id="nextTip"></span></span></button>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<nav id="views" aria-label="Look at">
+  <button data-v="mine" class="on">You</button><button data-v="ally">Juno</button><button data-v="core">Lamp</button><button data-v="rival1">Orrin</button><button data-v="rival2">Vesper</button>
+</nav>
+
+<section id="dock" aria-label="Spend your oil">
+  <div id="tabs" role="tablist">
+    <button role="tab" data-t="fight" aria-selected="true">Fighters</button><button role="tab" data-t="mill">Pumps</button><button role="tab" data-t="raid">Raiders</button>
+    <button id="go">Start wave</button>
+  </div>
+  <div id="panel"></div>
+</section>
+
+<main id="menu" class="sheet">
+  <h1>Lampblack</h1>
+  <p class="lead">The Tally bought the sun and switched it off. Now its machines are coming for the last lamps in the city.</p>
+  <div id="kin" role="radiogroup" aria-label="Your people"></div>
+  <p id="kinSay"></p>
+  <button id="kinMore" aria-haspopup="dialog">See their fighters</button>
+  <p class="rule"><b>How it works:</b> place fighters before each wave and they battle by themselves. Spend oil on upgrades, on pumps for income, or on raiders for your rivals. A team loses when its lamp goes out. After wave 15, the brighter lamp wins.</p>
+  <div id="mode" role="radiogroup" aria-label="Rivals"><button role="radio" data-m="easy">Gentle</button><button role="radio" data-m="normal">Fair</button><button role="radio" data-m="hard">Fierce</button></div>
+  <div class="acts"><button id="play" class="big" disabled>Lighting up…</button><button id="resume" class="plain" hidden>Continue</button></div>
+  <p id="fail" hidden></p>
+</main>
+
+<div id="over" class="sheet" hidden></div>
+<div id="paused" hidden><div class="sheet" id="pauseCard"></div></div>
+<div id="guide" role="dialog" aria-label="Unit details" hidden><div class="sheet" id="guideCard"></div></div>
+
+<script src="js/boot.js"></script>
+</body>
+</html>

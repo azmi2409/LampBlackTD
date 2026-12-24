@@ -1,0 +1,217 @@
+/* Lampblack: draws a match. Reads the state, never changes it. */
+(function (root) {
+  'use strict';
+  const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, W = root.World;
+  const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
+  const FLY = { eye: 0.75, bat: 0.7 }, FOE = new T.Color('#ff3b30'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), CAP = 120;
+
+  class View {
+    constructor(canvas, opts) {
+      const r = this.r = new T.WebGLRenderer(Object.assign({ canvas, antialias: true, powerPreference: 'high-performance' }, opts));
+      r.outputEncoding = T.LinearEncoding;
+      this.scene = new T.Scene(); this.scene.fog = new T.Fog('#4a2a22', 48, 190);
+      this.cam = new T.PerspectiveCamera(36, 1, 0.5, 420);
+      this.scene.add(new T.HemisphereLight('#b9b2c4', '#6a4a3e', 0.82));
+      const sun = new T.DirectionalLight('#ffc79a', 0.5); sun.position.set(7, 12, 6); this.scene.add(sun);
+      this.world = W.build(this.scene);
+      this.t = 0; this.look = new Map(); this.ghosts = []; this.beams = []; this.waves = []; this.shake = 0;
+      this.mat = M.creatureMaterial(); this.ink = M.outlineMaterial(); this.kinds = {};
+      this.initExtras(); this.ash();
+      this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.pan = { x: 0, z: 0, zoom: 1 }; this.spot = 'mine'; this.goal = null; this.at = null;
+      this.dpr = 1; this.slow = 0;
+    }
+    kind(name) {
+      if (this.kinds[name]) return this.kinds[name];
+      const g = M.model(name).clone(), anim = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), tint = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4);
+      anim.setUsage(T.DynamicDrawUsage); tint.setUsage(T.DynamicDrawUsage); g.setAttribute('iAnim', anim); g.setAttribute('iTint', tint);
+      const a = new T.InstancedMesh(g, this.mat, CAP), b = new T.InstancedMesh(g, this.ink, CAP); b.instanceMatrix = a.instanceMatrix; a.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      a.frustumCulled = b.frustumCulled = false; b.renderOrder = -1; this.scene.add(b, a);
+      return (this.kinds[name] = { a, b, anim, tint, n: 0 });
+    }
+    initExtras() {
+      const inst = (g, mat, n) => { const m = new T.InstancedMesh(g, mat, n); m.frustumCulled = false; m.count = 0; this.scene.add(m); return m; };
+      const flatRing = (a, b) => new T.RingGeometry(a, b, 36).rotateX(-Math.PI / 2);
+      this.shadow = inst(new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#0b090c', transparent: true, opacity: 0.45, depthWrite: false }), 420);
+      this.tiles = inst(new T.PlaneGeometry(1.14, 1.14).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#c8f07a', transparent: true, opacity: 0.42, depthWrite: false }), 42);
+      // Every fighter and machine stands on a ring in its side's color, so both read at a glance in the dark
+      this.pads = inst(flatRing(0.82, 1), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }), 420);
+      this.pick = new T.Mesh(flatRing(0.56, 0.7), new T.MeshBasicMaterial({ color: '#c8f07a', transparent: true, opacity: 0.95, depthWrite: false })); this.reach = new T.Mesh(flatRing(0.965, 1), new T.MeshBasicMaterial({ color: '#f1e7d2', transparent: true, opacity: 0.7, depthWrite: false }));
+      this.aggro = new T.Mesh(flatRing(0.975, 1), new T.MeshBasicMaterial({ color: '#ffb03c', transparent: true, opacity: 0.6, depthWrite: false })); // how near a melee fighter lets machines come before it moves
+      this.pick.visible = this.reach.visible = this.aggro.visible = false; this.scene.add(this.pick, this.reach, this.aggro);
+      this.corks = inst(M.cyl(0.09, 0.13, 0.26, 8).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffc86a' }), 160);
+      this.orbs = inst(M.sph(0.14, 9, 7), new T.MeshBasicMaterial({ color: '#b8f5a0' }), 80);
+      this.notes = inst(M.tor(0.2, 0.05, Math.PI * 2, 14).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#dff59a' }), 80);
+      this.spools = inst(M.cyl(0.14, 0.14, 0.12, 8), new T.MeshBasicMaterial({ color: '#ff5a48' }), 100);
+      this.beam = inst(M.cyl(0.07, 0.07, 1, 6), new T.MeshBasicMaterial({ color: '#e8ffb8', transparent: true, opacity: 0.95 }), 24);
+      // Health bars: camera-facing quads
+      const q = new T.PlaneGeometry(1, 1), g = new T.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
+      this.hpA = new T.InstancedBufferAttribute(new Float32Array(420 * 4), 4); this.hpB = new T.InstancedBufferAttribute(new Float32Array(420 * 2), 2); g.setAttribute('iA', this.hpA); g.setAttribute('iB', this.hpB);
+      this.hp = new T.Mesh(g, new T.ShaderMaterial({ depthTest: false, transparent: true,
+        vertexShader: 'attribute vec4 iA; attribute vec2 iB; varying vec2 u; varying vec2 k; void main(){ u = uv; k = vec2(iA.w, iB.y); vec4 p = modelViewMatrix * vec4(iA.xyz, 1.); p.xy += position.xy * vec2(iB.x, .15); gl_Position = projectionMatrix * p; }',
+        fragmentShader: 'varying vec2 u; varying vec2 k; void main(){ vec2 e = min(u, 1. - u); float b = step(.18, e.y) * step(.035, e.x); vec3 on = k.y > .5 ? vec3(.42,.85,.70) : vec3(1.,.33,.26); vec3 c = mix(vec3(.03,.025,.035), u.x < k.x ? on : vec3(.26,.22,.25), b); gl_FragColor = vec4(c, .95); }' }));
+      this.hp.frustumCulled = false; this.hp.renderOrder = 20; this.scene.add(this.hp);
+      // Shockwave rings
+      const rg = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), g2 = new T.InstancedBufferGeometry(); g2.index = rg.index; g2.setAttribute('position', rg.attributes.position); g2.setAttribute('uv', rg.attributes.uv);
+      this.rA = new T.InstancedBufferAttribute(new Float32Array(60 * 4), 4); this.rB = new T.InstancedBufferAttribute(new Float32Array(60 * 4), 4); g2.setAttribute('iA', this.rA); g2.setAttribute('iB', this.rB);
+      this.ring = new T.Mesh(g2, new T.ShaderMaterial({ transparent: true, depthWrite: false,
+        vertexShader: 'attribute vec4 iA, iB; varying vec2 u; varying vec4 k; void main(){ u = uv * 2. - 1.; k = iB; gl_Position = projectionMatrix * viewMatrix * vec4(iA.xyz + position * iA.w, 1.); }',
+        fragmentShader: 'varying vec2 u; varying vec4 k; void main(){ float r = length(u), p = k.w; float a = smoothstep(p, p - .1, r) * smoothstep(p - .42, p, r); gl_FragColor = vec4(k.rgb, a * (1.05 - p)); }' }));
+      this.ring.frustumCulled = false; this.scene.add(this.ring);
+      // Sparks
+      const n = this.sparkN = 520, pg = new T.BufferGeometry(); this.sp = Array.from({ length: n }, () => ({ l: 0 })); this.sI = 0;
+      this.sP = new T.BufferAttribute(new Float32Array(n * 3), 3); this.sC = new T.BufferAttribute(new Float32Array(n * 4), 4); pg.setAttribute('position', this.sP); pg.setAttribute('aC', this.sC);
+      this.sparks = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 600 } },
+        vertexShader: 'attribute vec4 aC; varying vec3 c; uniform float k; void main(){ c = aC.rgb; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = aC.w * k / -p.z; }',
+        fragmentShader: 'varying vec3 c; void main(){ vec2 u = gl_PointCoord - .5; if (dot(u, u) > .24) discard; gl_FragColor = vec4(c * (dot(u, u) > .13 ? .72 : 1.), 1.); }' }));
+      this.sparks.frustumCulled = false; this.scene.add(this.sparks);
+    }
+    ash() { const n = 90, g = new T.BufferGeometry(), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([Math.random(), Math.random(), Math.random()], i * 3); g.setAttribute('position', new T.BufferAttribute(a, 3)); this.dust = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, c: { value: new T.Vector3() }, k: { value: 600 } },
+        vertexShader: 'uniform float t, k; uniform vec3 c; varying float a; void main(){ vec3 p = position; p = fract(p + vec3(t * .012 + sin(t * .3 + p.y * 9.) * .01, t * .03, t * .008)); vec3 w = c + (p - vec3(.5, 0., .5)) * vec3(26., 11., 30.); a = sin(p.y * 3.14) * (.35 + .65 * fract(position.x * 7.)); vec4 q = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * q; gl_PointSize = .09 * k / -q.z; }',
+        fragmentShader: 'varying float a; void main(){ vec2 u = gl_PointCoord - .5; gl_FragColor = vec4(1., .55, .3, smoothstep(.25, .05, dot(u, u)) * a * .8); }' })); this.dust.frustumCulled = false; this.scene.add(this.dust); }
+    spark(p, color, n, sp, size, up) {
+      const c = new T.Color(color);
+      for (let i = 0; i < n; i++) { const s = this.sp[this.sI = (this.sI + 1) % this.sparkN], a = Math.random() * 6.28, v = sp * (0.4 + Math.random() * 0.6); Object.assign(s, { x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * v, vy: (up || 2.5) * (0.4 + Math.random()), vz: Math.sin(a) * v, l: 0.45 + Math.random() * 0.35, s: size * (0.6 + Math.random() * 0.7), r: c.r, g: c.g, b: c.b }); }
+    }
+    wave(p, color, rad, dur, y) { if (this.waves.length < 60) this.waves.push({ x: p.x, y: y || 0.16, z: p.z, c: new T.Color(color), rad, dur, t: 0 }); }
+
+    /* ---- camera ---- */
+    resize(w, h, rect, dpr) {
+      this.w = w; this.h = h; this.rect = rect; this.dpr = dpr || this.dpr;
+      this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h;
+      this.cam.setViewOffset(w, h, w / 2 - (rect.x + rect.w / 2), h / 2 - (rect.y + rect.h / 2), w, h); this.cam.updateProjectionMatrix();
+      this.sparks.material.uniforms.k.value = h * this.dpr / (2 * Math.tan(this.cam.fov * Math.PI / 360)); this.goal = this.fit(this.spot);
+      if (!this.at) this.at = { ...this.goal };
+    }
+    fit(name) { // on a short screen, give up some of the path so the tiles stay big enough to tap
+      if (!['mine', 'ally', 'rival1', 'rival2'].includes(name)) return this.fitTo(name, 0);
+      const tall = this.rect.h > this.rect.w * 1.05; let g;
+      for (const y0 of tall ? [-0.5, 1.5, 3.5, 5.5] : [2.6, 4.6, 6.4]) { g = this.fitTo(name, y0, tall); const px = C.CELL * this.h / (2 * Math.tan(this.cam.fov * Math.PI / 360) * g.d); if (px >= 46) break; }
+      return g;
+    }
+    fitTo(name, y0, tall) { // closest camera that keeps the chosen place inside the free part of the screen
+      const lane = { mine: 0, ally: 1, rival1: 2, rival2: 3 }[name], pts = [], v = new T.Vector3();
+      let cx, cz, pitch, yaw = 0;
+      if (lane != null) {
+        for (const x of [-4.5, 4.5]) for (const y of [y0, C.GRID_Y + C.ROWS * C.CELL + (tall ? 1.3 : 0.6)]) pts.push(W.toWorld(lane, x, y));
+        pitch = tall ? 0.98 : 0.86; if (lane > 1) yaw = Math.PI;
+      } else {
+        const team = name === 'core2' ? 1 : 0, c = W.corePos(team), s = team ? -1 : 1; if (team) yaw = Math.PI;
+        for (const x of [-6, 6]) for (const z of [-7, 4.5]) pts.push(new T.Vector3(c.x + x, z > 0 ? 0 : 0, c.z + z * s)); pts.push(new T.Vector3(c.x, 7.4, c.z)); pitch = 0.62;
+      }
+      cx = (Math.min(...pts.map(p => p.x)) + Math.max(...pts.map(p => p.x))) / 2; cz = (Math.min(...pts.map(p => p.z)) + Math.max(...pts.map(p => p.z))) / 2;
+      const cam = this.cam.clone(), R = this.rect, ok = d => {
+        this.place(cam, { x: cx, z: cz, d, pitch, yaw }); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+        let lo = 1e9, hi = -1e9; const fine = pts.every(p => { v.copy(p).project(cam); const x = (v.x + 1) / 2 * this.w, y = (1 - v.y) / 2 * this.h; lo = Math.min(lo, y); hi = Math.max(hi, y); return x > R.x + 2 && x < R.x + R.w - 2; });
+        return { fine: fine && hi - lo < R.h - 4, mid: (lo + hi) / 2 };
+      };
+      let a = 6, b = 160; for (let i = 0; i < 22; i++) { const m = (a + b) / 2; ok(m).fine ? b = m : a = m; }
+      // Slide along the ground until the place sits in the middle of the free area.
+      const s = yaw ? -1 : 1; for (let i = 0; i < 6; i++) { const e = ok(b).mid - (R.y + R.h / 2); cz += s * e * b * 2 * Math.tan(this.cam.fov * Math.PI / 360) / this.h / Math.sin(pitch); }
+      return { x: cx, z: cz, d: b, pitch, yaw };
+    }
+    place(cam, g) { cam.position.set(g.x + Math.sin(g.yaw) * Math.cos(g.pitch) * g.d, Math.sin(g.pitch) * g.d, g.z + Math.cos(g.yaw) * Math.cos(g.pitch) * g.d); cam.lookAt(g.x, 0, g.z); }
+    focus(name, jump) { this.spot = name; this.pan = { x: 0, z: 0, zoom: 1 }; this.goal = this.fit(name); if (jump) this.at = { ...this.goal }; }
+    drag(dx, dy) { const k = this.at.d * this.pan.zoom * 2 * Math.tan(this.cam.fov * Math.PI / 360) / this.h, s = Math.cos(this.at.yaw); this.pan.x = Math.max(-26, Math.min(26, this.pan.x - dx * k * s)); this.pan.z = Math.max(-34, Math.min(20, this.pan.z - dy * k * s / Math.sin(this.at.pitch))); }
+    zoom(f) { this.pan.zoom = Math.max(0.45, Math.min(2.4, this.pan.zoom * f)); }
+    ground(px, py) { const v = new T.Vector3(px / this.w * 2 - 1, 1 - py / this.h * 2, 0.5).unproject(this.cam).sub(this.cam.position), k = -this.cam.position.y / v.y; return k > 0 ? v.multiplyScalar(k).add(this.cam.position) : null; }
+    cell(px, py) { // the tile on the player's own lane under a screen point
+      const p = this.ground(px, py); if (!p) return null;
+      const c = Math.floor((p.x + W.LANE_X + C.HALF_W) / C.CELL), r = Math.floor((p.z - W.Z0 - C.GRID_Y) / C.CELL);
+      return c >= 0 && c < C.COLS && r >= 0 && r < C.ROWS ? { c, r } : null;
+    }
+    screen(p) { const v = p.clone().project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, on: v.z < 1 }; }
+
+    /* ---- events from the rules ---- */
+    event(e, S) {
+      const at = (x, y, h) => { const p = W.toWorld(e.lane, x, y); p.y = h == null ? 0.5 : h; return p; }, L = this.look;
+      switch (e.e) {
+        case 'atk': { const l = L.get(e.id); if (l) l.atk = 1; break; }
+        case 'hit': { const l = L.get(e.id); if (l) { l.flash = 1; if (l.p && Math.random() < 0.5) this.spark({ x: l.p.x, y: l.p.y + 0.5, z: l.p.z }, e.by === 'ring' ? '#dff59a' : '#ffc86a', 2, 1.6, 0.11); } break; }
+        case 'die': { const l = L.get(e.id); if (l && l.p) { this.ghosts.push({ name: l.name, p: l.p.clone(), yaw: l.yaw, s: l.s, t: 0, tint: l.tint, lv: l.lv }); const p = { x: l.p.x, y: l.p.y + 0.4, z: l.p.z }; this.spark(p, e.f ? '#ffc86a' : '#ff5a48', e.boss ? 60 : 7, e.boss ? 5 : 2.4, e.boss ? 0.32 : 0.17, e.boss ? 6 : 3); this.spark(p, '#8f8c90', e.boss ? 40 : 4, 2, 0.14); if (e.boss) { this.wave(p, '#ffe2a0', 5, 0.8); this.shake = 0.5; } } L.delete(e.id); break; }
+        case 'chime': this.wave(at(e.x, e.y), '#dff59a', 2.0, 0.42); break;
+        case 'slam': this.wave(at(e.x, e.y), '#ff8a5a', 1.9, 0.4); this.spark(at(e.x, e.y, 0.1), '#8f8679', 5, 2.4, 0.16); break;
+        case 'steam': this.wave(at(e.x, e.y), '#ffffff', 2.2, 0.55); this.spark(at(e.x, e.y, 0.9), '#ffffff', 9, 1.6, 0.26, 3.4); break;
+        case 'stun': this.wave(at(e.x, e.y), '#ffe08a', 1.5, 0.35); this.spark(at(e.x, e.y, 1), '#ffc86a', 6, 2, 0.15); break;
+        case 'crit': this.spark(at(e.x, e.y, 0.7), '#ff7a9a', 8, 3, 0.15); break;
+        case 'ring': this.wave(at(e.x, e.y), '#ffc86a', 3.9, 0.7); this.wave(at(e.x, e.y), '#ffffff', 3.0, 0.9); this.shake = 0.22; break;
+        case 'blast': this.wave(at(e.x, e.y), '#ff9a3c', 2.5, 0.45); this.spark(at(e.x, e.y), '#ff9a3c', 22, 4, 0.26, 4); this.shake = Math.max(this.shake, 0.18); break;
+        case 'heal': { const a = L.get(e.id), b = L.get(e.to); if (a && b && a.p && b.p) { this.beams.push({ a: a.p.clone().setY(a.p.y + 0.8), b: b.p.clone().setY(b.p.y + 0.6), t: 0.2, dur: 0.2, w: 0.45 }); this.spark({ x: b.p.x, y: b.p.y + 0.5, z: b.p.z }, '#b8f5a0', 4, 0.8, 0.13, 2.6); a.atk = 0.6; } break; }
+        case 'zap': { const l = L.get(e.id), c = W.corePos(e.team); if (l && l.p) { c.y = 3; this.beams.push({ a: c, b: l.p.clone().setY(l.p.y + 0.4), t: 0.22, dur: 0.22, w: 1.5 }); this.spark({ x: l.p.x, y: l.p.y + 0.4, z: l.p.z }, '#ffe2a0', 6, 2.4, 0.16); } break; }
+        case 'bite': { const c = W.corePos(e.team); c.y = 1.4; this.spark(c, '#ff6a4a', 16, 3.6, 0.24, 4.5); this.wave(c, '#ff8a6a', 4.4, 0.6); if (e.team === 0) this.shake = Math.max(this.shake, 0.14); this.coreHit = this.coreHit || [0, 0]; this.coreHit[e.team] = 1; break; }
+        case 'build': case 'up': { const p = at(e.x, e.y, 0.3); this.wave(p, e.e === 'up' ? '#ffc86a' : '#f1e7d2', 1.3, 0.4); this.spark(p, e.e === 'up' ? '#ffc86a' : '#c9bda0', e.e === 'up' ? 14 : 6, 2, 0.15, 3.4); const l = L.get(e.id); if (l) l.pop = 0; break; }
+        case 'rise': this.wave(at(e.x, e.y), '#ff86a8', 1.5, 0.5); this.spark(at(e.x, e.y, 0.4), '#ff86a8', 12, 1.4, 0.15, 3.6); break;
+        case 'sell': this.spark(at(e.x, e.y), '#ffc86a', 10, 1.8, 0.15, 3); break;
+      }
+    }
+
+    /* ---- one frame ---- */
+    draw(S, dt, alpha, ui) {
+      this.t += dt; const t = this.t, look = this.look, v = new T.Vector3(), m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), sc = new T.Vector3();
+      const battle = S.phase === 'battle'; this.world.tick(t, battle && S.queue.length ? 1 : 0);
+      for (const k in this.kinds) this.kinds[k].n = 0;
+      let sh = 0, hp = 0, pad = 0; const seen = new Set();
+      const add = (name, p, yaw, s, anim, tint, lv) => {
+        const K = this.kind(name); if (K.n >= CAP) return; const i = K.n++;
+        q.setFromAxisAngle(up, yaw); m4.compose(p, q, sc.set(s, s, s)); m4.toArray(K.a.instanceMatrix.array, i * 16); K.anim.array.set(anim, i * 4); K.tint.array.set([tint.r, tint.g, tint.b, lv], i * 4);
+      };
+      const shade = (x, z, r) => { if (sh < 420) { m4.makeScale(r, 1, r).setPosition(x, 0.115, z); this.shadow.setMatrixAt(sh++, m4); } };
+      // The other pair of islands is out of sight unless the camera looks that way.
+      const side = /rival|core2/.test(this.spot) ? 1 : 0, all = !ui || ui.title || Math.abs(this.pan.z) > 6 || this.pan.zoom > 1.25 || Math.abs(this.goal.yaw - this.at.yaw) > 0.05 || Math.abs(this.goal.z - this.at.z) > 3;
+      for (const u of S.units) {
+        if (u.dead || !all && u.lane >> 1 !== side) continue; seen.add(u.id);
+        const team = u.lane >> 1; let l = look.get(u.id);
+        if (!l) look.set(u.id, l = { ph: u.id * 1.7, atk: 0, flash: 0, walk: 0, yaw: null, pop: u.f ? 0 : 0.55, p: new T.Vector3() });
+        const d = S_.defOf(u), name = u.f ? u.people + '_' + u.type : u.type, k = Math.max(0, Math.min(1, alpha));
+        let fx = u.fx || 0, fy = u.fy == null ? (u.f ? -1 : 1) : u.fy, moving = u.moving && battle;
+        if (u.run > 0) { W.bridge(u.lane, u.run, u.rx || 0, v); W.bridge(u.lane, Math.min(1, u.run + 0.03), u.rx || 0, l.p2 || (l.p2 = new T.Vector3())); fx = l.p2.x - v.x; fy = l.p2.z - v.z; if (team) { fx = -fx; fy = -fy; } moving = true; }
+        else W.toWorld(u.lane, u.px + (u.x - u.px) * k, u.py + (u.y - u.py) * k, v);
+        let yaw = Math.atan2(fx, fy) + (team ? Math.PI : 0); if (l.yaw == null) l.yaw = yaw; let dy = (yaw - l.yaw) % 6.283; if (dy > 3.1416) dy -= 6.283; if (dy < -3.1416) dy += 6.283; l.yaw += dy * Math.min(1, dt * 11);
+        l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); l.atk = Math.max(0, l.atk - dt * 5); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
+        const lift = FLY[u.type] || 0, pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
+        l.s = (u.f ? [1.16, 1.28, 1.42][u.lvl - 1] : 1.14) * pop; l.lv = u.f ? u.lvl : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0];
+        l.p.set(v.x, v.y + 0.08 + lift + (lift ? Math.sin(l.ph * 0.6) * 0.08 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);
+        const still = u.stun > 0 ? 0 : 1; l.name = name; add(name, l.p, l.yaw + (u.stun > 0 ? Math.sin(t * 40) * 0.08 : 0), l.s, [still ? l.ph : l.ph0 || l.ph, l.walk, Math.sin(l.atk * Math.PI), Math.min(1, l.flash)], l.tint, l.lv);
+        shade(v.x, v.z, d.r * (lift > 0.3 ? 0.8 : 1.12) * l.s);
+        if (pad < 420) { const q_ = d.r * 1.3 * l.s; m4.makeScale(q_, 1, q_).setPosition(v.x, v.y + 0.125, v.z); this.pads.setMatrixAt(pad, m4); this.pads.setColorAt(pad++, u.f ? u.stun > 0 ? STUN : TEAM[team] : u.from >= 0 ? HIRE : FOE); }
+        if ((u.hp < u.max - 0.5 || d.boss) && battle && hp < 420) { this.hpA.array.set([v.x, l.p.y + (d.boss ? 3.7 : lift > 0.3 ? 1.15 : 1.5) * l.s, v.z, Math.max(0, u.hp / u.max)], hp * 4); this.hpB.array.set([d.boss ? 2.6 : 0.85, u.f ? 1 : 0], hp * 2); hp++; }
+      }
+      for (const id of look.keys()) if (!seen.has(id)) look.delete(id);
+      this.ghosts = this.ghosts.filter(g => { g.t += dt * 3.2; if (g.t >= 1) return false; const s = g.s * (1 - g.t * g.t); g.p.y += dt * 1.2; if (g.name) add(g.name, g.p, g.yaw + g.t * 4, s, [0, 0, 0, 1 - g.t], g.tint, g.lv); return true; });
+      for (const p of S.players) if (all || p.team === side) for (let i = 0; i < p.mills; i++) { W.millSpot(p.id, i, v); v.y = 0.02; add('mill', v, p.team ? Math.PI : 0, 1.25, [t * 3 + i, 0, 0, 0], TEAM[p.team], 1); shade(v.x, v.z, 0.6); }
+      if (ui && ui.ghost && ui.ghost.cell) { W.toWorld(0, S_.cellX(ui.ghost.cell.c), S_.cellY(ui.ghost.cell.r), v); v.y = 0.15 + Math.abs(Math.sin(t * 4)) * 0.1; add(S.players[0].people + '_' + ui.ghost.type, v, Math.PI, 1.02, [t * 3, 0, 0, 0.35], TRIM[0], 1); }
+      for (const k in this.kinds) { const K = this.kinds[k]; K.a.count = K.b.count = K.n; K.a.visible = K.b.visible = K.n > 0; if (K.n) { K.a.instanceMatrix.needsUpdate = K.anim.needsUpdate = K.tint.needsUpdate = true; } }
+      this.pads.count = pad; this.pads.instanceMatrix.needsUpdate = true; if (this.pads.instanceColor) this.pads.instanceColor.needsUpdate = true; this.shadow.count = sh; this.shadow.instanceMatrix.needsUpdate = true;
+      this.hp.geometry.instanceCount = hp; this.hp.visible = hp > 0; this.hpA.needsUpdate = this.hpB.needsUpdate = true;
+
+      // Free tiles while a fighter is chosen; ring on the picked one
+      let n = 0; if (ui && ui.free) for (const c of ui.free) { W.toWorld(0, S_.cellX(c.c), S_.cellY(c.r), v); m4.makeScale(1, 1, 1).setPosition(v.x, 0.13, v.z); this.tiles.setMatrixAt(n++, m4); }
+      this.tiles.count = n; this.tiles.instanceMatrix.needsUpdate = true; this.tiles.material.opacity = 0.34 + Math.sin(t * 4) * 0.12;
+      const pk = ui && ui.picked && S.units.find(u => u.id === ui.picked); this.pick.visible = !!pk; this.reach.visible = !!pk;
+      if (pk) { const l = look.get(pk.id); if (l) { this.pick.position.set(l.p.x, 0.14, l.p.z); this.pick.scale.setScalar(1 + Math.sin(t * 5) * 0.05); const rr = S_.FIGHTERS[pk.type].range + pk.r; this.reach.position.set(l.p.x, 0.15, l.p.z); this.reach.scale.setScalar(rr); } }
+      else if (ui && ui.ghost && ui.ghost.cell) { const d = S_.FIGHTERS[ui.ghost.type]; W.toWorld(0, S_.cellX(ui.ghost.cell.c), S_.cellY(ui.ghost.cell.r), v); this.reach.visible = true; this.reach.position.set(v.x, 0.15, v.z); this.reach.scale.setScalar(d.range + d.r); }
+      const an = pk ? { type: pk.type, c: pk.c, r: pk.r0 } : ui && ui.ghost && ui.ghost.cell ? { type: ui.ghost.type, c: ui.ghost.cell.c, r: ui.ghost.cell.r } : null; this.aggro.visible = !!an && !S_.FIGHTERS[an.type].shot;
+      if (this.aggro.visible) { W.toWorld(0, S_.cellX(an.c), S_.cellY(an.r), v); this.aggro.position.set(v.x, 0.145, v.z); this.aggro.scale.setScalar(S_.aggroOf(S_.FIGHTERS[an.type], true)); }
+
+      const sets = { gun: [this.corks, 0], glow: [this.orbs, 0], ring: [this.notes, 0], spool: [this.spools, 0] };
+      for (const s of S.shots) { const o = sets[s.kind]; if (!o || o[1] >= 80) continue; W.toWorld(s.lane, s.px + (s.x - s.px) * alpha, s.py + (s.y - s.py) * alpha, v); q.setFromAxisAngle(up, Math.atan2(s.tx - s.x, s.ty - s.y) + (s.lane > 1 ? Math.PI : 0)); v.y = 0.85; m4.compose(v, q, sc.setScalar(1 + (s.lvl - 1) * 0.25)); o[0].setMatrixAt(o[1]++, m4); }
+      for (const k in sets) { sets[k][0].count = sets[k][1]; sets[k][0].instanceMatrix.needsUpdate = true; }
+      let bn = 0; this.beams = this.beams.filter(b => { b.t -= dt; if (b.t <= 0 || bn >= 24) return false; const dir = v.copy(b.b).sub(b.a), len = dir.length(); q.setFromUnitVectors(up, dir.normalize()); const w = b.w * b.t / b.dur; m4.compose(b.a.clone().add(b.b).multiplyScalar(0.5), q, sc.set(w, len, w)); this.beam.setMatrixAt(bn++, m4); return true; }); this.beam.count = bn; this.beam.instanceMatrix.needsUpdate = true;
+      let rn = 0; this.waves = this.waves.filter(w => { w.t += dt / w.dur; if (w.t >= 1) return false; this.rA.array.set([w.x, w.y, w.z, w.rad], rn * 4); this.rB.array.set([w.c.r, w.c.g, w.c.b, 0.2 + w.t * 0.8], rn * 4); rn++; return true; }); this.ring.geometry.instanceCount = rn; this.ring.visible = rn > 0; this.rA.needsUpdate = this.rB.needsUpdate = true;
+      for (let i = 0; i < this.sparkN; i++) { const s = this.sp[i]; if (s.l > 0) { s.l -= dt; s.vy -= 9 * dt; s.x += s.vx * dt; s.y = Math.max(0.1, s.y + s.vy * dt); s.z += s.vz * dt; } this.sP.setXYZ(i, s.x || 0, s.l > 0 ? s.y : -999, s.z || 0); this.sC.setXYZW(i, s.r || 0, s.g || 0, s.b || 0, s.l > 0 ? s.s * Math.min(1, s.l * 4) : 0); } this.sP.needsUpdate = this.sC.needsUpdate = true;
+      S.teams.forEach((T_, i) => { const f = T_.core / T_.max, o = this.world.orbs[i], h = this.coreHit ? (this.coreHit[i] = Math.max(0, this.coreHit[i] - dt * 3)) : 0, z = 0.28 + 0.72 * f; o.scale.setScalar(z * (1 + Math.sin(t * 9) * 0.03 + h * 0.15)); o.position.y = 1.5 + z * 1.35; o.material.uniforms.t.value = t; o.material.uniforms.hurt.value = h; });
+
+      // Camera eases to its goal
+      const g = this.goal, a = this.at, e = Math.min(1, dt * 5);
+      if (ui && ui.title) { const s = Math.sin(t * 0.07) * 0.5 + 0.35; this.place(this.cam, { x: 0, z: 2, d: this.w > this.h ? 40 : 56, pitch: 0.4, yaw: s }); }
+      else {
+        if (Math.abs(g.yaw - a.yaw) > 0.01) { if (ui && ui.still) Object.assign(a, g); else { const y = g.yaw - a.yaw; a.yaw += y * e; } }
+        a.x += (g.x - a.x) * e; a.z += (g.z - a.z) * e; a.d += (g.d - a.d) * e; a.pitch += (g.pitch - a.pitch) * e;
+        this.place(this.cam, { x: a.x + this.pan.x, z: a.z + this.pan.z, d: a.d * this.pan.zoom, pitch: a.pitch, yaw: a.yaw });
+        if (this.shake > 0 && !(ui && ui.still)) { this.shake = Math.max(0, this.shake - dt); this.cam.position.x += Math.sin(t * 71) * this.shake * 0.35; this.cam.position.y += Math.cos(t * 83) * this.shake * 0.35; }
+      }
+      this.world.sky.position.copy(this.cam.position); const du = this.dust.material.uniforms; du.t.value = t; du.k.value = this.sparks.material.uniforms.k.value; du.c.value.set(ui && ui.title ? 0 : a.x + this.pan.x, 0.2, ui && ui.title ? 2 : a.z + this.pan.z); this.cam.updateMatrixWorld();
+      this.r.render(this.scene, this.cam);
+    }
+  }
+  root.View = View;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

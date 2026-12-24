@@ -1,0 +1,10 @@
+{
+  "name": "lampblack",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An original 3D lane defense game for the browser",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node tests/rules.js && node tests/info.js && node tests/aggro.js 4"
+  }
+}

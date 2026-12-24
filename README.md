@@ -1,0 +1,73 @@
+# Lampblack
+
+An original 3D lane defense game for the browser, built with Three.js. You lead one of four peoples of a ruined city, place fighters on a rooftop, and hold off 15 waves of collection machines with a computer ally while two computer rivals try to outlast you. A match takes about 17 minutes at normal speed.
+
+The world, names, figures, waves, interface, sounds and music were all made for this game.
+
+## Run it
+
+There is no build step and nothing to install. Serve the folder and open it:
+
+```
+python3 -m http.server 8000
+```
+
+Then go to http://localhost:8000. The page loads Three.js r149 from jsDelivr (unpkg as a second source) and its fonts from Google Fonts, so it needs a connection.
+
+## Play
+
+Place fighters before each wave and they battle by themselves. Spend oil on upgrades, on pumps for income, or on raiders that join a rival's wave. A team loses when its lamp goes out. After wave 15 the brighter lamp wins.
+
+Drag to look around, pinch or scroll to zoom. Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades, Space pauses, Esc backs out.
+
+## The four peoples
+
+The world: the Tally bought the sun and switched it off. Its collection machines come through the tollgates for the last lamps. Four peoples hold the rooftops, one for each player.
+
+- Kiln Union, orcs: wide foundry workers with clay-red skin and a furnace on the back. 10% more health.
+- Vitrine, elves: tall glassmakers in mirror masks, with green panes on their coats. Attack and heal 15% faster.
+- Night Shift, humans: tram crews in masks and red caps with a lamp. Upgrades cost 10% less.
+- The Overdue, undead: bones dipped in wax, a candle in the ribs, bills pinned on. Each gets up once a wave with 22% health.
+
+All four fill the same six jobs: guard, blade, gunner, burster, mender and breaker.
+
+## Code
+
+- `js/sim.js` rules. One JSON state, changed only by `Sim.command(S, playerId, cmd)` and `Sim.step(S)` (20 ticks a second). The same seed gives the same match. Numbers sit at the top: `CFG`, `FIGHTERS`, `PEOPLES`, `FOES`, `RAIDERS`, `WAVES`, `MODES`.
+- `js/info.js` unit descriptions. Every number comes from `sim.js`, so change it there and the text follows.
+- `js/ai.js` computer players. They send the same commands as a person.
+- `js/models.js`, `js/world.js`, `js/view.js` drawing. They read the state and never change it.
+- `js/game.js` taps, panels, saving and the loop. `js/audio.js` makes all sound. `js/boot.js` loads the library, then the files in order.
+
+In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses `springhold-` names from the first version, so older saved matches still open.
+
+### Aggro
+
+`CFG.AGGRO` says how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground. They go farther only for a machine that gets past the row in front of them (`PASS`), or one that hits them or a fighter close by (`HELP`).
+
+### Four real players later
+
+Run `sim.js` on one host, set `ai: null` for the seats people take, send each person's commands to the host with their player id, and send back the state. `game.js` assumes seat 0 (`ME`), and `view.cell` picks tiles on lane 0.
+
+## Tests
+
+Node only, no packages:
+
+```
+npm test
+node tests/balance.js 8 normal normal
+```
+
+- `tests/rules.js` the rules, exact replay, and saved matches.
+- `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
+- `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
+- `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard]` plays full matches and prints how they went.
+
+`tests/page` plays the page through its buttons and draws pictures without a browser. It needs packages, and a display such as Xvfb on Linux:
+
+```
+npm install --no-save three@0.149.0 jsdom pngjs gl
+xvfb-run -a node tests/page/dom.js 390 780 phone kiln
+```
+
+Pictures go to `/tmp`.
