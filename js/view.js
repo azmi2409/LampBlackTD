@@ -17,7 +17,7 @@
       r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; this.sunDir = new T.Vector3(8, 11, 6.5).normalize(); sun.position.copy(this.sunDir);
       this.world = W.build(this.scene);
       this.t = 0; this.look = new Map(); this.ghosts = []; this.beams = []; this.waves = []; this.shake = 0;
-      this.mat = M.creatureMaterial(); this.matDepth = M.creatureDepth(); this.ink = M.outlineMaterial(); this.kinds = {}; this.ao = new root.Surface.Occlusion(r); this.level = 2; // 2: everything, 1: no ambient occlusion, 0: no shadows either
+      this.mat = M.creatureMaterial(); this.matDepth = M.creatureDepth(); this.ink = M.outlineMaterial(); this.kinds = {}; this.ao = new root.Surface.Occlusion(r); this.level = 2;
       this.initExtras(); this.ash();
       this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.pan = { x: 0, z: 0, zoom: 1 }; this.spot = 'mine'; this.goal = null; this.at = null;
       this.dpr = 1; this.slow = 0;
@@ -222,8 +222,8 @@
       if (this.level > 1) this.ao.draw(this.scene, this.cam, this.world.solids);
       this.r.shadowMap.needsUpdate = this.level > 0; this.r.render(this.scene, this.cam);
     }
-    // For a device that falls behind: first give up ambient occlusion, then shadows. False when there is nothing left to give up.
-    lighter() { if (!this.level) return false; this.level--; if (this.level < 2) this.ao.off(); if (!this.level) { this.sun.castShadow = false; this.shadow.material.opacity = 0.45; } return true; }
+    // For a device that falls behind. 2: everything, 1: no ambient occlusion, 0: no shadows either.
+    detail(level) { this.level = level; if (level < 2) this.ao.off(); this.sun.castShadow = level > 0; this.shadow.material.opacity = level ? 0.2 : 0.45; }
   }
   root.View = View;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

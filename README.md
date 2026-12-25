@@ -58,7 +58,7 @@ In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses 
 
 There are no image files in the game. At the start, `surface.js` grows three tiling maps from noise: grit for concrete and asphalt, streak for metal and planks, hide for skin and cloth. Each packs a normal map, a roughness map and a tone map into one texture.
 
-One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion darkens corners and the ground under things (`Occlusion` in `surface.js`). If a device falls behind, the game lowers the resolution first, then drops ambient occlusion, then shadows.
+One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion darkens corners and the ground under things (`Occlusion` in `surface.js`). If a device falls behind, the game lowers the resolution first, then drops ambient occlusion, then shadows. If that doesn't make it faster, they come back.
 
 ### Aggro
 

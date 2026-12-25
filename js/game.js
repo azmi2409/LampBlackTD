@@ -45,7 +45,7 @@ window.startLampblack = () => {
       const bar = !side && w > 640 && w < 1250 ? 56 : 0;
       R = side ? { x: 0, y: 6, w: d.left, h: h - 12 } : { x: 0, y: w > 640 ? top + 4 : top - 46, w, h: dt - (w > 640 ? top + 4 : top - 46) - 8 - bar };
     }
-    view.resize(w, h, R, Math.min(devicePixelRatio || 1, dprCap));
+    view.resize(w, h, R, Math.max(1, Math.min(devicePixelRatio || 1, dprCap, Math.sqrt(4.2e6 / (w * h))))); // a very large screen gets fewer pixels, not less light
   }
   new ResizeObserver(layout).observe(document.body); new ResizeObserver(layout).observe($('dock')); addEventListener('resize', () => { if (wide.matches || tall) remeasure(); });
 
@@ -281,8 +281,16 @@ window.startLampblack = () => {
   let slow = 0, hudT = 0;
   function frame(now) {
     requestAnimationFrame(frame); tick(Math.min(0.1, (now - lastT) / 1000 || 0.016));
-    // If the device falls behind, drop the resolution, then ambient occlusion, then shadows.
-    const ms = now - lastT; lastT = now; if (ms < 200) { slow = Math.max(0, slow + (ms > 26 ? 1 : -0.6)); if (slow > 70) { if (dprCap > 1) { dprCap = Math.max(1, dprCap - 0.375); layout(); } else view.lighter(); slow = 0; } }
+    const ms = now - lastT; lastT = now; if (ms < 200) govern(ms);
+  }
+  // If the device falls behind, drop the resolution, then ambient occlusion, then shadows.
+  // If none of that made it faster, the drawing was not what held it up, so everything comes back.
+  let pace = 16, from = null;
+  function govern(ms) {
+    pace += (ms - pace) * 0.04; slow = Math.max(0, slow + (ms > 26 ? 1 : -0.6)); if (from === 'done' || slow <= 70) return; slow = 25;
+    const dpr = view.dpr; if (!from) from = { pace, dprCap, level: view.level };
+    if (dpr > 1) { dprCap = Math.max(1, dpr - 0.375); layout(); } else if (view.level) view.detail(view.level - 1);
+    else { if (pace > from.pace * 0.88) { dprCap = from.dprCap; view.detail(from.level); layout(); } from = 'done'; }
   }
   function tick(dt) {
     if (!paused) {
@@ -313,5 +321,5 @@ window.startLampblack = () => {
   const hot = window.claude && window.claude.hot; // keeps a match alive when the page itself is updated
   if (hot && hot.snapshot) hot.snapshot(() => playing && S.phase !== 'over' ? { S: pack(), mode: pref.mode } : {});
   if (hot && hot.ready) { hot.ready(boot); setTimeout(boot, 2500); } else boot(hot && hot.data);
-  window.Lampblack = { get S() { return S; }, view, tick, begin, send, pause, look }; // handy in the console and in tests
+  window.Lampblack = { get S() { return S; }, view, tick, begin, send, pause, look, govern }; // handy in the console and in tests
 };
