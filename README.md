@@ -6,7 +6,7 @@
 
 An original 3D lane defense game, built with Three.js. The Tally bought the sun and switched it off. Now its machines come through the tollgates for the last lamps in the city.
 
-You lead one of four peoples and hold a rooftop for 25 waves. A computer ally holds the roof beside yours, and two computer rivals try to outlast you both. Allow about half an hour at normal speed on Fair, or play at 2× or 3×.
+You lead one of four peoples and hold a rooftop for **Full** (25 waves, about 30 minutes) or **Quick** (15 waves, about 17–20 minutes). Your last choice is remembered. A computer ally holds the roof beside yours, and two computer rivals try to outlast you both. Allow about half an hour at normal speed on Fair, or play at 2× or 3×.
 
 The world, names, figures, voices, sounds and music were all made for this game.
 
@@ -16,13 +16,13 @@ Press **Light the lamp** when the loading screen is done. That press also starts
 
 1. **Place fighters** on your roof before each wave. They battle by themselves.
 2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
-3. **Keep your lamp lit.** Each lamp starts with 2,000 health. Bosses come every fifth wave, two at once on waves 20 and 25. If both lamps survive wave 25, prepare for sudden death.
+3. **Keep your lamp lit.** Each lamp starts with 2,000 health. Bosses come every fifth wave, two at once on waves 20 and 25. If both lamps survive the final wave, prepare for sudden death.
 
 ![Kiln Union fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
 
 Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom. A calm track plays while you build and a battle track while you fight.
 
-The game saves between waves in your browser. **Continue** also opens older matches: fighters start with their people's home slots and no earned shards, lamps keep their share of health, and play continues toward wave 25.
+The game saves between waves in your browser. **Continue** also opens older matches: older saves are Full. Existing shards stay put. Pre-shard saves start with home slots only. Select any level 3 or higher special fighter without a path during a build to choose one for free.
 
 Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you've selected, Space pauses, Esc backs out.
 
@@ -47,7 +47,7 @@ Skills unlock at level 3 and stay active at levels 4 and 5. Level 5 doubles leve
 
 ## Sudden death
 
-After one last build, both lamps refill. Swarms keep wave 25's element and arrive every 15 seconds, each one machine larger per roof and 10% stronger. No building, pump income, free healing or revivals, even for the Overdue. Wax Nurses still heal living allies, Tea Boilers still shield, and Toll Ringers still raise temporary helpers. Spend oil on raiders: they arrive immediately during the fight.
+After one last build, both lamps refill. Swarms keep your last boss element (wave 15 or 25) and arrive every 15 seconds, each one machine larger per roof and 10% stronger. No building, pump income, free healing or revivals, even for the Overdue. Wax Nurses still heal living allies, Tea Boilers still shield, and Toll Ringers still raise temporary helpers. Spend oil on raiders: they arrive immediately during the fight.
 
 First lamp out loses. If both go out together, fewer sudden-death leaks wins, then more kills over the match, then more oil earned. An exact tie is a draw. If neither goes out in five minutes of swarms, the brighter lamp wins, with the same tie-breaks.
 
@@ -56,11 +56,28 @@ First lamp out loses. If both go out together, fewer sudden-death leaks wins, th
 | People | Who they are | Their edge |
 | --- | --- | --- |
 | **Kiln Union**, orcs | Foundry workers with furnaces on their backs | Fire Gunner and Breaker. Cost 30% more, 36% more health. Rage, burning ground, slams and shields; weak against flyers. |
-| **Vitrine**, elves | Glassmakers dressed in what is left of the windows | Leaf Gunner and Guard. Attack and heal 15% faster. |
-| **Night Shift**, humans | Tram crews and medics nobody has paid in years | Thunder Burster and Breaker. Upgrades cost 10% less. |
+| **Vitrine**, elves | Glassmakers dressed in what is left of the windows | Leaf Gunner and Guard. Longer ranged reach. Full health gives 25% more damage. Fragile front line; piercing beams, reflected hits. |
+| **Night Shift**, humans | Tram crews and medics nobody has paid in years | Thunder Burster and Breaker. Double neighbor speed bonus, lost as neighbors fall. Sirens speed up nearby allies. Drills ignore plate. |
 | **The Overdue**, undead | The dead who still owed money, and quit | Rock Burster and Mender. Cheap, fragile fighters rise once per regular wave at 22% health. Nearby kills raise helpers; Nurses spend health to revive allies. |
 
 Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.
+
+## Level 3 paths
+
+Choose one path when upgrading a special fighter to level 3. The upgrade price includes it. Unlike a shard, the path belongs to that fighter alone and cannot be changed. A cyan diamond marks the first path; amber pennants mark the second.
+
+| Fighter | First path | Second path |
+| --- | --- | --- |
+| Slag Slinger (Gunner) | Wider burning pool | Hotter pool |
+| Hammer Boss (Breaker) | Wider slam | Longer stun |
+| Toll Ringer (Burster) | More helpers | Fewer, stronger helpers |
+| Wax Nurse (Mender) | Spend less health | Revive with more health |
+| Lens Shot (Gunner) | Longer beam | Stronger first hit |
+| Pane Bearer (Guard) | Reflect more damage | Protect nearby allies |
+| Siren Crank (Burster) | Wider aura | Faster crew |
+| Drill Hand (Breaker) | Strip plate for allies | More boss damage |
+
+Siren Crank never attacks. Its pulse applies offensive shard effects to a nearby enemy. Leaf also heals nearby crew and Rock wards them. Overlapping speed bonuses use the strongest aura.
 
 ## Run it locally
 
@@ -130,7 +147,7 @@ node tests/balance.js 8 normal normal
 - `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
 - `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound files.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
-- `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard|all] [seed offset] [kiln|glass|night|due|all]` plays full matches. `node tests/balance.js 20 normal all 0 all` runs 20 per people per difficulty. Add `--json` for per-match times, shard and element counts, and team wins by first boss outcome. Sudden-death times include the last build. Set `CFG.EQUALIZE` to `false` in `js/sim.js` to compare keeping the lead.
+- `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard|all] [seed offset] [kiln|glass|night|due|all]` plays full matches. `node tests/balance.js 20 normal all 0 all` runs 20 per people per difficulty. Add `--quick` for 15 waves or `--json` for match times, shard, element and path counts, and team wins by first boss outcome. Sudden-death times include the last build. Set `CFG.EQUALIZE` to `false` in `js/sim.js` to compare keeping the lead.
 
 `tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. It needs packages, and a display such as Xvfb on Linux:
 

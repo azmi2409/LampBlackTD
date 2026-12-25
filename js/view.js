@@ -4,7 +4,7 @@
   const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, W = root.World;
   const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78', '#b9dce5', '#dcc0ff'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
   const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
-  const FLY = { eye: 0.75, bat: 0.7 }, FOE = new T.Color('#ff3b30'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), CAP = 120;
+  const FLY = { eye: 0.75, bat: 0.7 }, FOE = new T.Color('#ff3b30'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), BEAM = new T.Color('#e8ffb8'), CAP = 120;
 
   class View {
     constructor(canvas, opts) {
@@ -50,7 +50,7 @@
       this.orbs = inst(M.sph(0.14, 9, 7), new T.MeshBasicMaterial({ color: '#b8f5a0' }), 80);
       this.notes = inst(M.tor(0.2, 0.05, Math.PI * 2, 14).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#dff59a' }), 80);
       this.spools = inst(M.cyl(0.14, 0.14, 0.12, 8), new T.MeshBasicMaterial({ color: '#ff5a48' }), 100);
-      this.beam = inst(M.cyl(0.07, 0.07, 1, 6), new T.MeshBasicMaterial({ color: '#e8ffb8', transparent: true, opacity: 0.95 }), 24);
+      this.beam = inst(M.cyl(0.07, 0.07, 1, 6), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95 }), 24);
       for (const [m, k] of [[this.corks, 1.9], [this.orbs, 1.7], [this.notes, 1.6], [this.spools, 2], [this.beam, 1.9]]) { if (this.film) m.material.color.multiplyScalar(k); m.layers.enable(2); } // shots burn brighter than white
       // Health bars: camera-facing quads
       const q = new T.PlaneGeometry(1, 1), g = new T.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
@@ -144,6 +144,15 @@
         case 'atk': { const l = L.get(e.id); if (l) l.atk = 1; break; }
         case 'hit': { const l = L.get(e.id); if (l) { l.flash = 1; const elements = Array.isArray(e.element) ? e.element : [e.element]; if (l.p && (e.element || Math.random() < 0.5)) for (const element of elements) this.spark({ x: l.p.x, y: l.p.y + 0.5, z: l.p.z }, ELEMENT[element] || (e.by === 'ring' ? '#dff59a' : '#ffc86a'), 2, 1.6, 0.11); } break; }
         case 'die': { const l = L.get(e.id); if (l && l.p) { this.ghosts.push({ name: l.name, p: l.p.clone(), yaw: l.yaw, s: l.s, t: 0, tint: l.tint, lv: l.lv }); const p = { x: l.p.x, y: l.p.y + 0.4, z: l.p.z }; this.spark(p, e.f ? '#ffc86a' : '#ff5a48', e.boss ? 60 : 7, e.boss ? 5 : 2.4, e.boss ? 0.32 : 0.17, e.boss ? 6 : 3); this.spark(p, '#8f8c90', e.boss ? 40 : 4, 2, 0.14); if (e.boss) { this.wave(p, '#ffe2a0', 5, 0.8); this.shake = 0.5; } } L.delete(e.id); break; }
+        case 'beam': case 'reflect': {
+          const a = at(e.x, e.y, 0.85), b = at(e.tx, e.ty, 0.85), elements = Array.isArray(e.element) ? e.element : [e.element], color = e.e === 'reflect' ? '#b9dce5' : ELEMENT[elements[0]] || '#dff59a';
+          if (this.beams.length < 24) this.beams.push({ a, b, t: 0.3, dur: 0.3, w: e.e === 'reflect' ? 0.8 : 1.8, c: new T.Color(color) });
+          this.spark(b, color, e.e === 'reflect' ? 5 : 8, 1.8, 0.13);
+          if (e.e === 'reflect') this.wave(a, color, 0.9, 0.3, 0.5);
+          const l = L.get(e.id); if (l) l.atk = 1;
+          break;
+        }
+        case 'aura': { const elements = Array.isArray(e.element) ? e.element : [e.element]; this.wave(at(e.x, e.y), ELEMENT[elements[0]] || '#dcc0ff', e.rad, 0.7); const l = L.get(e.id); if (l) l.atk = 0.65; break; }
         case 'chime': this.wave(at(e.x, e.y), '#dff59a', 2.0, 0.42); break;
         case 'slam': this.wave(at(e.x, e.y), '#ff8a5a', 1.9, 0.4); this.spark(at(e.x, e.y, 0.1), '#8f8679', 5, 2.4, 0.16); break;
         case 'steam': this.wave(at(e.x, e.y), '#ffffff', 2.2, 0.55); this.spark(at(e.x, e.y, 0.9), '#ffffff', 9, 1.6, 0.26, 3.4); break;
@@ -154,7 +163,7 @@
         case 'heal': { const a = L.get(e.id), b = L.get(e.to); if (a && b && a.p && b.p) { this.beams.push({ a: a.p.clone().setY(a.p.y + 0.8), b: b.p.clone().setY(b.p.y + 0.6), t: 0.2, dur: 0.2, w: 0.45 }); this.spark({ x: b.p.x, y: b.p.y + 0.5, z: b.p.z }, '#b8f5a0', 4, 0.8, 0.13, 2.6); a.atk = 0.6; } break; }
         case 'zap': { const l = L.get(e.id), c = W.corePos(e.team); if (l && l.p) { c.y = 3; this.beams.push({ a: c, b: l.p.clone().setY(l.p.y + 0.4), t: 0.22, dur: 0.22, w: 1.5 }); this.spark({ x: l.p.x, y: l.p.y + 0.4, z: l.p.z }, '#ffe2a0', 6, 2.4, 0.16); } break; }
         case 'bite': { const c = W.corePos(e.team); c.y = 1.4; this.spark(c, '#ff6a4a', 16, 3.6, 0.24, 4.5); this.wave(c, '#ff8a6a', 4.4, 0.6); if (e.team === 0) this.shake = Math.max(this.shake, 0.14); this.coreHit = this.coreHit || [0, 0]; this.coreHit[e.team] = 1; break; }
-        case 'build': case 'up': { const p = at(e.x, e.y, 0.3); this.wave(p, e.e === 'up' ? '#ffc86a' : '#f1e7d2', 1.3, 0.4); this.spark(p, e.e === 'up' ? '#ffc86a' : '#c9bda0', e.e === 'up' ? 14 : 6, 2, 0.15, 3.4); const l = L.get(e.id); if (l) l.pop = 0; break; }
+        case 'path': case 'build': case 'up': { const p = at(e.x, e.y, 0.3); this.wave(p, e.e === 'up' ? '#ffc86a' : '#f1e7d2', 1.3, 0.4); this.spark(p, e.e === 'up' ? '#ffc86a' : '#c9bda0', e.e === 'up' ? 14 : 6, 2, 0.15, 3.4); const l = L.get(e.id); if (l) l.pop = 0; break; }
         case 'rise': this.wave(at(e.x, e.y), '#ff86a8', 1.5, 0.5); this.spark(at(e.x, e.y, 0.4), '#ff86a8', 12, 1.4, 0.15, 3.6); break;
         case 'sell': this.spark(at(e.x, e.y), '#ffc86a', 10, 1.8, 0.15, 3); break;
       }
@@ -177,7 +186,7 @@
         if (u.dead || !all && u.lane >> 1 !== side) continue; seen.add(u.id);
         const team = u.lane >> 1; let l = look.get(u.id);
         if (!l) look.set(u.id, l = { ph: u.id * 1.7, atk: 0, flash: 0, walk: 0, yaw: null, pop: u.f ? 0 : 0.55, p: new T.Vector3() });
-        const d = S_.defOf(u), name = u.f ? u.people + '_' + (u.helper ? 'blade' : u.type) : u.type, k = Math.max(0, Math.min(1, alpha));
+        const d = S_.defOf(u), name = u.f ? u.people + '_' + (u.helper ? 'blade' : u.type) + (!u.helper && (u.path === 1 || u.path === 2) ? '_path' + u.path : '') : u.type, k = Math.max(0, Math.min(1, alpha));
         let fx = u.fx || 0, fy = u.fy == null ? (u.f ? -1 : 1) : u.fy, moving = u.moving && battle;
         if (u.run > 0) { W.bridge(u.lane, u.run, u.rx || 0, v); W.bridge(u.lane, Math.min(1, u.run + 0.03), u.rx || 0, l.p2 || (l.p2 = new T.Vector3())); fx = l.p2.x - v.x; fy = l.p2.z - v.z; if (team) { fx = -fx; fy = -fy; } moving = true; }
         else W.toWorld(u.lane, u.px + (u.x - u.px) * k, u.py + (u.y - u.py) * k, v);
@@ -191,11 +200,11 @@
         const waveElement = laneElements[u.lane];
         if (u.f && waveElement && arrows < 420) {
           const matchup = S_.matchup(u.element, waveElement);
-          if (matchup !== 1) this.arrowA.array.set([v.x, l.p.y + 1.62 * l.s, v.z, matchup > 1 ? 1 : -1], arrows++ * 4);
+          if (matchup !== 1) this.arrowA.array.set([v.x, l.p.y + (u.path ? 2.2 : 1.62) * l.s, v.z, matchup > 1 ? 1 : -1], arrows++ * 4);
         }
         shade(v.x, v.z, d.r * (lift > 0.3 ? 0.8 : 1.12) * l.s);
         if (pad < 420) { const q_ = d.r * 1.3 * l.s; m4.makeScale(q_, 1, q_).setPosition(v.x, v.y + 0.125, v.z); this.pads.setMatrixAt(pad, m4); this.pads.setColorAt(pad++, u.f ? u.stun > 0 ? STUN : TEAM[team] : u.from >= 0 ? HIRE : FOE); }
-        if ((u.hp < u.max - 0.5 || d.boss) && battle && hp < 420) { this.hpA.array.set([v.x, l.p.y + (d.boss ? 3.7 : lift > 0.3 ? 1.15 : 1.5) * l.s, v.z, Math.max(0, u.hp / u.max)], hp * 4); this.hpB.array.set([d.boss ? 2.6 : 0.85, u.f ? 1 : 0], hp * 2); hp++; }
+        if ((u.hp < u.max - 0.5 || d.boss) && battle && hp < 420) { this.hpA.array.set([v.x, l.p.y + (d.boss ? 3.7 : u.path ? 2.05 : lift > 0.3 ? 1.15 : 1.5) * l.s, v.z, Math.max(0, u.hp / u.max)], hp * 4); this.hpB.array.set([d.boss ? 2.6 : 0.85, u.f ? 1 : 0], hp * 2); hp++; }
       }
       for (const id of look.keys()) if (!seen.has(id)) look.delete(id);
       this.ghosts = this.ghosts.filter(g => { g.t += dt * 3.2; if (g.t >= 1) return false; const s = g.s * (1 - g.t * g.t); g.p.y += dt * 1.2; if (g.name) add(g.name, g.p, g.yaw + g.t * 4, s, [0, 0, 0, 1 - g.t], g.tint, g.lv); return true; });
@@ -218,7 +227,7 @@
       let n = 0; if (ui && ui.free) for (const c of ui.free) { W.toWorld(0, S_.cellX(c.c), S_.cellY(c.r), v); m4.makeScale(1, 1, 1).setPosition(v.x, 0.13, v.z); this.tiles.setMatrixAt(n++, m4); }
       this.tiles.count = n; this.tiles.instanceMatrix.needsUpdate = true; this.tiles.material.opacity = 0.34 + Math.sin(t * 4) * 0.12;
       const pk = ui && ui.picked && S.units.find(u => u.id === ui.picked); this.pick.visible = !!pk; this.reach.visible = !!pk;
-      if (pk) { const l = look.get(pk.id); if (l) { this.pick.position.set(l.p.x, 0.14, l.p.z); this.pick.scale.setScalar(1 + Math.sin(t * 5) * 0.05); const rr = S_.FIGHTERS[pk.type].range + pk.r; this.reach.position.set(l.p.x, 0.15, l.p.z); this.reach.scale.setScalar(rr); } }
+      if (pk) { const l = look.get(pk.id); if (l) { this.pick.position.set(l.p.x, 0.14, l.p.z); this.pick.scale.setScalar(1 + Math.sin(t * 5) * 0.05); const rr = S_.reach(pk) + pk.r; this.reach.position.set(l.p.x, 0.15, l.p.z); this.reach.scale.setScalar(rr); } }
       else if (ui && ui.ghost && ui.ghost.cell) { const d = S_.FIGHTERS[ui.ghost.type]; W.toWorld(0, S_.cellX(ui.ghost.cell.c), S_.cellY(ui.ghost.cell.r), v); this.reach.visible = true; this.reach.position.set(v.x, 0.15, v.z); this.reach.scale.setScalar(d.range + d.r); }
       const an = pk ? { type: pk.type, c: pk.c, r: pk.r0 } : ui && ui.ghost && ui.ghost.cell ? { type: ui.ghost.type, c: ui.ghost.cell.c, r: ui.ghost.cell.r } : null; this.aggro.visible = !!an && !S_.FIGHTERS[an.type].shot;
       if (this.aggro.visible) { W.toWorld(0, S_.cellX(an.c), S_.cellY(an.r), v); this.aggro.position.set(v.x, 0.145, v.z); this.aggro.scale.setScalar(S_.aggroOf(S_.FIGHTERS[an.type], true)); }
@@ -226,7 +235,7 @@
       const sets = { gun: [this.corks, 0], glow: [this.orbs, 0], ring: [this.notes, 0], spool: [this.spools, 0] };
       for (const s of S.shots) { const o = sets[s.kind]; if (!o || o[1] >= 80) continue; W.toWorld(s.lane, s.px + (s.x - s.px) * alpha, s.py + (s.y - s.py) * alpha, v); q.setFromAxisAngle(up, Math.atan2(s.tx - s.x, s.ty - s.y) + (s.lane > 1 ? Math.PI : 0)); v.y = 0.85; m4.compose(v, q, sc.setScalar(1 + (s.lvl - 1) * 0.25)); o[0].setMatrixAt(o[1]++, m4); }
       for (const k in sets) { sets[k][0].count = sets[k][1]; sets[k][0].instanceMatrix.needsUpdate = true; }
-      let bn = 0; this.beams = this.beams.filter(b => { b.t -= dt; if (b.t <= 0 || bn >= 24) return false; const dir = v.copy(b.b).sub(b.a), len = dir.length(); q.setFromUnitVectors(up, dir.normalize()); const w = b.w * b.t / b.dur; m4.compose(b.a.clone().add(b.b).multiplyScalar(0.5), q, sc.set(w, len, w)); this.beam.setMatrixAt(bn++, m4); return true; }); this.beam.count = bn; this.beam.instanceMatrix.needsUpdate = true;
+      let bn = 0; this.beams = this.beams.filter(b => { b.t -= dt; if (b.t <= 0 || bn >= 24) return false; const dir = v.copy(b.b).sub(b.a), len = dir.length(); q.setFromUnitVectors(up, dir.normalize()); const w = b.w * b.t / b.dur; m4.compose(b.a.clone().add(b.b).multiplyScalar(0.5), q, sc.set(w, len, w)); this.beam.setMatrixAt(bn, m4); this.beam.setColorAt(bn++, b.c || BEAM); return true; }); this.beam.count = bn; this.beam.instanceMatrix.needsUpdate = true; if (this.beam.instanceColor) this.beam.instanceColor.needsUpdate = bn > 0;
       let rn = 0; this.waves = this.waves.filter(w => { w.t += dt / w.dur; if (w.t >= 1) return false; this.rA.array.set([w.x, w.y, w.z, w.rad], rn * 4); this.rB.array.set([w.c.r, w.c.g, w.c.b, 0.2 + w.t * 0.8], rn * 4); rn++; return true; }); this.ring.geometry.instanceCount = rn; this.ring.visible = rn > 0; this.rA.needsUpdate = this.rB.needsUpdate = true;
       for (let i = 0; i < this.sparkN; i++) { const s = this.sp[i]; if (s.l > 0) { s.l -= dt; s.vy -= 9 * dt; s.x += s.vx * dt; s.y = Math.max(0.1, s.y + s.vy * dt); s.z += s.vz * dt; } this.sP.setXYZ(i, s.x || 0, s.l > 0 ? s.y : -999, s.z || 0); this.sC.setXYZW(i, s.r || 0, s.g || 0, s.b || 0, s.l > 0 ? s.s * Math.min(1, s.l * 4) : 0); } this.sP.needsUpdate = this.sC.needsUpdate = true;
       S.teams.forEach((T_, i) => { const f = T_.core / T_.max, o = this.world.orbs[i], h = this.coreHit ? (this.coreHit[i] = Math.max(0, this.coreHit[i] - dt * 3)) : 0, z = 0.28 + 0.72 * f; o.scale.setScalar(z * (1 + Math.sin(t * 9) * 0.03 + h * 0.15)); o.position.y = 1.5 + z * 1.35; o.material.uniforms.t.value = t; o.material.uniforms.hurt.value = h; });

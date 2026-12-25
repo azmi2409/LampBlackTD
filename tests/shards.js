@@ -10,7 +10,7 @@ const dummy = (S, f, type = 'tick', x = f.x, y = f.y - 1) => {
 };
 const advance = (S, n) => { for (let i = 0; i < n && S.phase !== 'over'; i++) { Sim.step(S); S.events.length = 0; } return S; };
 {
-  const S = fresh(), other = fresh(); assert.equal(S.v, 4); assert.deepEqual(S.offers, other.offers);
+  const S = fresh(), other = fresh(); assert.equal(S.v, 5); assert.deepEqual(S.offers, other.offers);
   assert.notDeepEqual(S.offers, Sim.solo(88, 'normal').offers);
   for (let w = 1; w <= 25; w++) {
     if (w % 5) assert(!S.offers[w]);
@@ -84,9 +84,9 @@ for (const element of ['Rock', 'Leaf']) {
   if (element === 'Leaf') { const hp = f.hp; Sim.step(S); assert(f.hp > hp, 'Leaf regenerates'); }
   else { t.stun = t.cdT = 0; t.dmg = 50; Sim.step(S); assert(Math.abs(f.max / 2 - f.hp - 42.5) < 1e-6, 'Rock cuts incoming damage'); }
 }
-for (const version of [2, 3]) {
+for (const version of [2, 3, 4]) {
   const old = require(`./lamp-v${version}.json`), S = Sim.upgrade(structuredClone(old));
-  assert.equal(S.v, 4); assert.equal(S.phase, old.phase); assert.equal(S.wave, old.wave);
+  assert.equal(S.v, 5); assert.equal(S.waves, 25); assert.equal(S.phase, old.phase); assert.equal(S.wave, old.wave);
   assert(S.units.filter(u => u.f).every(u => Array.isArray(u.element)));
   assert(S.players.every(p => p.jobs && Array.isArray(p.shards) && !Object.hasOwn(p, 'switches')));
   const a = advance(structuredClone(S), 80), b = advance(Sim.upgrade(JSON.parse(JSON.stringify(S))), 80);

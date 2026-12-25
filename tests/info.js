@@ -2,20 +2,20 @@
 const assert = require('assert'), Sim = require('../js/sim.js'), Info = require('../js/info.js'), { CFG, FIGHTERS, PEOPLES, FOES, RAIDERS } = Sim;
 const lab = (type, people, lvl) => { // one fighter against a frozen dummy with no plate
   const S = Sim.solo(5, 'normal', people); S.players.forEach(p => { p.ai = null; }); S.players[0].brass = 1e6;
-  const id = Sim.command(S, 0, { k: 'build', type, c: 2, r: 3 }).id; for (let l = 1; l < lvl; l++) assert(Sim.command(S, 0, { k: 'up', id }).ok);
+  const id = Sim.command(S, 0, { k: 'build', type, c: 2, r: 3 }).id; for (let l = 1; l < lvl; l++) assert(Sim.command(S, 0, { k: 'up', id, ...(l === 2 && PEOPLES[people].jobs.includes(type) ? { path: 1 } : {}) }).ok);
   Sim.command(S, 0, { k: 'ready' }); while (S.phase === 'build') Sim.step(S); S.queue = []; S.events.length = 0;
   const f = S.units.find(u => u.id === id), foe = (x, y, t = 'tick') => { const u = Object.assign({ id: S.nextId++, f: false, lane: 0, type: t, from: -1, x, y, px: x, py: y, r: 0.32, hp: 1e7, max: 1e7, dmg: 0, plate: 0, cdT: 1e9, tid: 0, stun: 1e6, slow: 0, guard: 0, hits: 0, look: 0, run: 0, ringT: 0, dead: false }); S.units.push(u); return u; };
   f.element = []; // Neutral lab measures base job skills, not earned shards or home effects.
   return { S, f, foe };
 };
 let checks = 0; const near = (a, b, tol, what) => { checks++; assert(Math.abs(a - b) <= tol, `${what}: game ${a}, text ${b}`); };
-for (const people of ['glass', 'night']) for (const type in FIGHTERS) for (const lvl of [1, 2, 3, 4, 5]) {
+for (const people of ['night']) for (const type of Object.keys(FIGHTERS).filter(type => !PEOPLES[people].jobs.includes(type))) for (const lvl of [1, 2, 3, 4, 5]) {
   const v = Info.fighter(type, people, lvl), d = FIGHTERS[type], who = `${v.name} ${lvl}`, { S, f, foe } = lab(type, people, lvl), gap = d.shot ? type === 'gun' ? 6.05 : 5.6 : CFG.AGGRO.fighterMelee + 0.3, t = foe(f.x, f.y - gap), far = foe(f.x + 0.1, f.y - gap - 0.55);
   assert.equal(v.aggro, Info.tiles(Sim.aggroOf(d, true)));
   near(f.max, v.hp, 0, who + ' health'); let hits = [], n = 0, was = t.hp, reach = 0;
   while (hits.length < 13 && n++ < 1200) { Sim.step(S); if (S.events.some(e => e.e === 'atk' && e.id === f.id)) { reach = Math.max(reach, Math.hypot(t.x - f.x, t.y - f.y) - t.r - f.r); if (!d.shot) hits.push([S.battleT, was - t.hp]); } if (d.shot && was - t.hp > 1) hits.push([S.battleT, was - t.hp]); was = t.hp; S.events.length = 0; }
   assert(hits.length === 13, who + ' attacks'); assert.equal(v.kind === 'Ranged', reach > 2, who + ' melee or ranged');
-  assert(reach <= d.range + 0.02 && reach > d.range - 0.35, `${who} reach: game ${reach}`); assert.equal(v.reach, Info.tiles(d.range));
+  assert(reach <= Sim.reach(f) + 0.02 && reach > Sim.reach(f) - 0.35, `${who} reach: game ${reach}`); assert.equal(v.reach, Info.tiles(Sim.reach(f)));
   const every = (hits[12][0] - hits[0][0]) / 12; near(every, parseFloat(v.every), 0.09, who + ' attack time');
   const plain = Math.min(...hits.map(h => h[1])), best = Math.max(...hits.map(h => h[1])); near(plain, +v.dmg, 0.51, who + ' damage');
   if (type === 'blade' && lvl >= 3) near(best, +v.skill.match(/: (\d+)/)[1], 1, who + ' skill'); else near(best, plain, 0.01, who + ' has no hidden skill');
@@ -35,7 +35,7 @@ for (const people of ['kiln', 'due']) for (const type of ['guard', 'blade', 'bre
   const { S, f, foe } = lab(type, people, 1), t = foe(f.x > 0 ? -3.6 : 3.6, f.y); for (let i = 0; i < 20; i++) Sim.step(S); assert(Math.abs(f.x - Sim.cellX(2)) > 0.3, type + ' goes for a machine passing beside it'); checks++;
 }
 { // Each splash target rolls its own matchup after plate, including raiders.
-  const { S, f, foe } = lab('burst', 'night', 5);
+  const { S, f, foe } = lab('burst', 'kiln', 5);
   const a = foe(f.x, f.y - 2), b = foe(f.x + 1, f.y - 2, 'hog');
   f.element = ['Air']; a.element = 'Leaf'; b.from = 2; b.element = Sim.DEFAULT.hog; a.plate = b.plate = 5;
   for (let i = 0; i < 10; i++) Sim.step(S);

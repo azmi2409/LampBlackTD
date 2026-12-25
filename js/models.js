@@ -218,7 +218,14 @@
   };
   for (const who of Object.keys(BODY)) for (const job of Object.keys(GEAR)) MODELS[who + '_' + job] = b => { const B = BODY[who](b); GEAR[job](b, B, who); rank(b, B, who); };
   const cache = {};
-  const model = name => cache[name] || (cache[name] = (() => { const b = new Build(); MODELS[name](b); return b.geo(); })());
+  const model = name => cache[name] || (cache[name] = (() => {
+    const b = new Build(), path = /_path([12])$/.exec(name);
+    MODELS[path ? name.slice(0, -6) : name](b);
+    // Path one: a broad cyan halo. Path two: paired amber pennants, readable from either roof.
+    if (path && path[1] === '1') b.add(tor(0.3, 0.055, Math.PI * 2, 12), '#b9dce5', { p: [0, 1.65, 0], r: [Math.PI / 2, 0, 0], glow: 0.9 }).add(cone(0.1, 0.25, 4), '#b9dce5', { p: [0, 1.84, 0], glow: 0.9 });
+    if (path && path[1] === '2') b.both(box(0.12, 0.42, 0.045), '#ffdc78', { p: [0.2, 1.7, -0.12], r: [0, 0, -0.2], glow: 0.9 }).both(cone(0.1, 0.18, 4), '#ffdc78', { p: [0.24, 1.98, -0.12], glow: 0.9 });
+    return b.geo();
+  })());
 
   const RIG = `
     attribute vec3 aSm, aPv; attribute vec4 aK; attribute vec4 iAnim; attribute vec4 iTint;

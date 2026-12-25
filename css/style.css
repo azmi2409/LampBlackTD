@@ -175,7 +175,7 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
 @media (min-width: 900px) and (min-height: 620px) {
   #menu, #over { left: 32px; right: auto; bottom: auto; top: 50%; transform: translateY(-50%); width: 440px; border-radius: 24px; max-height: calc(100% - 32px); padding: 26px 26px 0; } h1 { font-size: 56px; }
 }
-@media (max-width: 640px) and (max-height: 700px) { h1 { font-size: 36px; } .lead, #kinSay, .rule { font-size: 14px; line-height: 1.3; } .lead { margin: 6px 0 8px; } #kin canvas { max-width: 60px; } .card { min-height: 50px; } }
+@media (max-width: 640px) and (max-height: 820px) { #menu { max-height: 91%; } h1 { font-size: 36px; } .lead, #kinSay, .rule { font-size: 14px; line-height: 1.3; } .lead { margin: 6px 0 8px; } #kin canvas { max-width: 60px; } .card { min-height: 50px; } }
 @media (max-width: 380px) { .fight .card { grid-template-columns: 28px minmax(0, 1fr); padding: 4px 2px; } .fight .card canvas { width: 28px; height: 28px; } #tabs button { font-size: 14px; } #tabs [role=tab] { padding: 0 6px; } #go { padding: 0 8px; } #tools button { width: 42px; } #tools #viewB { padding: 0 8px; } }
 /* Phone on its side: the dock becomes a right-hand column */
 @media (max-height: 520px) and (min-width: 560px) {
@@ -215,4 +215,21 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
 @media (hover: hover) { button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--soft); } }
 @media (max-width: 640px) { #dock { max-height: 52dvh; } .job-slots button { padding: 5px; font-size: 13px; } .job-slots small { font-size: 10px; } .boss-options button { padding: 7px; gap: 5px; } .boss-options .element { font-size: 12px; } .boss-options small { font-size: 11px; } #wavePreview small { max-height: 38px; overflow-y: auto; pointer-events: auto; } #roofShards { max-width: calc(100% - 16px); font-size: 11px; padding: 5px 8px; } #roofShards small { max-height: 76px; overflow-y: auto; pointer-events: auto; } }
 @media (max-height: 520px) and (min-width: 560px) { #roofShards { bottom: 12px; max-width: calc(100% - 380px); } }
+#length { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; }
+#length button { background: var(--cream2); padding: 9px; text-align: left; }
+#length small { display: block; font-weight: 500; color: var(--soft); margin-top: 4px; }
+#length [aria-checked=true] { box-shadow: inset 0 0 0 2px var(--lit); }
+.boss-options .boss-figure { position: relative; display: block; width: 100%; background: #231b1d; border-bottom: 2px solid var(--element); border-radius: 8px; }
+.boss-figure canvas { display: block; width: 100%; max-height: 94px; object-fit: contain; border-radius: 8px; }
+.boss-sigil { position: absolute; bottom: 3px; right: 5px; color: var(--element); font: 700 29px/1 system-ui, sans-serif; text-shadow: 0 2px 5px #171315; }
+.boss-options [aria-pressed=true] { background: #3c382b; border-color: var(--element); box-shadow: inset 0 0 0 1px var(--element); }
+.boss-picked { color: var(--lit); font-size: 12px; }
+#shardPanel.reward { border: 1px solid var(--lit); background: #302e22; padding: 10px; border-radius: 10px; }
+#shardPanel.reward h3 { font: 400 23px/1.1 'Saira Stencil One', Impact, sans-serif; color: var(--lit); }
+.path-options { margin: 12px 0 0; padding: 8px; border: 1px solid var(--lit); border-radius: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.path-options legend { padding: 0 5px; color: var(--lit); font-weight: 700; }
+.path-options button { text-align: left; background: var(--cream2); padding: 10px; }
+.path-options small { display: block; margin-top: 6px; color: var(--soft); font-weight: 500; line-height: 1.35; }
+.path-details { border-top: 1px solid var(--line); margin-top: 14px; }
+@media (max-width: 640px) { .boss-options button { gap: 5px; } .boss-figure canvas { max-height: 70px; } .boss-options b { font-size: 11px; } .card { font-size: 12px; } #shardPanel.reward h3 { font-size: 20px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
