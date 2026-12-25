@@ -55,17 +55,11 @@ button:disabled { cursor: default; opacity: .5; }
 .menu #wavePreview { display: none; }
 .sudden:not(.menu) #wavePreview { display: block; max-width: 370px; border: 1px solid #ff8a5a; }
 @media (max-width: 640px) {
-  #wavePreview { top: 125px; left: 34%; right: 8px; font-size: 12px; }
-  #nextUp canvas { display: none; }
-  #nextUp .tx b { font-size: 12px; }
   #dock { max-height: 50%; }
   .row { flex-wrap: wrap; }
   .pick .one p { font-size: 13px; }
 }
-@media (max-height: 520px) and (min-width: 560px) {
-  #dock { max-height: none; }
-  #wavePreview { top: 180px; max-width: calc(100% - 346px); flex-wrap: wrap; }
-}
+@media (max-height: 520px) and (min-width: 560px) { #dock { max-height: none; } }
 
 #nextTip { display: block; }
 #info { position: absolute; top: 66px; left: 8px; display: flex; gap: 8px; pointer-events: none; max-width: calc(100% - 16px); }
@@ -157,9 +151,6 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #top { grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
   #cores { gap: 4px 10px; padding: 6px 10px; } #views, #tools #help { display: none; } #tools #viewB { display: block; }
   #clock { padding: 6px 10px; } #clock b { font-size: 15px; }
-  #info { top: 62px; flex-direction: column; align-items: flex-start; gap: 6px; } #nextUp { width: calc(34vw - 14px); padding: 6px 8px; }
-  #nextTip { display: none; }
-  #toasts { top: 194px; }
   .talk { margin-top: 6px; } #panel { min-height: 166px; }
   .card { font-weight: 500; grid-template-columns: 36px minmax(0, 1fr); gap: 4px; } .card canvas { width: 36px; height: 36px; }
   #tabs { gap: 2px; } #tabs [role=tab] { padding: 0 9px; } #go { padding: 0 12px; }
@@ -181,8 +172,8 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
 @media (max-height: 520px) and (min-width: 560px) {
   #dock { left: auto; right: 0; top: 0; bottom: 0; width: 330px; transform: none; border-radius: 16px 0 0 16px; overflow-y: auto; max-height: none; }
   #top { right: 338px; grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
-  #cores { padding: 6px 10px; } #info { top: 62px; flex-direction: column; align-items: flex-start; } #nextTip { display: none; }
-  #views, #tools #help { display: none; } #tools #viewB { display: block; } #toasts { right: 338px; top: 62px; }
+  #cores { padding: 6px 10px; }
+  #views, #tools #help { display: none; } #tools #viewB { display: block; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fight .card { grid-template-columns: 44px minmax(0, 1fr); justify-items: start; text-align: left; padding: 4px; } .fight .card canvas { width: 44px; height: 44px; }
   #tabs { flex-wrap: wrap; } #go { flex: 1 0 100%; margin: 4px 0 0; }
   #hear { right: auto; left: 12px; } #load { gap: 8px; } #lantern { width: min(20vh, 90px); } #loadName { font-size: 40px; }
@@ -213,7 +204,7 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
 .card small .element { font-size: 10px; }
 button { transition: background-color .16s, border-color .16s, box-shadow .16s; }
 @media (hover: hover) { button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--soft); } }
-@media (max-width: 640px) { #dock { max-height: 52dvh; } .job-slots button { padding: 5px; font-size: 13px; } .job-slots small { font-size: 10px; } .boss-options button { padding: 7px; gap: 5px; } .boss-options .element { font-size: 12px; } .boss-options small { font-size: 11px; } #wavePreview small { max-height: 38px; overflow-y: auto; pointer-events: auto; } #roofShards { max-width: calc(100% - 16px); font-size: 11px; padding: 5px 8px; } #roofShards small { max-height: 76px; overflow-y: auto; pointer-events: auto; } }
+@media (max-width: 640px) { #dock { max-height: 52dvh; } .job-slots button { padding: 5px; font-size: 13px; } .job-slots small { font-size: 10px; } .boss-options button { padding: 7px; gap: 5px; } .boss-options .element { font-size: 12px; } .boss-options small { font-size: 11px; } #roofShards { max-width: calc(100% - 16px); font-size: 11px; padding: 5px 8px; } #roofShards small { max-height: 76px; overflow-y: auto; pointer-events: auto; } }
 @media (max-height: 520px) and (min-width: 560px) { #roofShards { bottom: 12px; max-width: calc(100% - 380px); } }
 #length { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; }
 #length button { background: var(--cream2); padding: 9px; text-align: left; }
@@ -232,4 +223,33 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
 .path-options small { display: block; margin-top: 6px; color: var(--soft); font-weight: 500; line-height: 1.35; }
 .path-details { border-top: 1px solid var(--line); margin-top: 14px; }
 @media (max-width: 640px) { .boss-options button { gap: 5px; } .boss-figure canvas { max-height: 70px; } .boss-options b { font-size: 11px; } .card { font-size: 12px; } #shardPanel.reward h3 { font-size: 20px; } }
+/* Phones: what the wave brings is one strip of fixed height above the roof. layout() in game.js starts the roof below it, so the front row stays in view. */
+@media (max-width: 640px), (max-height: 520px) and (min-width: 560px) {
+  #info { display: contents; }
+  #purse { position: absolute; left: 8px; top: 61px; height: 46px; padding: 4px 12px; pointer-events: none; } #purse b { font-size: 21px; } #purse span { display: block; font-size: 12px; line-height: 1.2; }
+  #nextUp, #wavePreview, .sudden:not(.menu) #wavePreview { position: absolute; height: 40px; min-height: 0; max-width: none; padding: 4px 8px; font-size: 12px; line-height: 16px; overflow: hidden; }
+  #nextUp canvas, #nextTip, #wavePreview .who { display: none; }
+  #nextUp .tx b { font-size: 12px; line-height: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  #wavePreview small { margin: 0; white-space: nowrap; }
+  .menu #purse, .menu #nextUp { display: none; }
+  .battle #panel.fight .cards { display: none; } /* nobody can be placed during a fight, so the roof gets the room */
+  .battle #panel.fight { min-height: 0; }
+}
+@media (max-width: 640px) {
+  #nextUp { left: 8px; top: 112px; width: 34%; border-radius: 12px 4px 4px 12px; }
+  #wavePreview, .sudden:not(.menu) #wavePreview { left: calc(34% + 11px); right: 8px; top: 112px; border-radius: 4px 12px 12px 4px; }
+  #toasts { top: auto; bottom: calc(var(--dock, 230px) + 10px); }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #nextUp { left: 8px; top: 112px; width: 150px; border-radius: 12px 4px 4px 12px; }
+  #wavePreview, .sudden:not(.menu) #wavePreview { left: 161px; right: 338px; top: 112px; border-radius: 4px 12px 12px 4px; }
+  #toasts { right: 338px; top: auto; bottom: 10px; }
+}
+/* Longer phones on their side have room beside the roof: boxes on the left, buttons on the right. */
+@media (max-height: 520px) and (min-width: 780px) {
+  #nextUp, #wavePreview, .sudden:not(.menu) #wavePreview { left: 8px; right: auto; width: 132px; height: auto; border-radius: 12px; }
+  #nextUp .tx b { -webkit-line-clamp: 4; }
+  #wavePreview, .sudden:not(.menu) #wavePreview { top: 192px; } #wavePreview small { white-space: normal; margin-top: 4px; }
+  #tools { display: grid; grid-template-columns: 46px 46px; } #tools #viewB { grid-column: 1 / -1; padding: 0 4px; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

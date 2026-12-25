@@ -132,16 +132,16 @@
     { u: [['stamp', 7], ['runner', 5]], trait: 'Shooters', tip: 'Runners in front, shooters behind.' },
     { u: [['shutter', 6], ['eye', 6]], trait: 'Plated', tip: 'Plate on the ground, flyers above.' },
     { u: [['auditor', 1], ['tick', 9], ['shutter', 1]], trait: 'Boss', tip: 'Its alarm stuns every fighter near it.' },
-    { u: [['runner', 10], ['stamp', 4]], trait: 'Quick', tip: 'Watch the second line.' },
-    { u: [['eye', 12], ['shutter', 4]], trait: 'Flyers', tip: 'Keep shooters behind your guards.' },
-    { u: [['tick', 18], ['runner', 6]], trait: 'Swarm', tip: 'Slow them with Bursters.' },
-    { u: [['stamp', 9], ['shutter', 5]], trait: 'Shooters', tip: 'Plate shields their guns.' },
-    { u: [['bailiff', 2], ['eye', 4]], trait: 'Boss', tip: 'Two Bailiffs with flying escorts.' },
-    { u: [['runner', 12], ['eye', 7]], trait: 'Quick', tip: 'A rush on two fronts.' },
-    { u: [['shutter', 9], ['stamp', 6]], trait: 'Plated', tip: 'Punch through with heavy hits.' },
-    { u: [['eye', 14], ['stamp', 8]], trait: 'Flyers', tip: 'Cover the sky and the guns.' },
+    { u: [['runner', 13], ['stamp', 6]], trait: 'Quick', tip: 'Watch the second line.' },
+    { u: [['eye', 12], ['shutter', 5]], trait: 'Flyers', tip: 'Keep shooters behind your guards.' },
+    { u: [['tick', 16], ['runner', 9], ['stamp', 7]], trait: 'Swarm', tip: 'A crowd in front, shooters behind.' },
+    { u: [['stamp', 8], ['shutter', 4]], trait: 'Shooters', tip: 'Plate shields their guns.' },
+    { u: [['bailiff', 2], ['eye', 8]], trait: 'Boss', tip: 'Two Bailiffs with flying escorts.' },
+    { u: [['runner', 14], ['eye', 9], ['stamp', 4]], trait: 'Quick', tip: 'A rush on the ground and in the air.' },
+    { u: [['shutter', 9], ['stamp', 5]], trait: 'Plated', tip: 'Punch through with heavy hits.' },
+    { u: [['eye', 14], ['stamp', 5]], trait: 'Flyers', tip: 'Cover the sky and the guns.' },
     { u: [['tick', 21], ['shutter', 8], ['stamp', 4]], trait: 'Swarm', tip: 'Save room for splash damage.' },
-    { u: [['auditor', 1], ['eviction', 1], ['runner', 6], ['stamp', 3]], trait: 'Boss', tip: 'Spread out before the alarm.' }
+    { u: [['auditor', 1], ['eviction', 1], ['runner', 5], ['stamp', 2]], trait: 'Boss', tip: 'Spread out before the alarm.' }
   ];
   const HP_GROW = 1.17, DMG_GROW = 1.12, LATE = 1.06;
 

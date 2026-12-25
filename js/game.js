@@ -43,8 +43,11 @@ window.startLampblack = ready => {
       // Small changes of the panel's height do not move the camera.
       let dt = d.top; if (Math.abs(dt - dockAt.top) < 46 && dockAt.w === w && dockAt.h === h) dt = dockAt.top; else dockAt = { top: d.top, w, h };
       const bar = !side && w > 640 && w < 1250 ? 56 : 0;
-      const roofTop = w > 640 ? top + 4 : 144;
-      R = side ? { x: 0, y: 6, w: d.left, h: h - 12 } : { x: 0, y: roofTop, w, h: dt - roofTop - 8 - bar };
+      // On a phone the boxes above the roof end with the wave box. The roof starts below them, so nothing covers the front row.
+      const phone = side || w <= 640, box = $('wavePreview').getBoundingClientRect(), roofTop = 4 + (phone ? Math.max(top, box.bottom) : top);
+      R = side ? { x: 0, y: roofTop, w: d.left, h: h - 6 - roofTop } : { x: 0, y: roofTop, w, h: dt - roofTop - 8 - bar };
+      if (side && w >= 780) { const y = $('cores').getBoundingClientRect().bottom + 4, x = box.right + 4; R = { x, y, w: $('tools').getBoundingClientRect().left - 4 - x, h: h - 6 - y }; } // wide enough for a column of boxes on each side
+      R.phone = phone; R.battle = S.phase !== 'build';
     }
     view.resize(w, h, R, Math.max(1, Math.min(devicePixelRatio || 1, dprCap, Math.sqrt(3.2e6 / (w * h))))); // a very large screen gets fewer pixels, not less light
   }
@@ -234,10 +237,11 @@ window.startLampblack = ready => {
     const key = `${S.wave}:${S.sudden}:${b}:${lane}:${roof.pick}`;
     if (shown.preview !== key) {
       shown.preview = key;
-      $('wavePreview').innerHTML = S.sudden ? `<b>Sudden death · ${badge(Sim.waveElement(S, lane))}</b> ${b && CFG.EQUALIZE ? 'Both lamps refill. ' : ''}Swarms every ${CFG.INTERVAL}s. No revivals. ${b ? 'Last build!' : 'Raids land now.'}` : `<b>${roof.name} · ${badge(Sim.waveElement(S, lane))}</b> ${advice(Sim.waveElement(S, lane))}<small>${WAVES.slice(S.wave, Math.min(S.waves, S.wave + 3)).map((w, i) => { const n = S.wave + i + 1; return `${n} · ${S.offers[n] ? 'Boss' : badge(Sim.waveElement(S, lane, n))}`; }).join(' &nbsp; ')}</small>`;
+      $('wavePreview').innerHTML = S.sudden ? `<b>Sudden death · ${badge(Sim.waveElement(S, lane))}</b> ${b && CFG.EQUALIZE ? 'Both lamps refill. ' : ''}Swarms every ${CFG.INTERVAL}s. No revivals. ${b ? 'Last build!' : 'Raids land now.'}` : `<b><span class="who">${roof.name} · </span>${badge(Sim.waveElement(S, lane))}</b> ${advice(Sim.waveElement(S, lane))}<small>${WAVES.slice(S.wave, Math.min(S.waves, S.wave + 3)).map((w, i) => { const n = S.wave + i + 1; return `${n} · ${S.offers[n] ? 'Boss' : badge(Sim.waveElement(S, lane, n))}`; }).join(' &nbsp; ')}</small>`;
     }
 
     document.body.classList.toggle('sudden', !!S.sudden);
+    if (shown.battle !== !b) { shown.battle = !b; document.body.classList.toggle('battle', !b); layout(); }
     const go = b ? (p.ready ? 'Starting…' : S.sudden ? 'Start swarms' : 'Start wave') : 'In battle'; put('go', go); $('go').classList.toggle('wait', !b || p.ready); $('go').disabled = !b || p.ready;
     // Fighters can only be placed between waves, so their cards are dim in battle.
     document.querySelectorAll('#panel [data-cost]').forEach(el => { if (el.dataset.cost) { const poor = p.brass < +el.dataset.cost; el.classList.toggle('poor', poor || (!!el.dataset.f && !b)); if (el.classList.contains('main')) el.disabled = poor || (el.id === 'upB' && !b) || (el.id === 'millB' && S.sudden && !b); } });
