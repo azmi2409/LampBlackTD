@@ -33,7 +33,7 @@ button:disabled { cursor: default; opacity: .5; }
 #tools .wv, #hear .wv { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #sound[aria-pressed=false] .wv, #hear[aria-pressed=false] .wv { display: none; }
 #hear { display: none; position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top, 0px)); right: 12px; align-items: center; gap: 8px; padding: 0 14px 0 10px; }
-.menu #hear { display: flex; } #hear[aria-pressed=false] { color: var(--soft); }
+.menu #hear { display: flex; } .loading:not(.lit) #hear { display: none; } #hear[aria-pressed=false] { color: var(--soft); }
 #sound[aria-pressed=false] { color: var(--soft); }
 
 #nextTip { display: block; }
@@ -95,7 +95,20 @@ h1 { font: 400 44px/1 'Saira Stencil One', Impact, sans-serif; margin: 0; color:
 .rule { margin: 10px 0 12px; color: var(--soft); }
 #mode { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--cream2); border-radius: 12px; padding: 3px; margin-bottom: 10px; } #mode button { background: none; border-radius: 10px; } #mode [aria-checked=true] { background: var(--ink); color: var(--night); }
 .acts { display: flex; gap: 8px; } .big { flex: 2; background: var(--lit); color: var(--night); min-height: 54px; font-size: 18px; } .plain { flex: 1; background: var(--cream2); min-height: 54px; } #resume { flex: 1 0 auto; white-space: nowrap; padding: 0 14px; }
-#fail { color: #ff8a78; font-weight: 700; }
+#fail { color: #ff8a78; font-weight: 700; margin: 0; }
+/* The loading screen: a lantern that brightens as things arrive, then one press to enter. --p runs from 0 to 1. */
+#load { --p: 0; position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; text-align: center; background: #171315; transition: opacity .7s; }
+.lit #load { cursor: pointer; } #load.gone { opacity: 0; pointer-events: none; }
+#lantern { width: min(38vw, 24vh, 190px); overflow: visible; }
+#lantern .halo { opacity: calc(.1 + .9 * var(--p)); transform: scale(calc(.6 + 1.1 * var(--p))); transform-origin: 60px 88px; transition: opacity .5s, transform .5s; }
+#lantern .cage { fill: none; stroke: #6f6163; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+#lantern .flame { fill: var(--lit); opacity: calc(.12 + .88 * var(--p)); transform: scale(calc(.35 + .65 * var(--p))); transform-origin: 60px 113px; transition: opacity .5s, transform .5s; }
+.lit #lantern .flame { animation: flicker 2.6s ease-in-out infinite; }
+@keyframes flicker { 0%, 100% { transform: scale(1); } 30% { transform: scale(.95, 1.05); } 55% { transform: scale(1.03, .96); } 80% { transform: scale(.97, 1.02); } }
+#loadName { font: 400 clamp(40px, 11vw, 68px)/1 'Saira Stencil One', Impact, sans-serif; margin: 0; color: var(--lit); }
+#loadBar { width: min(300px, 74vw); height: 8px; border-radius: 4px; background: var(--cream2); overflow: hidden; } #loadBar i { display: block; height: 100%; border-radius: 4px; background: var(--lit); transform: scaleX(var(--p)); transform-origin: left; transition: transform .3s; }
+#loadSay { margin: 0; min-height: 21px; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#enter { flex: none; width: min(300px, 74vw); }
 #paused, #guide { position: absolute; inset: 0; background: rgb(12 8 10 / .66); display: grid; place-items: center; padding: 16px; }
 #guideCard { border-radius: 20px; padding: 0 16px 16px; width: min(560px, 100%); max-height: 100%; }
 #guideCard .top { position: sticky; top: 0; background: var(--cream); padding: 12px 0 8px; display: flex; gap: 8px; z-index: 1; } #guideCard .top .seg { flex: 1; } #guideX { background: var(--lit); color: var(--night); }
@@ -139,7 +152,7 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #views, #tools #help { display: none; } #tools #viewB { display: block; } #toasts { right: 338px; top: 62px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fight .card { grid-template-columns: 44px minmax(0, 1fr); justify-items: start; text-align: left; padding: 4px; } .fight .card canvas { width: 44px; height: 44px; }
   #tabs { flex-wrap: wrap; } #go { flex: 1 0 100%; margin: 4px 0 0; }
-  #hear { right: auto; left: 12px; }
+  #hear { right: auto; left: 12px; } #load { gap: 8px; } #lantern { width: min(20vh, 90px); } #loadName { font-size: 40px; }
   #menu, #over { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 20px 0 0 20px; } h1 { font-size: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

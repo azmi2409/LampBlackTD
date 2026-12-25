@@ -51,7 +51,7 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/models.js`, `js/world.js`, `js/view.js` drawing. They read the state and never change it.
 - `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
 - `js/light.js` how the picture is finished: reflections, fog, glow and the film curve.
-- `js/game.js` taps, panels, saving and the loop. `js/audio.js` plays the effects and makes the music. `js/boot.js` loads the library, then the files in order.
+- `js/game.js` taps, panels, saving and the loop. `js/audio.js` plays the effects and makes the music. `js/boot.js` runs the loading screen: the library, the files in order, then the sounds.
 
 In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses `springhold-` names from the first version, so older saved matches still open.
 
@@ -72,7 +72,11 @@ If a device falls behind, the game lowers the resolution first, then drops refle
 
 ### Sound
 
-The effects and the city's background sit in one file, `sounds/lampblack-sounds.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. The start page plays its own loop, `sounds/lampblack-start.mp3`, or the city's background and the made-up music if that file isn't there. Sound is on by default and tries to play as the page opens. Most browsers keep a new page silent until the first press, so the first one anywhere wakes it. In a match, the music is always made as you play.
+The effects and the city's background sit in one file, `sounds/lampblack-sounds.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. In a match, the music is always made as you play.
+
+A second file, `sounds/lampblack-voices-and-start.mp3`, holds the start page's loop (`TITLE`) and two spoken lines for each people (`LINES`), also made with ElevenLabs. Pick a people and one of them speaks. If that file isn't there, the start page plays the city's background and the made-up music, and nobody speaks.
+
+Sound is on by default. Browsers keep a page silent until someone presses something, so the loading screen ends on one button, and that press starts the sound. The screen shows how much has really arrived. Once the game is ready it waits at most six seconds for the sounds, and a missing file never holds it back.
 
 ### Aggro
 
@@ -93,7 +97,8 @@ node tests/balance.js 8 normal normal
 
 - `tests/rules.js` the rules, exact replay, and saved matches.
 - `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
-- `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound file.
+- `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound files.
+- `tests/page/load.js` runs the loading screen with files that are slow, missing or refused.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
 - `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard]` plays full matches and prints how they went.
 

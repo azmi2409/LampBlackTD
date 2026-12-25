@@ -1,5 +1,5 @@
 /* Lampblack: the player's seat. Turns taps into commands, runs the clock, fills the panels. */
-window.startLampblack = () => {
+window.startLampblack = ready => {
   'use strict';
   const $ = id => document.getElementById(id), { CFG, FIGHTERS, FOES, RAIDERS, WAVES } = Sim, PEOPLES = Sim.PEOPLES, SAVE = 'springhold-match', PREF = 'springhold-prefs'; // kept from the first version, so saved matches still open
   const ME = 0, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -232,18 +232,18 @@ window.startLampblack = () => {
   $('go').onclick = () => { if (!S.units.some(u => u.f && u.lane === ME)) return toast('Place a fighter first, or your lamp takes the whole wave.', 'bad'); send({ k: 'ready' }); last = 0; type = picked = null; panel(); };
   $('views').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { Sound.play('tap'); look(b.dataset.v); } };
   $('speed').onclick = () => { pref.speed = pref.speed % 3 + 1; prefs(); };
-  // Sound is on unless the player turned it off. It tries to play as the page opens; where the browser keeps a page silent until the first press, that press wakes it, wherever it is.
+  // Sound is on unless the player turned it off. Browsers keep a page silent until the first press; the loading screen ends on one, and any other press wakes it too.
   const hear = () => { $('hear').setAttribute('aria-pressed', pref.sound); $('hear').querySelector('span').textContent = pref.sound ? 'Sound on' : 'Sound off'; };
   for (const t of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) addEventListener(t, () => { if (!Sound.awake) Sound.start(); }, true);
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button')) Sound.click(); }, true);
   $('hear').onpointerdown = () => { $('hear').dataset.was = Sound.awake ? 1 : ''; };
-  $('hear').onclick = () => { if (!pref.sound || $('hear').dataset.was) pref.sound = !pref.sound; $('hear').dataset.was = 1; prefs(); Sound.start(); if (pref.sound) Sound.play('tap'); hear(); };
+  $('hear').onclick = () => { if (!pref.sound || $('hear').dataset.was || document.body.classList.contains('loading')) pref.sound = !pref.sound; $('hear').dataset.was = 1; prefs(); Sound.start(); if (pref.sound) Sound.play('tap'); hear(); };
   $('sound').onclick = () => { pref.sound = !pref.sound; prefs(); Sound.start(); Sound.play('tap'); };
   $('pause').onclick = () => pause(true); $('help').onclick = () => pause(true);
   function prefs() { store.set(PREF, pref); Sound.on = pref.sound; hear(); $('speed').textContent = pref.speed + '×'; $('sound').setAttribute('aria-pressed', pref.sound); $('sound').setAttribute('aria-label', pref.sound ? 'Sound on' : 'Sound off'); document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-checked', b.dataset.m === pref.mode));
     const K = PEOPLES[pref.people] || PEOPLES[pref.people = 'kiln']; document.querySelectorAll('#kin button').forEach(b => b.setAttribute('aria-checked', b.dataset.k === pref.people)); $('kinSay').innerHTML = `<b>${K.name}.</b> ${K.story} ${Info.edge(pref.people)}`; }
   $('kin').innerHTML = Object.entries(PEOPLES).map(([k, v]) => btn(`role="radio" data-k="${k}"`, `${pic(k + '_' + { kiln: 'breaker', glass: 'gun', night: 'burst', due: 'mender' }[k], 176)}${v.kin}`)).join('');
-  $('kin').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; Sound.start(); Sound.play('tap'); pref.people = b.dataset.k; prefs(); home(); };
+  $('kin').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; Sound.start(); Sound.play('tap'); pref.people = b.dataset.k; prefs(); home(); Sound.speak(pref.people); };
   $('mode').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { pref.mode = b.dataset.m; prefs(); } };
 
   function pause(v) {
@@ -322,9 +322,10 @@ window.startLampblack = () => {
   let booted = false;
   function boot(data) {
     if (booted) return; booted = true;
-    paintAll($('menu')); prefs(); $('play').disabled = false; $('play').textContent = 'Start match'; home(); Sound.start(); // plays at once where the browser allows it
+    paintAll($('menu')); prefs(); $('play').disabled = false; $('play').textContent = 'Start match'; home();
     if (data && data.S) { pref.mode = data.mode || pref.mode; begin(unpack(data.S)); if (data.paused !== false) pause(true); }
     requestAnimationFrame(t => { lastT = t; requestAnimationFrame(frame); });
+    if (ready) ready({ resumed: playing, sound: pref.sound }); // the loading screen can finish
   }
   const hot = window.claude && window.claude.hot; // keeps a match alive when the page itself is updated
   if (hot && hot.snapshot) hot.snapshot(() => playing && S.phase !== 'over' ? { S: pack(), mode: pref.mode } : {});

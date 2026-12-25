@@ -11,7 +11,7 @@ w.HTMLCanvasElement.prototype.getContext=function(t){if(this.id==='stage')return
 const stage=d.getElementById('stage');stage.setPointerCapture=()=>{};
 const dockTop=W<641?H-(H<700?226:236):H-222;d.getElementById('dock').getBoundingClientRect=()=>({top:dockTop,left:W<641?0:(W-880)/2,height:H-dockTop,bottom:H});d.getElementById('top').getBoundingClientRect=()=>({top:8,bottom:W<641?108:62});
 for(const f of['sim','ai','info','audio','surface','light','models','world','view','game'])require(G+'/js/'+f+'.js');
-global.View=globalThis.View;w.startLampblack();const X=w.Lampblack,$=i=>d.getElementById(i);
+global.View=globalThis.View;d.body.classList.remove('loading');w.startLampblack();const X=w.Lampblack,$=i=>d.getElementById(i);
 const run=s=>{for(let i=0;i<s*20;i++)X.tick(0.05)};const click=el=>{if(!el)throw new Error('no element');if(el.disabled)throw new Error('disabled '+el.textContent);el.click()};
 const pe=(t,x,y,id=1,type='touch')=>{const e=new w.Event(t,{bubbles:true});Object.assign(e,{clientX:x,clientY:y,pointerId:id,pointerType:type});stage.dispatchEvent(e)};
 const tap=(c,r)=>{X.view.cam.updateMatrixWorld();const p=X.view.screen(World.toWorld(0,Sim.cellX(c),Sim.cellY(r)));const u=X.S.units.find(q=>q.f&&q.lane===0&&q.c===c&&q.r0===r);pe('pointerdown',p.x,p.y);pe('pointerup',p.x,p.y);return p};

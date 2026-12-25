@@ -9,7 +9,20 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Saira+Stencil+One&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="menu">
+<body class="menu loading">
+<div id="load">
+  <svg id="lantern" viewBox="0 0 120 150" aria-hidden="true">
+    <defs><radialGradient id="halo"><stop offset="0" stop-color="#f3ffc4" stop-opacity=".9"/><stop offset=".35" stop-color="#d7ea9c" stop-opacity=".32"/><stop offset="1" stop-color="#d7ea9c" stop-opacity="0"/></radialGradient></defs>
+    <circle class="halo" cx="60" cy="88" r="60" fill="url(#halo)"/>
+    <path class="cage" d="M60 6v14M46 34q14-16 28 0M34 46h52l-6-12H40zM38 46l-5 72h54l-5-72M28 118h64v12H28zM60 46v14"/>
+    <path class="flame" d="M60 62c12 16 17 25 17 34a17 17 0 0 1-34 0c0-9 5-18 17-34z"/>
+  </svg>
+  <p id="loadName">Lampblack</p>
+  <div id="loadBar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <p id="loadSay" aria-live="polite">Loading</p>
+  <p id="fail" role="alert" hidden></p>
+  <button id="enter" class="big" hidden>Light the lamp</button>
+</div>
 <canvas id="stage" aria-label="The rooftops. Tap a tile to place or pick a fighter, drag to look around, pinch to zoom."></canvas>
 
 <header id="top">
@@ -45,7 +58,7 @@
 
 <button id="hear" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wv" d="M14.5 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12"/></svg><span>Sound on</span></button>
 
-<main id="menu" class="sheet">
+<main id="menu" class="sheet" inert>
   <h1>Lampblack</h1>
   <p class="lead">The Tally bought the sun and switched it off. Now its machines are coming for the last lamps in the city.</p>
   <div id="kin" role="radiogroup" aria-label="Your people"></div>
@@ -54,7 +67,6 @@
   <p class="rule"><b>How it works:</b> place fighters before each wave and they battle by themselves. Spend oil on upgrades, on pumps for income, or on raiders for your rivals. A team loses when its lamp goes out. After wave 15, the brighter lamp wins.</p>
   <div id="mode" role="radiogroup" aria-label="Rivals"><button role="radio" data-m="easy">Gentle</button><button role="radio" data-m="normal">Fair</button><button role="radio" data-m="hard">Fierce</button></div>
   <div class="acts"><button id="play" class="big" disabled>Lighting up…</button><button id="resume" class="plain" hidden>Continue</button></div>
-  <p id="fail" hidden></p>
 </main>
 
 <div id="over" class="sheet" hidden></div>
