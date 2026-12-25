@@ -16,7 +16,7 @@ The world, names, figures, sounds and music were all made for this game.
 2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
 3. **Keep your lamp lit.** A team loses when its lamp goes out. After wave 15, the brighter lamp wins.
 
-![Orc fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
+![Night Shift fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
 
 Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom.
 
