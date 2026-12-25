@@ -231,7 +231,7 @@
       this.tiles.count = n; this.tiles.instanceMatrix.needsUpdate = true; this.tiles.material.opacity = 0.34 + Math.sin(t * 4) * 0.12;
       const pk = ui && ui.picked && S.units.find(u => u.id === ui.picked); this.pick.visible = !!pk; this.reach.visible = !!pk;
       if (pk) { const l = look.get(pk.id); if (l) { this.pick.position.set(l.p.x, 0.14, l.p.z); this.pick.scale.setScalar(1 + Math.sin(t * 5) * 0.05); const rr = S_.reach(pk) + pk.r; this.reach.position.set(l.p.x, 0.15, l.p.z); this.reach.scale.setScalar(rr); } }
-      else if (ui && ui.ghost && ui.ghost.cell) { const d = S_.FIGHTERS[ui.ghost.type]; W.toWorld(0, S_.cellX(ui.ghost.cell.c), S_.cellY(ui.ghost.cell.r), v); this.reach.visible = true; this.reach.position.set(v.x, 0.15, v.z); this.reach.scale.setScalar(d.range + d.r); }
+      else if (ui && ui.ghost && ui.ghost.cell) { const d = S_.FIGHTERS[ui.ghost.type]; W.toWorld(0, S_.cellX(ui.ghost.cell.c), S_.cellY(ui.ghost.cell.r), v); this.reach.visible = true; this.reach.position.set(v.x, 0.15, v.z); this.reach.scale.setScalar(S_.reach({ type: ui.ghost.type, people: S.players[0].people }) + d.r); }
       const an = pk ? { type: pk.type, c: pk.c, r: pk.r0 } : ui && ui.ghost && ui.ghost.cell ? { type: ui.ghost.type, c: ui.ghost.cell.c, r: ui.ghost.cell.r } : null; this.aggro.visible = !!an && !S_.FIGHTERS[an.type].shot;
       if (this.aggro.visible) { W.toWorld(0, S_.cellX(an.c), S_.cellY(an.r), v); this.aggro.position.set(v.x, 0.145, v.z); this.aggro.scale.setScalar(S_.aggroOf(S_.FIGHTERS[an.type], true)); }
 
