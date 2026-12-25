@@ -228,7 +228,7 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
   #info { display: contents; }
   #purse { position: absolute; left: 8px; top: 61px; height: 46px; padding: 4px 12px; pointer-events: none; } #purse b { font-size: 21px; } #purse span { display: block; font-size: 12px; line-height: 1.2; }
   #nextUp, #wavePreview, .sudden:not(.menu) #wavePreview { position: absolute; height: 40px; min-height: 0; max-width: none; padding: 4px 8px; font-size: 12px; line-height: 16px; overflow: hidden; }
-  #nextUp canvas, #nextTip, #wavePreview .who { display: none; }
+  #nextUp canvas, #nextTip, #wavePreview .roof-of { display: none; }
   #nextUp .tx b { font-size: 12px; line-height: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   #wavePreview small { margin: 0; white-space: nowrap; }
   .menu #purse, .menu #nextUp { display: none; }
