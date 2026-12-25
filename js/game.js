@@ -236,8 +236,8 @@ window.startLampblack = ready => {
   const hear = () => { $('hear').setAttribute('aria-pressed', pref.sound); $('hear').querySelector('span').textContent = pref.sound ? 'Sound on' : 'Sound off'; };
   for (const t of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) addEventListener(t, () => { if (!Sound.awake) Sound.start(); }, true);
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button')) Sound.click(); }, true);
-  $('hear').onpointerdown = () => { $('hear').dataset.was = Sound.awake ? 1 : ''; };
-  $('hear').onclick = () => { if (!pref.sound || $('hear').dataset.was || document.body.classList.contains('loading')) pref.sound = !pref.sound; $('hear').dataset.was = 1; prefs(); Sound.start(); if (pref.sound) Sound.play('tap'); hear(); };
+  $('hear').onpointerdown = $('hear').onkeydown = () => { $('hear').dataset.was = Sound.awake ? 1 : ''; };
+  $('hear').onclick = () => { if (!pref.sound || $('hear').dataset.was !== '' || document.body.classList.contains('loading')) pref.sound = !pref.sound; $('hear').dataset.was = 1; prefs(); Sound.start(); if (pref.sound) Sound.play('tap'); hear(); };
   $('sound').onclick = () => { pref.sound = !pref.sound; prefs(); Sound.start(); Sound.play('tap'); };
   $('pause').onclick = () => pause(true); $('help').onclick = () => pause(true);
   function prefs() { store.set(PREF, pref); Sound.on = pref.sound; hear(); $('speed').textContent = pref.speed + '×'; $('sound').setAttribute('aria-pressed', pref.sound); $('sound').setAttribute('aria-label', pref.sound ? 'Sound on' : 'Sound off'); document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-checked', b.dataset.m === pref.mode));

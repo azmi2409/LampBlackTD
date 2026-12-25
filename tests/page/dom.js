@@ -17,7 +17,7 @@ const pe=(t,x,y,id=1,type='touch')=>{const e=new w.Event(t,{bubbles:true});Objec
 const tap=(c,r)=>{X.view.cam.updateMatrixWorld();const p=X.view.screen(World.toWorld(0,Sim.cellX(c),Sim.cellY(r)));const u=X.S.units.find(q=>q.f&&q.lane===0&&q.c===c&&q.r0===r);pe('pointerdown',p.x,p.y);pe('pointerup',p.x,p.y);return p};
 const log=(...a)=>console.log(tag,...a);const snap=n=>{fs.writeFileSync(`/tmp/${tag}-${n}.html`,dom.serialize());X.tick(0.001);o.save(`/tmp/${tag}-${n}.png`)};
 const ok=(n,v)=>{if(!v)errs.push('FAIL '+n);log(v?'ok':'FAIL',n)};
-ok('sound reads as on from the start',$('hear').textContent.trim()==='Sound on'&&Sound.on===true);run(3);snap('menu');{const V=X.view,u=Surface.uniforms();ok('every effect is on',V.level===4&&!!V.film&&V.sun.castShadow&&!!V.sun.shadow.map&&u.aoOn.value===1&&u.mirrorOn.value===1&&!V.world.clouds.visible);ok('portraits are not overexposed',u.hot.value===0);}
+ok('sound reads as on from the start',$('hear').textContent.trim()==='Sound on'&&Sound.on===true);click($('hear'));ok('one press turns sound off',Sound.on===false&&$('hear').textContent.trim()==='Sound off');click($('hear'));ok('and another turns it on',Sound.on===true);run(3);snap('menu');{const V=X.view,u=Surface.uniforms();ok('every effect is on',V.level===4&&!!V.film&&V.sun.castShadow&&!!V.sun.shadow.map&&u.aoOn.value===1&&u.mirrorOn.value===1&&!V.world.clouds.visible);ok('portraits are not overexposed',u.hot.value===0);}
 click(d.querySelector('[data-m=normal]'));click(d.querySelector('[data-k='+(process.argv[5]||'kiln')+']'));click($('play'));run(2);
 
 
