@@ -1,16 +1,18 @@
 # Lampblack
 
-**[Play it in your browser](https://lampblacktd.vercel.app/)**
+**[Play it in your browser](https://lampblacktd.azmi.web.id/)**
 
-[![The Lampblack title screen: four peoples to choose from, and rooftops with tollgates under a red sky](docs/title.jpg)](https://lampblacktd.vercel.app/)
+[![The Lampblack title screen: four peoples to choose from, and rooftops with tollgates under a red sky](docs/title.jpg)](https://lampblacktd.azmi.web.id/)
 
 An original 3D lane defense game, built with Three.js. The Tally bought the sun and switched it off. Now its machines come through the tollgates for the last lamps in the city.
 
 You lead one of four peoples and hold a rooftop for 15 waves. A computer ally holds the roof beside yours, and two computer rivals try to outlast you both. A match takes about 17 minutes at normal speed.
 
-The world, names, figures, sounds and music were all made for this game.
+The world, names, figures, voices, sounds and music were all made for this game.
 
 ## Play
+
+Press **Light the lamp** when the loading screen is done. That press also starts the sound, which is on unless you turn it off. Pick a people and one of its fighters answers you.
 
 1. **Place fighters** on your roof before each wave. They battle by themselves.
 2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
@@ -18,7 +20,9 @@ The world, names, figures, sounds and music were all made for this game.
 
 ![Kiln Union fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
 
-Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom.
+Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom. A calm track plays while you build and a battle track while you fight.
+
+The game saves between waves in your browser, so **Continue** picks up where you left off.
 
 Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you've selected, Space pauses, Esc backs out.
 
@@ -72,7 +76,9 @@ If a device falls behind, the game lowers the resolution first, then drops refle
 
 ### Sound
 
-The effects and the city's background sit in one file, `sounds/lampblack-sounds.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. A second file, `sounds/lampblack-voices-and-start.mp3`, holds the start page's loop (`TITLE`) and two spoken lines for each people (`LINES`), also made with ElevenLabs. Pick a people and one of them speaks. If that file isn't there, the start page plays the city's background and the made-up music, and nobody speaks.
+The effects and the city's background sit in one file, `sounds/lampblack-sounds.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. Every button clicks, unless it makes a sound of its own.
+
+A second file, `sounds/lampblack-voices-and-start.mp3`, holds the start page's loop (`TITLE`) and two spoken lines for each people (`LINES`), also made with ElevenLabs. Pick a people and one of them speaks. If that file isn't there, the start page plays the city's background and the made-up music, and nobody speaks.
 
 The music of a match is in a third file, `sounds/lampblack-music-calm-and-battle.mp3`, made with ElevenLabs too: a calm track between waves and a battle track during them. `TRACKS` says where each starts and which part repeats. The loading screen doesn't wait for it. Until it has loaded, or if it isn't there, `audio.js` makes up its own music as you play.
 
