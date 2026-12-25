@@ -49,7 +49,8 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/info.js` unit descriptions. Every number comes from `sim.js`, so change it there and the text follows.
 - `js/ai.js` computer players. They send the same commands as a person.
 - `js/models.js`, `js/world.js`, `js/view.js` drawing. They read the state and never change it.
-- `js/surface.js` what things are made of: noise maps, materials and ambient occlusion.
+- `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
+- `js/light.js` how the picture is finished: reflections, fog, glow and the film curve.
 - `js/game.js` taps, panels, saving and the loop. `js/audio.js` makes all sound. `js/boot.js` loads the library, then the files in order.
 
 In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses `springhold-` names from the first version, so older saved matches still open.
@@ -58,7 +59,16 @@ In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses 
 
 There are no image files in the game. At the start, `surface.js` grows three tiling maps from noise: grit for concrete and asphalt, streak for metal and planks, hide for skin and cloth. Each packs a normal map, a roughness map and a tone map into one texture.
 
-One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion darkens corners and the ground under things (`Occlusion` in `surface.js`). If a device falls behind, the game lowers the resolution first, then drops ambient occlusion, then shadows. If that doesn't make it faster, they come back.
+One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion darkens corners and the ground under things (`Occlusion` in `surface.js`).
+
+- **Subsurface scattering:** skin, cloth, wax and leaves let light sink in, so it spreads past the edge of the shadow (`SINK` in `surface.js`).
+- **Fresnel light:** edges of figures catch the burning sky or the cold smoke, and water turns into a mirror at low angles.
+- **Planar reflection:** the scene is drawn once more from below the roofs (`Mirror`), and the puddles and the canal look into it.
+- **Caustics:** two drifting copies of a net of light, bright where they agree, on the canal floor and in the deeper puddles.
+- **Volumetric fog:** each ray is walked in 18 steps, asking the shadow map where the sun gets in and adding the nearest eight lamps and fires (`Fog`).
+- **Glow and tone:** fire and lamps are drawn brighter than white, bleed into their surroundings, and the ACES film curve brings it all back to the screen (`Film`).
+
+If a device falls behind, the game lowers the resolution first, then drops reflections, ambient occlusion, fog and shadows, one at a time. If that doesn't make it faster, they come back. A browser that can't draw light brighter than white gets the plain picture without reflections, fog, glow and film curve.
 
 ### Aggro
 

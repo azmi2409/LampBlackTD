@@ -7,7 +7,7 @@
 
   class View {
     constructor(canvas, opts) {
-      const r = this.r = new T.WebGLRenderer(Object.assign({ canvas, antialias: true, powerPreference: 'high-performance' }, opts));
+      const r = this.r = new T.WebGLRenderer(Object.assign({ canvas, antialias: typeof WebGL2RenderingContext === 'undefined', powerPreference: 'high-performance' }, opts));
       r.outputEncoding = T.LinearEncoding;
       this.scene = new T.Scene(); this.scene.fog = new T.Fog('#4a2a22', 48, 190);
       this.cam = new T.PerspectiveCamera(36, 1, 0.5, 420);
@@ -15,9 +15,11 @@
       // One low sun throws soft shadows. Its box follows the camera, so the shadow map stays sharp where you look.
       const sun = this.sun = new T.DirectionalLight('#ffc79a', 0.82), sh = sun.shadow; sun.castShadow = true; sh.mapSize.set(1024, 1024); sh.camera.near = 1; sh.camera.far = 90; sh.bias = -0.0012; sh.normalBias = 0.035; this.scene.add(sun, sun.target);
       r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; this.sunDir = new T.Vector3(8, 11, 6.5).normalize(); sun.position.copy(this.sunDir);
-      this.world = W.build(this.scene);
+      this.scene.traverse(o => { if (o.isLight) o.layers.enable(2); }); this.world = W.build(this.scene);
       this.t = 0; this.look = new Map(); this.ghosts = []; this.beams = []; this.waves = []; this.shake = 0;
-      this.mat = M.creatureMaterial(); this.matDepth = M.creatureDepth(); this.ink = M.outlineMaterial(); this.kinds = {}; this.ao = new root.Surface.Occlusion(r); this.level = 2;
+      this.mat = M.creatureMaterial(); this.matDepth = M.creatureDepth(); this.ink = M.outlineMaterial(); this.kinds = {}; this.ao = new root.Surface.Occlusion(r);
+      // The finishing steps need a buffer that can hold more than white. Without one the game still runs, drawn straight to the screen.
+      const L = root.Light, type = L.format(r); if (type) { this.film = new L.Film(r, type); this.mirror = new L.Mirror(r, type); this.fog = new L.Fog(r, type, this.ao.depth.texture, sun, this.sunDir); this.mirror.off(); } this.top = this.level = type ? 4 : 2;
       this.initExtras(); this.ash();
       this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.pan = { x: 0, z: 0, zoom: 1 }; this.spot = 'mine'; this.goal = null; this.at = null;
       this.dpr = 1; this.slow = 0;
@@ -27,7 +29,7 @@
       const g = M.model(name).clone(), anim = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), tint = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4);
       anim.setUsage(T.DynamicDrawUsage); tint.setUsage(T.DynamicDrawUsage); g.setAttribute('iAnim', anim); g.setAttribute('iTint', tint);
       const a = new T.InstancedMesh(g, this.mat, CAP), b = new T.InstancedMesh(g, this.ink, CAP); b.instanceMatrix = a.instanceMatrix; a.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      a.frustumCulled = b.frustumCulled = false; b.renderOrder = -1; a.castShadow = a.receiveShadow = true; a.customDepthMaterial = this.matDepth; a.layers.enable(1); this.world.solids.push([a, this.matDepth]); this.scene.add(b, a);
+      a.frustumCulled = b.frustumCulled = false; b.renderOrder = -1; a.castShadow = a.receiveShadow = true; a.customDepthMaterial = this.matDepth; a.layers.enable(1); a.layers.enable(2); this.world.solids.push([a, this.matDepth]); this.scene.add(b, a);
       return (this.kinds[name] = { a, b, anim, tint, n: 0 });
     }
     initExtras() {
@@ -45,6 +47,7 @@
       this.notes = inst(M.tor(0.2, 0.05, Math.PI * 2, 14).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#dff59a' }), 80);
       this.spools = inst(M.cyl(0.14, 0.14, 0.12, 8), new T.MeshBasicMaterial({ color: '#ff5a48' }), 100);
       this.beam = inst(M.cyl(0.07, 0.07, 1, 6), new T.MeshBasicMaterial({ color: '#e8ffb8', transparent: true, opacity: 0.95 }), 24);
+      for (const [m, k] of [[this.corks, 1.9], [this.orbs, 1.7], [this.notes, 1.6], [this.spools, 2], [this.beam, 1.9]]) { if (this.film) m.material.color.multiplyScalar(k); m.layers.enable(2); } // shots burn brighter than white
       // Health bars: camera-facing quads
       const q = new T.PlaneGeometry(1, 1), g = new T.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
       this.hpA = new T.InstancedBufferAttribute(new Float32Array(420 * 4), 4); this.hpB = new T.InstancedBufferAttribute(new Float32Array(420 * 2), 2); g.setAttribute('iA', this.hpA); g.setAttribute('iB', this.hpB);
@@ -64,12 +67,12 @@
       this.sP = new T.BufferAttribute(new Float32Array(n * 3), 3); this.sC = new T.BufferAttribute(new Float32Array(n * 4), 4); pg.setAttribute('position', this.sP); pg.setAttribute('aC', this.sC);
       this.sparks = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 600 } },
         vertexShader: 'attribute vec4 aC; varying vec3 c; uniform float k; void main(){ c = aC.rgb; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = aC.w * k / -p.z; }',
-        fragmentShader: 'varying vec3 c; void main(){ vec2 u = gl_PointCoord - .5; if (dot(u, u) > .24) discard; gl_FragColor = vec4(c * (dot(u, u) > .13 ? .72 : 1.), 1.); }' }));
+        fragmentShader: 'varying vec3 c; void main(){ vec2 u = gl_PointCoord - .5; if (dot(u, u) > .24) discard; gl_FragColor = vec4(c * (dot(u, u) > .13 ? .8 : 1.) * mix(1., 1.8, smoothstep(.12, .5, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)))), 1.); }' }));
       this.sparks.frustumCulled = false; this.scene.add(this.sparks);
     }
     ash() { const n = 90, g = new T.BufferGeometry(), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([Math.random(), Math.random(), Math.random()], i * 3); g.setAttribute('position', new T.BufferAttribute(a, 3)); this.dust = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, c: { value: new T.Vector3() }, k: { value: 600 } },
         vertexShader: 'uniform float t, k; uniform vec3 c; varying float a; void main(){ vec3 p = position; p = fract(p + vec3(t * .012 + sin(t * .3 + p.y * 9.) * .01, t * .03, t * .008)); vec3 w = c + (p - vec3(.5, 0., .5)) * vec3(26., 11., 30.); a = sin(p.y * 3.14) * (.35 + .65 * fract(position.x * 7.)); vec4 q = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * q; gl_PointSize = .09 * k / -q.z; }',
-        fragmentShader: 'varying float a; void main(){ vec2 u = gl_PointCoord - .5; gl_FragColor = vec4(1., .55, .3, smoothstep(.25, .05, dot(u, u)) * a * .8); }' })); this.dust.frustumCulled = false; this.scene.add(this.dust); }
+        fragmentShader: 'varying float a; void main(){ vec2 u = gl_PointCoord - .5; gl_FragColor = vec4(1.7, .8, .35, smoothstep(.25, .05, dot(u, u)) * a * .8); }' })); this.dust.frustumCulled = false; this.scene.add(this.dust); }
     spark(p, color, n, sp, size, up) {
       const c = new T.Color(color);
       for (let i = 0; i < n; i++) { const s = this.sp[this.sI = (this.sI + 1) % this.sparkN], a = Math.random() * 6.28, v = sp * (0.4 + Math.random() * 0.6); Object.assign(s, { x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * v, vy: (up || 2.5) * (0.4 + Math.random()), vz: Math.sin(a) * v, l: 0.45 + Math.random() * 0.35, s: size * (0.6 + Math.random() * 0.7), r: c.r, g: c.g, b: c.b }); }
@@ -79,7 +82,7 @@
     /* ---- camera ---- */
     resize(w, h, rect, dpr) {
       this.w = w; this.h = h; this.rect = rect; this.dpr = dpr || this.dpr;
-      this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.ao.size(w * this.dpr, h * this.dpr); this.cam.aspect = w / h;
+      this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); const pw = Math.floor(w * this.dpr), ph = Math.floor(h * this.dpr); this.ao.size(pw, ph); if (this.film) { this.film.size(pw, ph); this.mirror.size(pw, ph); this.fog.size(this.ao.depth.width, this.ao.depth.height); } this.cam.aspect = w / h;
       this.cam.setViewOffset(w, h, w / 2 - (rect.x + rect.w / 2), h / 2 - (rect.y + rect.h / 2), w, h); this.cam.updateProjectionMatrix();
       this.sparks.material.uniforms.k.value = h * this.dpr / (2 * Math.tan(this.cam.fov * Math.PI / 360)); this.goal = this.fit(this.spot);
       if (!this.at) this.at = { ...this.goal };
@@ -219,11 +222,17 @@
         s.target.position.copy(X).multiplyScalar(u).addScaledVector(Y, w).addScaledVector(this.sunDir, px * this.sunDir.x + pz * this.sunDir.z); s.position.copy(s.target.position).addScaledVector(this.sunDir, 45);
         if (c.right !== half) { c.left = c.bottom = -half; c.right = c.top = half; c.updateProjectionMatrix(); }
       }
-      if (this.level > 1) this.ao.draw(this.scene, this.cam, this.world.solids);
-      this.r.shadowMap.needsUpdate = this.level > 0; this.r.render(this.scene, this.cam);
+      // A few sparks rise from the fires.
+      if (dt && this.world.fires.length && Math.random() < dt * 7) { const f = this.world.fires[Math.random() * this.world.fires.length | 0]; this.spark({ x: f[0], y: f[1] + f[3] * 0.8, z: f[2] }, '#ff9a3c', 1, 0.5, 0.075, 5); }
+      const U = root.Surface.uniforms(), F = this.film, L = this.level; U.time.value = ui && ui.still ? 0 : t; U.hot.value = F ? 1 : 0; this.world.clouds.visible = !F || L < 2; const first = !this.sun.shadow.map;
+      if (F && L > 3 && !first) this.mirror.draw(this.scene, this.cam);
+      if (L > 1) this.ao.draw(this.scene, this.cam, this.world.solids, L > 2 || !F);
+      this.r.shadowMap.needsUpdate = L > 0; this.r.setRenderTarget(F ? F.scene : null); this.r.render(this.scene, this.cam); if (!F) return;
+      if (L > 1) this.fog.draw(this.cam, this.world.lamps, ui && ui.title ? { x: 0, z: 0 } : { x: a.x + this.pan.x, z: a.z + this.pan.z }); F.draw(L > 1 && this.fog.out); U.hot.value = 0;
     }
-    // For a device that falls behind. 2: everything, 1: no ambient occlusion, 0: no shadows either.
-    detail(level) { this.level = level; if (level < 2) this.ao.off(); this.sun.castShadow = level > 0; this.shadow.material.opacity = level ? 0.2 : 0.45; }
+    // For a device that falls behind. 4: everything, 3: no reflections, 2: no ambient occlusion, 1: no fog, 0: no shadows either. Glow and the film curve always stay.
+    // Where the picture is drawn straight to the screen: 2 is everything, 1 no ambient occlusion, 0 no shadows.
+    detail(level) { this.level = level; if (level < (this.film ? 3 : 2)) this.ao.off(); if (this.mirror && level < 4) this.mirror.off(); this.sun.castShadow = level > 0; this.shadow.material.opacity = level ? 0.2 : 0.45; }
   }
   root.View = View;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

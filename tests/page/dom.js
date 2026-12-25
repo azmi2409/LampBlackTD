@@ -10,14 +10,14 @@ global.ResizeObserver=class{observe(){}};global.requestAnimationFrame=()=>0;cons
 w.HTMLCanvasElement.prototype.getContext=function(t){if(this.id==='stage')return /^webgl$|^experimental/.test(t)?o.gl:null;return t==='2d'?{drawImage(src){if(src===stage&&tag==='phone'){const b=new Uint8Array(176*176*4);o.gl.readPixels(0,0,176,176,o.gl.RGBA,o.gl.UNSIGNED_BYTE,b);(global.pb=global.pb||[]).push(b)}}}:null};
 const stage=d.getElementById('stage');stage.setPointerCapture=()=>{};
 const dockTop=W<641?H-(H<700?226:236):H-222;d.getElementById('dock').getBoundingClientRect=()=>({top:dockTop,left:W<641?0:(W-880)/2,height:H-dockTop,bottom:H});d.getElementById('top').getBoundingClientRect=()=>({top:8,bottom:W<641?108:62});
-for(const f of['sim','ai','info','audio','surface','models','world','view','game'])require(G+'/js/'+f+'.js');
+for(const f of['sim','ai','info','audio','surface','light','models','world','view','game'])require(G+'/js/'+f+'.js');
 global.View=globalThis.View;w.startLampblack();const X=w.Lampblack,$=i=>d.getElementById(i);
 const run=s=>{for(let i=0;i<s*20;i++)X.tick(0.05)};const click=el=>{if(!el)throw new Error('no element');if(el.disabled)throw new Error('disabled '+el.textContent);el.click()};
 const pe=(t,x,y,id=1,type='touch')=>{const e=new w.Event(t,{bubbles:true});Object.assign(e,{clientX:x,clientY:y,pointerId:id,pointerType:type});stage.dispatchEvent(e)};
 const tap=(c,r)=>{X.view.cam.updateMatrixWorld();const p=X.view.screen(World.toWorld(0,Sim.cellX(c),Sim.cellY(r)));const u=X.S.units.find(q=>q.f&&q.lane===0&&q.c===c&&q.r0===r);pe('pointerdown',p.x,p.y);pe('pointerup',p.x,p.y);return p};
 const log=(...a)=>console.log(tag,...a);const snap=n=>{fs.writeFileSync(`/tmp/${tag}-${n}.html`,dom.serialize());X.tick(0.001);o.save(`/tmp/${tag}-${n}.png`)};
 const ok=(n,v)=>{if(!v)errs.push('FAIL '+n);log(v?'ok':'FAIL',n)};
-run(3);snap('menu');{const V=X.view,u=Surface.uniforms();ok('shadows and ambient occlusion are on',V.level===2&&V.sun.castShadow&&!!V.sun.shadow.map&&u.aoOn.value===1);}
+run(3);snap('menu');{const V=X.view,u=Surface.uniforms();ok('every effect is on',V.level===4&&!!V.film&&V.sun.castShadow&&!!V.sun.shadow.map&&u.aoOn.value===1&&u.mirrorOn.value===1&&!V.world.clouds.visible);ok('portraits are not overexposed',u.hot.value===0);}
 click(d.querySelector('[data-m=normal]'));click(d.querySelector('[data-k='+(process.argv[5]||'kiln')+']'));click($('play'));run(2);
 
 
@@ -38,7 +38,7 @@ d.querySelector('[data-t=mill]').click();run(.3);click($('millB'));ok('mill buil
 // leave and continue
 {const q=X.view.draw;X.view.draw=()=>{};while(X.S.phase!=='build')run(1);X.view.draw=q;}run(.5);click($('pause'));click($('quit'));ok('continue offered',!$('resume').hidden);const wv=JSON.parse(w.localStorage.getItem('springhold-match')).S.wave;click($('resume'));ok('resumed on wave '+wv,X.S.wave===wv&&X.S.players[0].mills===1);
 X.S.players[0].ai='normal';const dr=X.view.draw;X.view.draw=()=>{};let g=0;while(X.S.phase!=='over'&&g++<3000)run(1);ok('match ends wave '+X.S.wave+' '+JSON.stringify(X.S.result),X.S.phase==='over');X.view.draw=dr;
-{const V=X.view,U=Surface.uniforms();const gain=W<641;for(let i=0;i<900;i++)X.govern(gain&&V.level===0?17:40);ok(gain?'a slow phone settles on less detail':'no gain from less detail: all of it comes back',gain?V.level===0&&!V.sun.castShadow:V.level===2&&V.sun.castShadow);V.detail(2);X.tick(.05);ok('everything can be drawn again',U.aoOn.value===1);
-V.detail(1);ok('occlusion goes first',U.aoOn.value===0&&V.sun.castShadow);V.detail(0);ok('then shadows',!V.sun.castShadow);X.tick(.05);V.detail(2);X.tick(.05);}
+{const V=X.view,U=Surface.uniforms();const gain=W<641;for(let i=0;i<1500;i++)X.govern(gain&&V.level===0?17:40);ok(gain?'a slow phone settles on less detail':'no gain from less detail: all of it comes back',gain?V.level===0&&!V.sun.castShadow:V.level===4&&V.sun.castShadow);V.detail(4);X.tick(.05);ok('everything can be drawn again',U.aoOn.value===1&&U.mirrorOn.value===1);
+V.detail(3);X.tick(.05);ok('reflections go first',U.mirrorOn.value===0&&U.aoOn.value===1);V.detail(2);X.tick(.05);ok('then occlusion',U.aoOn.value===0&&!V.world.clouds.visible);V.detail(1);X.tick(.05);ok('then fog',V.world.clouds.visible&&V.sun.castShadow);V.detail(0);X.tick(.05);ok('then shadows',!V.sun.castShadow);const f=V.film;V.film=null;V.detail(2);X.tick(.05);ok('still draws without the finishing steps',U.aoOn.value===1&&U.hot.value===0);V.film=f;V.detail(4);X.tick(.05);}
 setTimeout(()=>{ok('result shown',!$('over').hidden);snap('over');click($('again'));run(1);ok('play again',X.S.wave===1&&X.S.phase==='build');log('errors',errs.length?errs:'none');process.exit(errs.length?1:0)},1000);
 if(global.pb){const {PNG}=require('pngjs');const n=pb.length,p=new PNG({width:176*12,height:176*Math.ceil(n/12)});pb.forEach((b,i)=>{for(let y=0;y<176;y++)p.data.set(b.subarray((175-y)*704,(176-y)*704),((Math.floor(i/12)*176+y)*2112+(i%12)*176)*4)});for(let i=3;i<p.data.length;i+=4)p.data[i]=255;fs.writeFileSync('/tmp/pics.png',PNG.sync.write(p));}
