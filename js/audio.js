@@ -4,7 +4,7 @@
    Until they have loaded, or if one is missing, the synthesised versions in FX play instead, nobody speaks, and the music is made up here as it goes: a low drone, far-off struck metal and, in battle, a tired machine beat. */
 (function (root) {
   'use strict';
-  let ctx, out, bus, on = true, next = 0, beat = 0, tense = 0, last = {}, timer;
+  let ctx, out, bus, air, on = true, next = 0, beat = 0, tense = 0, last = {}, timer;
   const NOTE = m => 440 * Math.pow(2, (m - 69) / 12);
   // Drone roots and the bent, minor-ish notes that ring above them
   const ROOTS = [33, 34, 31, 28], RING = [0, 3, 6, 7, 10, 13];
@@ -13,7 +13,7 @@
     const A = root.AudioContext || root.webkitAudioContext; if (!A) return;
     try { ctx = new A(); } catch (e) { return; }
     out = ctx.createGain(); out.gain.value = on ? 0.5 : 0; const c = ctx.createDynamicsCompressor(); out.connect(c); c.connect(ctx.destination);
-    bus = ctx.createGain(); bus.gain.value = 0.22; bus.connect(out); next = ctx.currentTime + 0.3; timer = setInterval(music, 180); load(); scene();
+    bus = ctx.createGain(); bus.gain.value = 0.22; bus.connect(out); air = ctx.createGain(); air.connect(out); next = ctx.currentTime + 0.3; timer = setInterval(music, 180); load(); scene();
   }
   function tone(f, o = {}) {
     const t = (o.at || ctx.currentTime), g = ctx.createGain(), s = ctx.createOscillator(), d = o.d || 0.2;
@@ -70,7 +70,7 @@
   const TAKES = { die: ['die1', 'die2'], stab: ['stab1', 'stab2'], thud: ['thud1', 'thud2'] }, PLAIN = { slam: 'thud', bossdie: 'blast', gun_kiln: 'gun', gun_glass: 'gun', gun_night: 'gun', gun_due: 'gun' };
   const LOUD = { tap: 0.7, no: 0.45, build: 0.6, up: 0.5, sell: 0.5, mill: 0.6, raid: 0.7, wave: 0.8, boss: 1, gun: 0.32, chime: 0.34, stab: 0.26, thud: 0.4, slam: 0.85, blast: 0.9, die: 0.36, bossdie: 1, leak: 0.6, bite: 0.85, pay: 0.45, rise: 0.5, win: 0.85, lose: 0.85, heal: 0.28, zap: 0.4 };
   const FILES = { tape: 'sounds/lampblack-sounds.mp3', extra: 'sounds/lampblack-voices-and-start.mp3' }, SONGS = 'sounds/lampblack-music-calm-and-battle.mp3', coming = {}; // the loading screen waits for FILES, never for the music
-  const TRACKS = { calm: { from: 0.1, loop: [13.3, 72.9113], v: 0.5, up: 1.2 }, battle: { from: 73.1113, loop: [91.9685, 139.9636], v: 0.5, up: 0.12 } }; // where each starts, the part that repeats, how loud, how fast it comes in
+  const TRACKS = { calm: { from: 0.1, loop: [13.3, 72.9113], v: 1.1, up: 1.2 }, battle: { from: 73.1113, loop: [91.9685, 139.9636], v: 1.3, up: 0.12 } }; // where each starts, the part that repeats, how loud, how fast it comes in
   const TITLE = [0.1, 29.5]; // where the start page's loop begins in that file, and how long it is
   const LINES = { kiln: [[30.1, 2.9051], [33.2551, 5.1777]], glass: [[38.6828, 2.7256], [41.6583, 3.8807]], night: [[45.7891, 4.3393], [50.3784, 3.248]], due: [[53.8764, 4.2294], [58.3559, 3.6954]] };
   let tape = null, extra = null, asked = false, menu = false, titleOut = null, voice = null, turn = {}, songs = null, song = null, calmAt = null;
@@ -107,9 +107,9 @@
   // On the start page its own piece plays. In a match it's the calm or the battle track. The made-up music fills in for whichever is missing.
   function scene() {
     if (!ctx) return; const t = ctx.currentTime, to = (g, v) => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(v, t, 0.9); };
-    if (titleOut) to(titleOut, menu ? 0.95 : 0); change(menu ? null : tense ? 'battle' : 'calm'); to(bus, (menu ? titleOut : songs) ? 0 : 0.22);
+    if (titleOut) to(titleOut, menu ? 0.95 : 0); change(menu ? null : tense ? 'battle' : 'calm'); to(bus, (menu ? titleOut : songs) ? 0 : 0.22); to(air, !menu && songs ? 0.6 : 1); // the wind and the fires step back for the music
   }
-  function around(name, v) { const s = ctx.createBufferSource(), g = ctx.createGain(), c = CLIPS[name]; s.buffer = tape; s.loop = true; s.loopStart = c[0]; s.loopEnd = c[0] + c[1]; g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.linearRampToValueAtTime(v, ctx.currentTime + 4); s.connect(g); g.connect(out); s.start(0, c[0]); }
+  function around(name, v) { const s = ctx.createBufferSource(), g = ctx.createGain(), c = CLIPS[name]; s.buffer = tape; s.loop = true; s.loopStart = c[0]; s.loopEnd = c[0] + c[1]; g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.linearRampToValueAtTime(v, ctx.currentTime + 4); s.connect(g); g.connect(air); s.start(0, c[0]); }
   function clip(name) {
     const base = name.split('_')[0], takes = TAKES[name], c = CLIPS[takes ? takes[Math.random() * takes.length | 0] : name]; if (!c) return false;
     const s = ctx.createBufferSource(), g = ctx.createGain(), often = LOUD[base] < 0.45; s.buffer = tape; s.playbackRate.value = often ? 0.92 + Math.random() * 0.16 : 1; g.gain.value = (LOUD[base] || 0.5) * (often ? 0.8 + Math.random() * 0.3 : 1); s.connect(g); g.connect(out); s.start(0, c[0], c[1] + 0.03); return true;
