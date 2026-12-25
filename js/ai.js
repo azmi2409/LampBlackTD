@@ -50,7 +50,7 @@
     }
     const seen = new Set();
     for (const f of mine) {
-      const key = f.type + f.lvl; if (f.lvl >= 3 || seen.has(key)) continue; seen.add(key);
+      const key = f.type + f.lvl; if (f.lvl >= CFG.LEVEL.length || seen.has(key)) continue; seen.add(key);
       judge(mine.map(g => g === f ? { type: f.type, lvl: f.lvl + 1 } : g), Sim.upCost(f), { k: 'up', id: f.id });
     }
     return best && best.cost <= p.brass ? best : null;
@@ -58,7 +58,23 @@
 
   function next(S, pid) {
     const p = S.players[pid], st = STYLE[p.ai] || STYLE.normal;
+    if (S.sudden && S.phase === 'battle') {
+      const foes = S.players.filter(q => q.team !== p.team);
+      const target = foes.sort((a, b) => b.stats.leaks - a.stats.leaks)[0].id;
+      const type = ['wrecker', 'rat', 'hog', 'bat'].find(k => Sim.raidCost(k, S.wave) <= p.brass);
+      return type ? { k: 'raid', target, type } : null;
+    }
     if (S.phase !== 'build') return null;
+    const element = S.elements[S.wave];
+    if (element && p.switches > (p.ai === 'easy' ? CFG.SWITCHES - 1 : 0)) {
+      let best, score = 0;
+      for (const f of Sim.fightersOf(S, pid)) {
+        const gain = (CFG.STRONG - Sim.matchup(f.element, element)) * CFG.LEVEL[f.lvl - 1];
+        if (gain > score) { best = f; score = gain; }
+      }
+      if (best) return { k: 'element', id: best.id, element: Sim.counter(element) };
+    }
+    if (S.sudden) return bestFighterMove(S, pid, st, S.wave);
     const m = p.mind && p.mind.wave === S.wave ? p.mind : (p.mind = { wave: S.wave, safe: false, done: false, since: 9 });
     if (m.done) return null;
     const left = CFG.WAVES - S.wave;
@@ -99,10 +115,10 @@
   /* Call once per tick. Computer players act one move at a time, spread over the build phase,
      and hurry when every person is ready. */
   function drive(S) {
-    if (S.phase !== 'build') return;
+    if (S.phase !== 'build' && !(S.sudden && S.phase === 'battle')) return;
     for (const p of S.players) {
       if (!p.ai) continue;
-      const hurry = S.clock <= 3, beat = hurry ? 2 : 24;
+      const hurry = S.phase === 'build' && S.clock <= 3, beat = hurry ? 2 : 24;
       if ((S.tick + p.id * 7) % beat) continue;
       const c = next(S, p.id);
       if (c) Sim.command(S, p.id, c);

@@ -12,12 +12,12 @@
   function edge(people) {
     const w = PEOPLES[people], out = [];
     if (w.hp) out.push(`${pct(w.hp - 1)} more health.`); if (w.haste) out.push(`Attack and heal ${pct(w.haste - 1)} faster.`);
-    if (w.thrift) out.push(`Upgrades cost ${pct(1 - w.thrift)} less.`); if (w.rise) out.push(`Each gets up once a wave with ${pct(w.rise)} health.`);
+    if (w.thrift) out.push(`Upgrades cost ${pct(1 - w.thrift)} less.`); if (w.rise) out.push(`Each gets up once a normal wave with ${pct(w.rise)} health; no rising in sudden death.`);
     return out.join(' ');
   }
 
   function fighter(type, people, lvl) {
-    const d = FIGHTERS[type], v = Sim.fighterStats(type, people, lvl), top = Sim.fighterStats(type, people, 3);
+    const d = FIGHTERS[type], v = Sim.fighterStats(type, people, lvl), top = Sim.fighterStats(type, people, Math.max(3, lvl));
     let how, skill;
     if (d.lure) how = `Hits one machine at a time. Machines treat it as ${tiles(d.lure)} closer than it is, so they go for it first.`;
     if (d.crit) how = 'Stabs one machine at a time.';
