@@ -36,6 +36,37 @@ button:disabled { cursor: default; opacity: .5; }
 .menu #hear { display: flex; } .loading:not(.lit) #hear { display: none; } #hear[aria-pressed=false] { color: var(--soft); }
 #sound[aria-pressed=false] { color: var(--soft); }
 
+.element, .card .element { display: inline; color: var(--element, var(--ink)); white-space: nowrap; font-weight: 700; }
+.element > span { display: inline !important; font-family: system-ui, sans-serif; }
+.advantage { color: #b8d98a; } .disadvantage { color: #ff8a5a; }
+.card small { display: block; margin-top: 4px; font-size: 11px; line-height: 1.4; }
+.card.on .element, .card.on strong { color: var(--night); }
+.elements { border: 1px solid var(--line); border-radius: 12px; margin: 8px 0 0; padding: 6px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.elements legend { padding: 0 4px; font-size: 13px; }
+.elements button { background: var(--cream2); padding: 0 6px; }
+.elements [aria-pressed=true] { outline: 2px solid var(--lit); outline-offset: -2px; opacity: 1; }
+#dock { max-height: 54%; overflow-y: auto; }
+#guideCard table { display: block; overflow-x: auto; }
+.element-circle { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
+.element-circle h3 { margin: 0; }
+#wavePreview { position: absolute; top: 126px; left: 8px; max-width: calc(100% - 16px); padding: 6px 8px; border-radius: 10px; background: var(--cream); font-size: 12px; pointer-events: none; }
+#wavePreview small { display: block; font-size: inherit; margin-top: 2px; }
+
+.menu #wavePreview { display: none; }
+.sudden:not(.menu) #wavePreview { display: block; max-width: 370px; border: 1px solid #ff8a5a; }
+@media (max-width: 640px) {
+  #wavePreview { top: 125px; left: 34%; right: 8px; font-size: 12px; }
+  #nextUp canvas { display: none; }
+  #nextUp .tx b { font-size: 12px; }
+  #dock { max-height: 50%; }
+  .row { flex-wrap: wrap; }
+  .pick .one p { font-size: 13px; }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #dock { max-height: none; }
+  #wavePreview { top: 180px; max-width: calc(100% - 346px); flex-wrap: wrap; }
+}
+
 #nextTip { display: block; }
 #info { position: absolute; top: 66px; left: 8px; display: flex; gap: 8px; pointer-events: none; max-width: calc(100% - 16px); }
 #purse { padding: 5px 12px 6px; background: var(--lit); color: var(--night); white-space: nowrap; }
@@ -126,9 +157,9 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #top { grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
   #cores { gap: 4px 10px; padding: 6px 10px; } #views, #tools #help { display: none; } #tools #viewB { display: block; }
   #clock { padding: 6px 10px; } #clock b { font-size: 15px; }
-  #info { top: 62px; flex-direction: column; align-items: flex-start; gap: 6px; } #nextUp { max-width: 200px; padding-right: 10px; }
+  #info { top: 62px; flex-direction: column; align-items: flex-start; gap: 6px; } #nextUp { width: calc(34vw - 14px); padding: 6px 8px; }
   #nextTip { display: none; }
-  #toasts { top: 178px; }
+  #toasts { top: 194px; }
   .talk { margin-top: 6px; } #panel { min-height: 166px; }
   .card { font-weight: 500; grid-template-columns: 36px minmax(0, 1fr); gap: 4px; } .card canvas { width: 36px; height: 36px; }
   #tabs { gap: 2px; } #tabs [role=tab] { padding: 0 9px; } #go { padding: 0 12px; }
@@ -148,7 +179,7 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
 @media (max-width: 380px) { .fight .card { grid-template-columns: 28px minmax(0, 1fr); padding: 4px 2px; } .fight .card canvas { width: 28px; height: 28px; } #tabs button { font-size: 14px; } #tabs [role=tab] { padding: 0 6px; } #go { padding: 0 8px; } #tools button { width: 42px; } #tools #viewB { padding: 0 8px; } }
 /* Phone on its side: the dock becomes a right-hand column */
 @media (max-height: 520px) and (min-width: 560px) {
-  #dock { left: auto; right: 0; top: 0; bottom: 0; width: 330px; transform: none; border-radius: 16px 0 0 16px; overflow-y: auto; }
+  #dock { left: auto; right: 0; top: 0; bottom: 0; width: 330px; transform: none; border-radius: 16px 0 0 16px; overflow-y: auto; max-height: none; }
   #top { right: 338px; grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
   #cores { padding: 6px 10px; } #info { top: 62px; flex-direction: column; align-items: flex-start; } #nextTip { display: none; }
   #views, #tools #help { display: none; } #tools #viewB { display: block; } #toasts { right: 338px; top: 62px; }

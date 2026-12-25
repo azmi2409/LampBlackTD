@@ -2,7 +2,8 @@
 (function (root) {
   'use strict';
   const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, W = root.World;
-  const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
+  const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78', '#b9dce5', '#dcc0ff'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
+  const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
   const FLY = { eye: 0.75, bat: 0.7 }, FOE = new T.Color('#ff3b30'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), CAP = 120;
 
   class View {
@@ -55,6 +56,13 @@
         vertexShader: 'attribute vec4 iA; attribute vec2 iB; varying vec2 u; varying vec2 k; void main(){ u = uv; k = vec2(iA.w, iB.y); vec4 p = modelViewMatrix * vec4(iA.xyz, 1.); p.xy += position.xy * vec2(iB.x, .15); gl_Position = projectionMatrix * p; }',
         fragmentShader: 'varying vec2 u; varying vec2 k; void main(){ vec2 e = min(u, 1. - u); float b = step(.18, e.y) * step(.035, e.x); vec3 on = k.y > .5 ? vec3(.42,.85,.70) : vec3(1.,.33,.26); vec3 c = mix(vec3(.03,.025,.035), u.x < k.x ? on : vec3(.26,.22,.25), b); gl_FragColor = vec4(c, .95); }' }));
       this.hp.frustumCulled = false; this.hp.renderOrder = 20; this.scene.add(this.hp);
+      // One batch of camera-facing roof arrows; neutral matchups have no marker.
+      const ag = new T.InstancedBufferGeometry(); ag.index = q.index; ag.setAttribute('position', q.attributes.position); ag.setAttribute('uv', q.attributes.uv);
+      this.arrowA = new T.InstancedBufferAttribute(new Float32Array(420 * 4), 4).setUsage(T.DynamicDrawUsage); ag.setAttribute('iA', this.arrowA);
+      this.arrows = new T.Mesh(ag, new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
+        vertexShader: 'attribute vec4 iA; varying vec2 u; varying float sign; void main(){ u = uv * 2. - 1.; sign = iA.w; vec4 p = modelViewMatrix * vec4(iA.xyz, 1.); p.xy += position.xy * vec2(.34,.42); gl_Position = projectionMatrix * p; }',
+        fragmentShader: 'varying vec2 u; varying float sign; void main(){ vec2 p = vec2(u.x, u.y * sign); bool head = p.y > 0. && abs(p.x) < 1. - p.y; bool stem = p.y <= 0. && abs(p.x) < .3; if (!head && !stem) { if (abs(p.x) > .48 && (p.y < -.16 || abs(p.x) > 1.22 - p.y)) discard; gl_FragColor = vec4(.06,.04,.04,.85); } else gl_FragColor = vec4(sign > 0. ? vec3(.722,.851,.541) : vec3(1.,.541,.353),1.); }' }));
+      this.arrows.frustumCulled = false; this.arrows.renderOrder = 21; this.scene.add(this.arrows);
       // Shockwave rings
       const rg = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), g2 = new T.InstancedBufferGeometry(); g2.index = rg.index; g2.setAttribute('position', rg.attributes.position); g2.setAttribute('uv', rg.attributes.uv);
       this.rA = new T.InstancedBufferAttribute(new Float32Array(60 * 4), 4); this.rB = new T.InstancedBufferAttribute(new Float32Array(60 * 4), 4); g2.setAttribute('iA', this.rA); g2.setAttribute('iB', this.rB);
@@ -131,7 +139,7 @@
       const at = (x, y, h) => { const p = W.toWorld(e.lane, x, y); p.y = h == null ? 0.5 : h; return p; }, L = this.look;
       switch (e.e) {
         case 'atk': { const l = L.get(e.id); if (l) l.atk = 1; break; }
-        case 'hit': { const l = L.get(e.id); if (l) { l.flash = 1; if (l.p && Math.random() < 0.5) this.spark({ x: l.p.x, y: l.p.y + 0.5, z: l.p.z }, e.by === 'ring' ? '#dff59a' : '#ffc86a', 2, 1.6, 0.11); } break; }
+        case 'hit': { const l = L.get(e.id); if (l) { l.flash = 1; if (l.p && (e.element || Math.random() < 0.5)) this.spark({ x: l.p.x, y: l.p.y + 0.5, z: l.p.z }, ELEMENT[e.element] || (e.by === 'ring' ? '#dff59a' : '#ffc86a'), 2, 1.6, 0.11); } break; }
         case 'die': { const l = L.get(e.id); if (l && l.p) { this.ghosts.push({ name: l.name, p: l.p.clone(), yaw: l.yaw, s: l.s, t: 0, tint: l.tint, lv: l.lv }); const p = { x: l.p.x, y: l.p.y + 0.4, z: l.p.z }; this.spark(p, e.f ? '#ffc86a' : '#ff5a48', e.boss ? 60 : 7, e.boss ? 5 : 2.4, e.boss ? 0.32 : 0.17, e.boss ? 6 : 3); this.spark(p, '#8f8c90', e.boss ? 40 : 4, 2, 0.14); if (e.boss) { this.wave(p, '#ffe2a0', 5, 0.8); this.shake = 0.5; } } L.delete(e.id); break; }
         case 'chime': this.wave(at(e.x, e.y), '#dff59a', 2.0, 0.42); break;
         case 'slam': this.wave(at(e.x, e.y), '#ff8a5a', 1.9, 0.4); this.spark(at(e.x, e.y, 0.1), '#8f8679', 5, 2.4, 0.16); break;
@@ -154,7 +162,7 @@
       this.t += dt; const t = this.t, look = this.look, v = new T.Vector3(), m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), sc = new T.Vector3();
       const battle = S.phase === 'battle'; this.world.tick(t, battle && S.queue.length ? 1 : 0);
       for (const k in this.kinds) this.kinds[k].n = 0;
-      let sh = 0, hp = 0, pad = 0; const seen = new Set();
+      let sh = 0, hp = 0, pad = 0, arrows = 0; const seen = new Set(), waveElement = S.elements[S.wave];
       const add = (name, p, yaw, s, anim, tint, lv) => {
         const K = this.kind(name); if (K.n >= CAP) return; const i = K.n++;
         q.setFromAxisAngle(up, yaw); m4.compose(p, q, sc.set(s, s, s)); m4.toArray(K.a.instanceMatrix.array, i * 16); K.anim.array.set(anim, i * 4); K.tint.array.set([tint.r, tint.g, tint.b, lv], i * 4);
@@ -173,9 +181,13 @@
         let yaw = Math.atan2(fx, fy) + (team ? Math.PI : 0); if (l.yaw == null) l.yaw = yaw; let dy = (yaw - l.yaw) % 6.283; if (dy > 3.1416) dy -= 6.283; if (dy < -3.1416) dy += 6.283; l.yaw += dy * Math.min(1, dt * 11);
         l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); l.atk = Math.max(0, l.atk - dt * 5); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
         const lift = FLY[u.type] || 0, pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
-        l.s = (u.f ? [1.16, 1.28, 1.42][u.lvl - 1] : 1.14) * pop; l.lv = u.f ? u.lvl : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0];
+        l.s = (u.f ? SIZE[u.lvl - 1] : 1.14) * pop; l.lv = u.f ? u.lvl : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0];
         l.p.set(v.x, v.y + 0.08 + lift + (lift ? Math.sin(l.ph * 0.6) * 0.08 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);
         const still = u.stun > 0 ? 0 : 1; l.name = name; add(name, l.p, l.yaw + (u.stun > 0 ? Math.sin(t * 40) * 0.08 : 0), l.s, [still ? l.ph : l.ph0 || l.ph, l.walk, Math.sin(l.atk * Math.PI), Math.min(1, l.flash)], l.tint, l.lv);
+        if (u.f && waveElement && arrows < 420) {
+          const matchup = S_.matchup(u.element, waveElement);
+          if (matchup !== 1) this.arrowA.array.set([v.x, l.p.y + 1.62 * l.s, v.z, matchup > 1 ? 1 : -1], arrows++ * 4);
+        }
         shade(v.x, v.z, d.r * (lift > 0.3 ? 0.8 : 1.12) * l.s);
         if (pad < 420) { const q_ = d.r * 1.3 * l.s; m4.makeScale(q_, 1, q_).setPosition(v.x, v.y + 0.125, v.z); this.pads.setMatrixAt(pad, m4); this.pads.setColorAt(pad++, u.f ? u.stun > 0 ? STUN : TEAM[team] : u.from >= 0 ? HIRE : FOE); }
         if ((u.hp < u.max - 0.5 || d.boss) && battle && hp < 420) { this.hpA.array.set([v.x, l.p.y + (d.boss ? 3.7 : lift > 0.3 ? 1.15 : 1.5) * l.s, v.z, Math.max(0, u.hp / u.max)], hp * 4); this.hpB.array.set([d.boss ? 2.6 : 0.85, u.f ? 1 : 0], hp * 2); hp++; }
@@ -187,6 +199,7 @@
       for (const k in this.kinds) { const K = this.kinds[k]; K.a.count = K.b.count = K.n; K.a.visible = K.b.visible = K.n > 0; if (K.n) { K.a.instanceMatrix.needsUpdate = K.anim.needsUpdate = K.tint.needsUpdate = true; } }
       this.pads.count = pad; this.pads.instanceMatrix.needsUpdate = true; if (this.pads.instanceColor) this.pads.instanceColor.needsUpdate = true; this.shadow.count = sh; this.shadow.instanceMatrix.needsUpdate = true;
       this.hp.geometry.instanceCount = hp; this.hp.visible = hp > 0; this.hpA.needsUpdate = this.hpB.needsUpdate = true;
+      this.arrows.geometry.instanceCount = arrows; this.arrows.visible = arrows > 0; this.arrowA.needsUpdate = arrows > 0;
 
       // Free tiles while a fighter is chosen; ring on the picked one
       let n = 0; if (ui && ui.free) for (const c of ui.free) { W.toWorld(0, S_.cellX(c.c), S_.cellY(c.r), v); m4.makeScale(1, 1, 1).setPosition(v.x, 0.13, v.z); this.tiles.setMatrixAt(n++, m4); }
