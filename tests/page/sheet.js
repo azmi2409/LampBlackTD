@@ -1,5 +1,5 @@
 const ROOT=require('path').join(__dirname,'../..');
-const {make}=require('./shot.js');require(ROOT+'/js/models.js');const T=THREE,M=globalThis.Models;
+const {make}=require('./shot.js');require(ROOT+'/js/surface.js');require(ROOT+'/js/models.js');const T=THREE,M=globalThis.Models;
 const names=(process.argv[2]||'').split(',');const lv=(process.argv[3]||'1').split(',').map(Number);
 const cols=names.length,rows=lv.length,W=Math.min(1500,cols*250),H=rows*Math.round(W/cols*1.1);
 const o=make(W,H);const r=new T.WebGLRenderer({canvas:o.canvas,context:o.gl,antialias:true});r.setSize(W,H,false);r.outputEncoding=T.LinearEncoding;

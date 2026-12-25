@@ -19,23 +19,24 @@
   }
   function seeded(n) { let t = n * 9301 + 7; return () => { t = (t * 16807) % 2147483647; return t / 2147483647; }; }
 
-  const bag = () => ({ pos: [], col: [], glow: [] });
+  const METAL = new Set(['#2c282c', '#26232a', '#3d3a40', '#4f6358', '#6b5a4a', '#5c4c40', '#8c3a33', '#efb73a', '#b8324a', '#3a3438', '#5f564e', '#6d6358']); // drawn with the streaked map: iron, painted steel and planks
+  const bag = () => ({ pos: [], col: [], mat: [] });
   function put(b, g, color, p, r, s, v, glow) { // add a primitive to a static bag, flat shaded; glow keeps its color in the dark
     g = g.index ? g.toNonIndexed() : g.clone();
     g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(...p), new T.Quaternion().setFromEuler(new T.Euler(...(r || [0, 0, 0]))), s ? new T.Vector3(...(typeof s === 'number' ? [s, s, s] : s)) : new T.Vector3(1, 1, 1)));
-    const P = g.attributes.position, c = new T.Color(color);
-    for (let i = 0; i < P.count; i++) { const f = v ? 1 + (Math.sin(Math.floor(i / 6) * 12.9) * 0.5) * v : 1; b.pos.push(P.getX(i), P.getY(i), P.getZ(i)); b.col.push(c.r * f, c.g * f, c.b * f); b.glow.push(glow || 0); }
+    const P = g.attributes.position, c = new T.Color(color), metal = METAL.has(color) ? 1 : color === PAL.tileA || color === PAL.tileB ? -1 : 0;
+    for (let i = 0; i < P.count; i++) { const f = v ? 1 + (Math.sin(Math.floor(i / 6) * 12.9) * 0.5) * v : 1; b.pos.push(P.getX(i), P.getY(i), P.getZ(i)); b.col.push(c.r * f, c.g * f, c.b * f); b.mat.push(glow || 0, metal); }
   }
   function meshOf(b, mat) {
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(b.pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(b.col, 3)); g.setAttribute('aGlow', new T.Float32BufferAttribute(b.glow, 1)); g.computeVertexNormals();
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(b.pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(b.col, 3)); g.setAttribute('aMat', new T.Float32BufferAttribute(b.mat, 2)); g.computeVertexNormals();
     return new T.Mesh(g, mat);
   }
-  const stone = () => { const m = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    m.onBeforeCompile = s => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow; varying float vGl;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGl = aGlow;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGl;').replace('#include <output_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, vGl);\n#include <output_fragment>');
-    }; return m; };
-
+  // Only what stands above the roofs can throw a shadow, so the roofs and the walls below them are kept in a mesh of their own.
+  function split(b) {
+    const low = bag(), high = bag();
+    for (let i = 0; i < b.pos.length / 9; i++) { const to = Math.max(b.pos[i * 9 + 1], b.pos[i * 9 + 4], b.pos[i * 9 + 7]) > 0.14 ? high : low; for (let k = 0; k < 9; k++) { to.pos.push(b.pos[i * 9 + k]); to.col.push(b.col[i * 9 + k]); } for (let k = 0; k < 6; k++) to.mat.push(b.mat[i * 6 + k]); }
+    return [low, high];
+  }
   const PAL = { deck: '#5a5250', deck2: '#4b4544', lip: '#6d6461', wall: '#453d3f', wall2: '#393236', root: '#241f24', tileA: '#a59b8c', tileB: '#8f8679', path: '#393437', path2: '#423c3e', team: ['#4fb3a1', '#c05a83'], win: '#d98a3c' };
 
   // A tower block with a flat roof at y = 0, some windows still lit
@@ -65,7 +66,9 @@
   };
 
   function build(scene) {
-    const flat = stone(), W = { spin: [], rings: [], orbs: [], flags: [] };
+    const flat = root.Surface.city(), W = { spin: [], rings: [], orbs: [], flags: [], solids: [] }, depth = root.Surface.plainDepth();
+    const solid = (m, casts) => { m.receiveShadow = true; m.castShadow = !!casts; m.layers.enable(1); W.solids.push([m, depth]); return m; }; // layer 1 is what ambient occlusion sees
+    const stand = b => split(b).map((q, i) => solid(meshOf(q, flat), i));
     // Sky: a shut-off sun behind miles of smoke
     const sky = new T.Mesh(new T.SphereGeometry(300, 24, 18), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, fog: false,
@@ -111,7 +114,7 @@
       for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, q = [cp[0] + Math.sin(a) * 1.35, 3.1, cp[2] + Math.cos(a) * 1.35]; put(b, M.box(0.16, 4.2, 0.16), '#2c282c', q); for (const y of [1.9, 3.2, 4.5]) put(b, M.box(1.95, 0.08, 0.08), '#2c282c', [cp[0] + Math.sin(a + Math.PI / 4) * 0.95, y, cp[2] + Math.cos(a + Math.PI / 4) * 0.95], [0, a + Math.PI / 4, 0]); put(b, M.box(0.05, 1.7, 0.7), tc, [cp[0] + Math.sin(a) * 2.3, 1.7, cp[2] + Math.cos(a) * 2.3], [0, a, 0], null, 0, 0.35); put(b, M.cyl(0.05, 0.05, 2.8, 5), '#2c282c', [cp[0] + Math.sin(a) * 2.3, 1.4, cp[2] + Math.cos(a) * 2.3]); }
       put(b, M.cyl(1.75, 1.5, 0.3, 8), '#4b4544', [cp[0], 5.25, cp[2]]); put(b, M.cone(1.8, 1.1, 8), '#3a3438', [cp[0], 5.95, cp[2]]); put(b, M.cyl(0.09, 0.09, 1.0, 6), '#2c282c', [cp[0], 6.9, cp[2]]); put(b, M.sph(0.13, 7, 5), '#ff4a3a', [cp[0], 7.4, cp[2]], null, null, 0, 1);
       for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + 0.4, h = 0.4 + r() * 0.6; put(b, M.box(0.7, h, 0.6), i % 2 ? '#5b4a40' : '#4b4544', [cp[0] + Math.sin(a) * 4.0, h / 2, cp[2] + s * (Math.abs(Math.cos(a)) * 2.6 + 1.3)], [0, a, 0]); }
-      scene.add(meshOf(b, flat));
+      scene.add(...stand(b));
       const flame = new T.Mesh(M.lathe([[0.02, -0.75], [0.5, -0.5], [0.72, -0.08], [0.6, 0.32], [0.34, 0.75], [0.12, 1.2], [0.01, 1.55]], 14), new T.ShaderMaterial({ uniforms: { t: { value: 0 }, hurt: { value: 0 }, tint: { value: new T.Color(team ? '#ff9ac0' : '#d9f0a8') } },
         vertexShader: 'varying vec3 n, e; varying float y; uniform float t; void main(){ vec3 p = position; y = p.y; float lick = (p.y + .75) * .09; p.x += sin(t * 6. + p.y * 4.) * lick; p.z += cos(t * 5. + p.y * 3.) * lick; p.y *= 1. + sin(t * 8.) * .05; vec4 q = modelViewMatrix * vec4(p, 1.); n = normalize(normalMatrix * normal); e = normalize(-q.xyz); gl_Position = projectionMatrix * q; }',
         fragmentShader: 'varying vec3 n, e; varying float y; uniform vec3 tint; uniform float hurt; void main(){ float f = pow(abs(dot(normalize(n), normalize(e))), 1.4); vec3 c = mix(tint * .75, vec3(1.,.97,.86), f); c = mix(c, vec3(1.,.3,.2), hurt * .7); gl_FragColor = vec4(c, 1.); }' }));
@@ -135,10 +138,10 @@
       fragmentShader: 'varying vec2 u; varying vec3 c; void main(){ float d = max(0., 1. - length(u)); gl_FragColor = vec4(c * d * d * .5, 1.); }' })); gm.frustumCulled = false; gm.renderOrder = 2; scene.add(gm);
     let homes = null;
     W.dress = peoples => { // peoples[i] lives on deck i
-      if (homes) { scene.remove(homes); homes.geometry.dispose(); }
+      if (homes) for (const m of homes) { scene.remove(m); m.geometry.dispose(); W.solids.splice(W.solids.findIndex(s => s[0] === m), 1); }
       const b = bag(), extra = [];
       peoples.forEach((who, lane) => { const v = new T.Vector3(), team = lane >> 1, at = (x, y, z) => { toWorld(lane, x, z, v); return [v.x, y, v.z]; }; HOME[who](b, at, (x, y, z, color, rad) => { toWorld(lane, x, z, v); extra.push([v.x, 0.11, v.z, new T.Color(color), rad]); }); });
-      homes = meshOf(b, flat); scene.add(homes);
+      homes = stand(b); scene.add(...homes);
       const all = glows.concat(extra).slice(0, 80); all.forEach((g, i) => { gA.array.set([g[0], g[1], g[2], g[4]], i * 4); gC.array.set([g[3].r, g[3].g, g[3].b], i * 3); }); gg.instanceCount = all.length; gA.needsUpdate = gC.needsUpdate = true;
     };
     const m4 = new T.Matrix4(), q = new T.Quaternion(), pV = new T.Vector3(), sV = new T.Vector3();

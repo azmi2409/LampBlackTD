@@ -11,11 +11,13 @@
       r.outputEncoding = T.LinearEncoding;
       this.scene = new T.Scene(); this.scene.fog = new T.Fog('#4a2a22', 48, 190);
       this.cam = new T.PerspectiveCamera(36, 1, 0.5, 420);
-      this.scene.add(new T.HemisphereLight('#b9b2c4', '#6a4a3e', 0.82));
-      const sun = new T.DirectionalLight('#ffc79a', 0.5); sun.position.set(7, 12, 6); this.scene.add(sun);
+      this.scene.add(new T.HemisphereLight('#b9b2c4', '#6a4a3e', 0.74));
+      // One low sun throws soft shadows. Its box follows the camera, so the shadow map stays sharp where you look.
+      const sun = this.sun = new T.DirectionalLight('#ffc79a', 0.82), sh = sun.shadow; sun.castShadow = true; sh.mapSize.set(1024, 1024); sh.camera.near = 1; sh.camera.far = 90; sh.bias = -0.0012; sh.normalBias = 0.035; this.scene.add(sun, sun.target);
+      r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; this.sunDir = new T.Vector3(8, 11, 6.5).normalize(); sun.position.copy(this.sunDir);
       this.world = W.build(this.scene);
       this.t = 0; this.look = new Map(); this.ghosts = []; this.beams = []; this.waves = []; this.shake = 0;
-      this.mat = M.creatureMaterial(); this.ink = M.outlineMaterial(); this.kinds = {};
+      this.mat = M.creatureMaterial(); this.matDepth = M.creatureDepth(); this.ink = M.outlineMaterial(); this.kinds = {}; this.ao = new root.Surface.Occlusion(r); this.level = 2; // 2: everything, 1: no ambient occlusion, 0: no shadows either
       this.initExtras(); this.ash();
       this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.pan = { x: 0, z: 0, zoom: 1 }; this.spot = 'mine'; this.goal = null; this.at = null;
       this.dpr = 1; this.slow = 0;
@@ -25,13 +27,13 @@
       const g = M.model(name).clone(), anim = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), tint = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4);
       anim.setUsage(T.DynamicDrawUsage); tint.setUsage(T.DynamicDrawUsage); g.setAttribute('iAnim', anim); g.setAttribute('iTint', tint);
       const a = new T.InstancedMesh(g, this.mat, CAP), b = new T.InstancedMesh(g, this.ink, CAP); b.instanceMatrix = a.instanceMatrix; a.instanceMatrix.setUsage(T.DynamicDrawUsage);
-      a.frustumCulled = b.frustumCulled = false; b.renderOrder = -1; this.scene.add(b, a);
+      a.frustumCulled = b.frustumCulled = false; b.renderOrder = -1; a.castShadow = a.receiveShadow = true; a.customDepthMaterial = this.matDepth; a.layers.enable(1); this.world.solids.push([a, this.matDepth]); this.scene.add(b, a);
       return (this.kinds[name] = { a, b, anim, tint, n: 0 });
     }
     initExtras() {
       const inst = (g, mat, n) => { const m = new T.InstancedMesh(g, mat, n); m.frustumCulled = false; m.count = 0; this.scene.add(m); return m; };
       const flatRing = (a, b) => new T.RingGeometry(a, b, 36).rotateX(-Math.PI / 2);
-      this.shadow = inst(new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#0b090c', transparent: true, opacity: 0.45, depthWrite: false }), 420);
+      this.shadow = inst(new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#0b090c', transparent: true, opacity: 0.2, depthWrite: false }), 420); // contact only: the sun and ambient occlusion do the rest
       this.tiles = inst(new T.PlaneGeometry(1.14, 1.14).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#c8f07a', transparent: true, opacity: 0.42, depthWrite: false }), 42);
       // Every fighter and machine stands on a ring in its side's color, so both read at a glance in the dark
       this.pads = inst(flatRing(0.82, 1), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }), 420);
@@ -77,7 +79,7 @@
     /* ---- camera ---- */
     resize(w, h, rect, dpr) {
       this.w = w; this.h = h; this.rect = rect; this.dpr = dpr || this.dpr;
-      this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h;
+      this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.ao.size(w * this.dpr, h * this.dpr); this.cam.aspect = w / h;
       this.cam.setViewOffset(w, h, w / 2 - (rect.x + rect.w / 2), h / 2 - (rect.y + rect.h / 2), w, h); this.cam.updateProjectionMatrix();
       this.sparks.material.uniforms.k.value = h * this.dpr / (2 * Math.tan(this.cam.fov * Math.PI / 360)); this.goal = this.fit(this.spot);
       if (!this.at) this.at = { ...this.goal };
@@ -210,8 +212,18 @@
         if (this.shake > 0 && !(ui && ui.still)) { this.shake = Math.max(0, this.shake - dt); this.cam.position.x += Math.sin(t * 71) * this.shake * 0.35; this.cam.position.y += Math.cos(t * 83) * this.shake * 0.35; }
       }
       this.world.sky.position.copy(this.cam.position); const du = this.dust.material.uniforms; du.t.value = t; du.k.value = this.sparks.material.uniforms.k.value; du.c.value.set(ui && ui.title ? 0 : a.x + this.pan.x, 0.2, ui && ui.title ? 2 : a.z + this.pan.z); this.cam.updateMatrixWorld();
-      this.r.render(this.scene, this.cam);
+      if (this.level > 0) {
+        // Move in whole shadow-map steps, so edges do not crawl while the camera glides.
+        const s = this.sun, title = ui && ui.title, lamp = !title && /core/.test(this.spot), ahead = lamp ? -9 * Math.cos(a.yaw) : 0, half = title || lamp ? 24 : Math.min(26, Math.max(11, a.d * this.pan.zoom * 0.56)), c = s.shadow.camera, stp = half * 2 / s.shadow.mapSize.x, X = v.set(1, 0, 0).cross(this.sunDir).normalize().clone(), Y = this.sunDir.clone().cross(X);
+        const px = title ? 0 : a.x + this.pan.x, pz = title ? 2 : a.z + this.pan.z + ahead, u = Math.round((px * X.x + pz * X.z) / stp) * stp, w = Math.round((px * Y.x + pz * Y.z) / stp) * stp;
+        s.target.position.copy(X).multiplyScalar(u).addScaledVector(Y, w).addScaledVector(this.sunDir, px * this.sunDir.x + pz * this.sunDir.z); s.position.copy(s.target.position).addScaledVector(this.sunDir, 45);
+        if (c.right !== half) { c.left = c.bottom = -half; c.right = c.top = half; c.updateProjectionMatrix(); }
+      }
+      if (this.level > 1) this.ao.draw(this.scene, this.cam, this.world.solids);
+      this.r.shadowMap.needsUpdate = this.level > 0; this.r.render(this.scene, this.cam);
     }
+    // For a device that falls behind: first give up ambient occlusion, then shadows. False when there is nothing left to give up.
+    lighter() { if (!this.level) return false; this.level--; if (this.level < 2) this.ao.off(); if (!this.level) { this.sun.castShadow = false; this.shadow.material.opacity = 0.45; } return true; }
   }
   root.View = View;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

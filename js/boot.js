@@ -5,7 +5,7 @@
   const fail = why => { const f = document.getElementById('fail'), b = document.getElementById('play'); f.hidden = false; f.textContent = why; b.textContent = 'Try again'; b.disabled = false; b.onclick = () => location.reload(); };
   (async () => {
     try { await load('https://cdn.jsdelivr.net/npm/' + lib); } catch (e) { try { await load('https://unpkg.com/' + lib); } catch (e2) { return fail('The 3D library did not load. Check your connection.'); } }
-    try { for (const f of ['sim', 'ai', 'info', 'audio', 'models', 'world', 'view', 'game']) await load('js/' + f + '.js'); } catch (e) { return fail('Part of the game did not load. Check your connection.'); }
+    try { for (const f of ['sim', 'ai', 'info', 'audio', 'surface', 'models', 'world', 'view', 'game']) await load('js/' + f + '.js'); } catch (e) { return fail('Part of the game did not load. Check your connection.'); }
     try { window.startLampblack(); } catch (e) { console.error(e); fail(/webgl/i.test(e && e.message) ? 'This browser could not start 3D graphics (WebGL).' : 'The game could not start in this browser.'); }
   })();
 }

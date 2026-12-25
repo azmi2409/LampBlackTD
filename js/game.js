@@ -281,8 +281,8 @@ window.startLampblack = () => {
   let slow = 0, hudT = 0;
   function frame(now) {
     requestAnimationFrame(frame); tick(Math.min(0.1, (now - lastT) / 1000 || 0.016));
-    // Drop the resolution if the device falls behind.
-    const ms = now - lastT; lastT = now; if (ms < 200) { slow = Math.max(0, slow + (ms > 26 ? 1 : -0.6)); if (slow > 70 && dprCap > 1) { dprCap = Math.max(1, dprCap - 0.375); slow = 0; layout(); } }
+    // If the device falls behind, drop the resolution, then ambient occlusion, then shadows.
+    const ms = now - lastT; lastT = now; if (ms < 200) { slow = Math.max(0, slow + (ms > 26 ? 1 : -0.6)); if (slow > 70) { if (dprCap > 1) { dprCap = Math.max(1, dprCap - 0.375); layout(); } else view.lighter(); slow = 0; } }
   }
   function tick(dt) {
     if (!paused) {

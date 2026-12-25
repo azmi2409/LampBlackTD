@@ -49,9 +49,16 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/info.js` unit descriptions. Every number comes from `sim.js`, so change it there and the text follows.
 - `js/ai.js` computer players. They send the same commands as a person.
 - `js/models.js`, `js/world.js`, `js/view.js` drawing. They read the state and never change it.
+- `js/surface.js` what things are made of: noise maps, materials and ambient occlusion.
 - `js/game.js` taps, panels, saving and the loop. `js/audio.js` makes all sound. `js/boot.js` loads the library, then the files in order.
 
 In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses `springhold-` names from the first version, so older saved matches still open.
+
+### Surfaces and light
+
+There are no image files in the game. At the start, `surface.js` grows three tiling maps from noise: grit for concrete and asphalt, streak for metal and planks, hide for skin and cloth. Each packs a normal map, a roughness map and a tone map into one texture.
+
+One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion darkens corners and the ground under things (`Occlusion` in `surface.js`). If a device falls behind, the game lowers the resolution first, then drops ambient occlusion, then shadows.
 
 ### Aggro
 

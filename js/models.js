@@ -5,21 +5,23 @@
   'use strict';
   const T = root.THREE;
   const INK = '#0d0b10';
+  // Parts in these colors, and all level trim, are metal: brushed, scratched and shinier than skin and cloth.
+  const METAL = new Set(['#3d3a40', '#26232a', '#55525a', '#57525a', '#4b464f', '#6d6a70', '#8d8a8c', '#a9a6a4', '#cfc9d4', '#d9d6cf', '#a03a30', '#c9a24a', '#8a6a4a', '#5a4a5e', '#6d5a70', '#5a2f36']);
 
   class Build {
-    constructor() { this.pos = []; this.nor = []; this.col = []; this.sm = []; this.pv = []; this.k = []; this.idx = []; }
+    constructor() { this.pos = []; this.nor = []; this.col = []; this.sm = []; this.pv = []; this.k = []; this.mt = []; this.idx = []; }
     add(g, color, o = {}) {
       const m = new T.Matrix4().compose(new T.Vector3(...(o.p || [0, 0, 0])), new T.Quaternion().setFromEuler(new T.Euler(...(o.r || [0, 0, 0]))),
         typeof o.s === 'number' ? new T.Vector3(o.s, o.s, o.s) : new T.Vector3(...(o.s || [1, 1, 1])));
       g = g.clone().applyMatrix4(m);
-      const P = g.attributes.position, N = g.attributes.normal, base = this.pos.length / 3, c = new T.Color(color), pv = o.pv || o.p || [0, 0, 0];
+      const P = g.attributes.position, N = g.attributes.normal, base = this.pos.length / 3, c = new T.Color(color), pv = o.pv || o.p || [0, 0, 0], mt = o.mt != null ? o.mt : o.trim || METAL.has(color) ? 1 : 0;
       const sums = new Map(), key = i => [P.getX(i), P.getY(i), P.getZ(i)].map(v => Math.round(v * 500)).join();
       for (let i = 0; i < P.count; i++) { const k = key(i), s = sums.get(k) || [0, 0, 0]; s[0] += N.getX(i); s[1] += N.getY(i); s[2] += N.getZ(i); sums.set(k, s); }
       for (let i = 0; i < P.count; i++) {
         this.pos.push(P.getX(i), P.getY(i), P.getZ(i)); this.nor.push(N.getX(i), N.getY(i), N.getZ(i));
         const s = sums.get(key(i)), l = Math.hypot(...s) || 1; this.sm.push(s[0] / l, s[1] / l, s[2] / l);
         const sh = o.shade ? 1 - o.shade * (0.5 - N.getY(i) * 0.5) : 1;
-        this.col.push(c.r * sh, c.g * sh, c.b * sh); this.pv.push(pv[0], pv[1], pv[2]); this.k.push(o.k || 0, o.lv || 0, o.trim || 0, o.glow || 0);
+        this.col.push(c.r * sh, c.g * sh, c.b * sh); this.pv.push(pv[0], pv[1], pv[2]); this.k.push(o.k || 0, o.lv || 0, o.trim || 0, o.glow || 0); this.mt.push(mt);
       }
       const I = g.index; if (I) for (let i = 0; i < I.count; i++) this.idx.push(base + I.getX(i)); else for (let i = 0; i < P.count; i++) this.idx.push(base + i);
       return this;
@@ -31,7 +33,7 @@
     }
     geo() {
       const g = new T.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new T.Float32BufferAttribute(a, s));
-      f('position', this.pos, 3); f('normal', this.nor, 3); f('color', this.col, 3); f('aSm', this.sm, 3); f('aPv', this.pv, 3); f('aK', this.k, 4);
+      f('position', this.pos, 3); f('normal', this.nor, 3); f('color', this.col, 3); f('aSm', this.sm, 3); f('aPv', this.pv, 3); f('aK', this.k, 4); f('aMt', this.mt, 1);
       g.setIndex(this.idx); return g;
     }
   }
@@ -239,23 +241,12 @@
       p = m * (p - aPv) + aPv + off; n = m * n;
     }`;
 
-  function creatureMaterial() {
-    const m = new T.MeshPhongMaterial({ vertexColors: true, shininess: 34, specular: 0x4a4744 });
-    m.onBeforeCompile = s => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + RIG + '\nvarying float vGlow; varying float vFlash;')
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal; vec3 rigP = position; rig(rigP, objectNormal);')
-        .replace('#include <begin_vertex>', 'vec3 transformed = rigP;')
-        .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGlow = aK.w; vFlash = iAnim.w;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying float vFlash;')
-        .replace('#include <output_fragment>', 'float rim = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.6); outgoingLight += (diffuseColor.rgb * .5 + vec3(.16,.17,.19)) * rim; outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.15, vGlow); outgoingLight = mix(outgoingLight, vec3(1.,.97,.9), vFlash * .42);\n#include <output_fragment>');
-    };
-    return m;
-  }
+  const creatureMaterial = () => root.Surface.figure(RIG), creatureDepth = () => root.Surface.figureDepth(RIG);
   const outlineMaterial = () => new T.ShaderMaterial({
     side: T.BackSide, uniforms: { ink: { value: new T.Color(INK) }, w: { value: 0.022 } },
     vertexShader: RIG + ' uniform float w; void main(){ vec3 p = position, n = aSm; rig(p, n); p += n * w; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.); }',
     fragmentShader: 'uniform vec3 ink; void main(){ gl_FragColor = vec4(ink, 1.); }'
   });
 
-  root.Models = { model, Build, names: Object.keys(MODELS), creatureMaterial, outlineMaterial, sph, dome, cyl, cone, box, tor, lathe, INK };
+  root.Models = { model, Build, names: Object.keys(MODELS), creatureMaterial, creatureDepth, outlineMaterial, sph, dome, cyl, cone, box, tor, lathe, INK };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
