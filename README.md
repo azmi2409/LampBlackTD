@@ -6,7 +6,7 @@
 
 An original 3D lane defense game, built with Three.js. The Tally bought the sun and switched it off. Now its machines come through the tollgates for the last lamps in the city.
 
-You lead one of four peoples and hold a rooftop for 15 waves. A computer ally holds the roof beside yours, and two computer rivals try to outlast you both. A match takes about 17 minutes at normal speed.
+You lead one of four peoples and hold a rooftop for 25 waves. A computer ally holds the roof beside yours, and two computer rivals try to outlast you both. Allow about half an hour at normal speed on Fair, or play at 2× or 3×.
 
 The world, names, figures, voices, sounds and music were all made for this game.
 
@@ -16,15 +16,38 @@ Press **Light the lamp** when the loading screen is done. That press also starts
 
 1. **Place fighters** on your roof before each wave. They battle by themselves.
 2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
-3. **Keep your lamp lit.** A team loses when its lamp goes out. After wave 15, the brighter lamp wins.
+3. **Keep your lamp lit.** Each lamp starts with 2,000 health. Bosses come every fifth wave, two at once on waves 20 and 25. If both lamps survive wave 25, prepare for sudden death.
 
 ![Kiln Union fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
 
 Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom. A calm track plays while you build and a battle track while you fight.
 
-The game saves between waves in your browser, so **Continue** picks up where you left off.
+The game saves between waves in your browser. **Continue** also opens older matches: fighters take their job's element, lamps keep their share of health, and play continues toward wave 25.
 
 Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you've selected, Space pauses, Esc backs out.
+
+## Elements and upgrades
+
+**Fire beats Leaf, Leaf beats Air, Air beats Rock, Rock beats Thunder, Thunder beats Water, Water beats Fire.** An up arrow means 35% more damage; a down arrow means 25% less. This works in both directions after plate, including on raiders. Healing is unchanged.
+
+Waves 1–3 are neutral. From wave 4 each group of six draws all six elements in shuffled order. Check the next three waves above the roof. Tap a fighter to change its element for free. Each player gets three changes each build phase; changing back costs another change. The choice lasts until changed again.
+
+| Job | Starting element | Raider with that element |
+| --- | --- | --- |
+| Guard | Rock | Gate Hog |
+| Blade | Leaf | — |
+| Gunner | Fire | Powder Rat |
+| Burster | Air | Sootwing |
+| Mender | Water | — |
+| Breaker | Thunder | Wrecker |
+
+Skills unlock at level 3 and stay active at levels 4 and 5. Level 5 doubles level 3's base health, damage and healing before rounding.
+
+## Sudden death
+
+After one last build, both lamps refill. Swarms keep wave 25's element and arrive every 15 seconds, each one machine larger per roof and 10% stronger. No building, pump income, free healing or revivals, even for the Overdue. Menders still heal. Spend oil on raiders: they arrive immediately during the fight.
+
+First lamp out loses. If both go out together, fewer sudden-death leaks wins, then more kills over the match, then more oil earned. An exact tie is a draw. If neither goes out in five minutes of swarms, the brighter lamp wins, with the same tie-breaks.
 
 ## The four peoples
 
@@ -33,7 +56,7 @@ Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you'v
 | **Kiln Union**, orcs | Foundry workers with furnaces on their backs | 10% more health |
 | **Vitrine**, elves | Glassmakers dressed in what is left of the windows | Attack and heal 15% faster |
 | **Night Shift**, humans | Tram crews and medics nobody has paid in years | Upgrades cost 10% less |
-| **The Overdue**, undead | The dead who still owed money, and quit | Each gets up once a wave with 22% health |
+| **The Overdue**, undead | The dead who still owed money, and quit | Each gets up once per regular wave with 22% health |
 
 Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.
 
@@ -105,7 +128,7 @@ node tests/balance.js 8 normal normal
 - `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
 - `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound files.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
-- `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard]` plays full matches and prints how they went.
+- `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard|all] [seed offset] [kiln|glass|night|due|all]` plays full matches. `node tests/balance.js 20 normal all 0 all` runs 20 per people per difficulty. Add `--elements` to compare the same computer roof with different elements. Sudden-death times include the last build. Set `CFG.EQUALIZE` to `false` in `js/sim.js` to compare keeping the lead.
 
 `tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. It needs packages, and a display such as Xvfb on Linux:
 
