@@ -98,11 +98,10 @@ node tests/balance.js 8 normal normal
 - `tests/rules.js` the rules, exact replay, and saved matches.
 - `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
 - `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound files.
-- `tests/page/load.js` runs the loading screen with files that are slow, missing or refused.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
 - `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard]` plays full matches and prints how they went.
 
-`tests/page` plays the page through its buttons and draws pictures without a browser. It needs packages, and a display such as Xvfb on Linux:
+`tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. It needs packages, and a display such as Xvfb on Linux:
 
 ```
 npm install --no-save three@0.149.0 jsdom pngjs gl
