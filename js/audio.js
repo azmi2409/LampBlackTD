@@ -72,7 +72,7 @@
     if (asked) return; asked = true;
     try { const r = await fetch('sounds/lampblack-sounds.mp3'); if (!r.ok) return; tape = await ctx.decodeAudioData(await r.arrayBuffer()); around('city', 0.55); around('fire', 0.16); } catch (e) { tape = null; }
   }
-  const TITLE = [0.1, 30]; // where the loop starts in that file, and how long it is
+  const TITLE = [0.1, 29.5]; // where the loop starts in that file, and how long it is
   async function loadTitle() {
     if (title || !ctx) return; title = 'asked';
     try { const r = await fetch('sounds/lampblack-start.mp3'); if (!r.ok) return; const b = await ctx.decodeAudioData(await r.arrayBuffer()); titleOut = ctx.createGain(); titleOut.gain.value = 0.0001; titleOut.connect(out); const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = TITLE[0]; s.loopEnd = TITLE[0] + TITLE[1]; s.connect(titleOut); s.start(0, TITLE[0]); scene(); } catch (e) { titleOut = null; }
