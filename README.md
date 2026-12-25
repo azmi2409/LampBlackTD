@@ -72,9 +72,9 @@ If a device falls behind, the game lowers the resolution first, then drops refle
 
 ### Sound
 
-The effects and the city's background sit in one file, `sounds/lampblack-sounds.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. In a match, the music is always made as you play.
+The effects and the city's background sit in one file, `sounds/lampblack-sounds.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. A second file, `sounds/lampblack-voices-and-start.mp3`, holds the start page's loop (`TITLE`) and two spoken lines for each people (`LINES`), also made with ElevenLabs. Pick a people and one of them speaks. If that file isn't there, the start page plays the city's background and the made-up music, and nobody speaks.
 
-A second file, `sounds/lampblack-voices-and-start.mp3`, holds the start page's loop (`TITLE`) and two spoken lines for each people (`LINES`), also made with ElevenLabs. Pick a people and one of them speaks. If that file isn't there, the start page plays the city's background and the made-up music, and nobody speaks.
+The music of a match is in a third file, `sounds/lampblack-music-calm-and-battle.mp3`, made with ElevenLabs too: a calm track between waves and a battle track during them. `TRACKS` says where each starts and which part repeats. The loading screen doesn't wait for it. Until it has loaded, or if it isn't there, `audio.js` makes up its own music as you play.
 
 Sound is on by default. Browsers keep a page silent until someone presses something, so the loading screen ends on one button, and that press starts the sound. The screen shows how much has really arrived. Once the game is ready it waits at most six seconds for the sounds, and a missing file never holds it back.
 

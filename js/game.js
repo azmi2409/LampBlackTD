@@ -267,7 +267,7 @@ window.startLampblack = ready => {
   function begin(state) {
     S = state; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
     $('menu').hidden = true; $('over').hidden = true; $('paused').hidden = true; document.body.classList.remove('menu'); $('toasts').textContent = '';
-    Sound.start(); Sound.menu = false; Sound.tense = S.phase === 'battle'; remeasure(); layout(); look('mine'); prefs();
+    Sound.start(); Sound.tense = S.phase === 'battle'; Sound.menu = false; remeasure(); layout(); look('mine'); prefs();
   }
   function home() {
     playing = false; demo = true; Sound.menu = true; S = Sim.solo((Math.random() * 1e9) | 0, 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
