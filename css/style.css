@@ -188,4 +188,31 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #hear { right: auto; left: 12px; } #load { gap: 8px; } #lantern { width: min(20vh, 90px); } #loadName { font-size: 40px; }
   #menu, #over { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 20px 0 0 20px; } h1 { font-size: 36px; }
 }
+/* Boss contracts and permanent job bindings share the existing command dock. */
+#tabs { position: sticky; top: -8px; z-index: 2; background: var(--cream); padding-top: 4px; }
+#bossCountdown { position: sticky; top: 44px; z-index: 1; background: var(--cream); color: var(--lit); font-size: 13px; letter-spacing: .025em; border-top: 1px solid var(--line); padding: 7px 2px; font-variant-numeric: tabular-nums; }
+#bossPanel, #shardPanel { border-bottom: 1px solid var(--line); padding: 4px 0 12px; margin-bottom: 10px; }
+#bossPanel h3, #shardPanel h3 { margin: 2px 0 8px; font-size: 16px; }
+#shardPanel p { font-size: 13px; color: var(--soft); margin: 6px 0 10px; }
+.boss-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.boss-options button { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px; text-align: left; background: var(--cream2); border: 1px solid transparent; }
+.boss-options small { font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--soft); }
+.boss-options b { margin-top: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.boss-options [aria-pressed=true] { background: #40372c; }
+.boss-options [aria-pressed=true], .shard-bank [aria-pressed=true], .job-slots [aria-pressed=true] { border-color: var(--lit); box-shadow: inset 0 0 0 1px var(--lit); }
+.shard-bank { display: flex; flex-wrap: wrap; gap: 6px; }
+.shard-bank button, .job-slots button { background: var(--cream2); border: 1px solid transparent; }
+.job-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.job-slots button { text-align: left; padding: 8px; }
+.job-slots small { display: block; font-size: 12px; margin-top: 5px; }
+#shardPanel .shard-preview { padding: 10px; border-left: 2px solid var(--lit); color: var(--ink); background: var(--cream2); }
+#roofShards { position: absolute; left: 8px; bottom: calc(var(--dock, 230px) + 66px); max-width: min(420px, calc(100% - 16px)); padding: 7px 10px; background: var(--cream); border-radius: 10px; font-size: 12px; pointer-events: none; }
+#roofShards small { display: block; margin-top: 4px; font-size: 11px; line-height: 1.5; }
+.menu #roofShards { display: none; }
+#wavePreview { max-width: min(350px, calc(100% - 16px)); }
+.card small .element { font-size: 10px; }
+button { transition: background-color .16s, border-color .16s, box-shadow .16s; }
+@media (hover: hover) { button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--soft); } }
+@media (max-width: 640px) { #dock { max-height: 52dvh; } .job-slots button { padding: 5px; font-size: 13px; } .job-slots small { font-size: 10px; } .boss-options button { padding: 7px; gap: 5px; } .boss-options .element { font-size: 12px; } .boss-options small { font-size: 11px; } #wavePreview small { max-height: 38px; overflow-y: auto; pointer-events: auto; } #roofShards { max-width: calc(100% - 16px); font-size: 11px; padding: 5px 8px; } #roofShards small { max-height: 76px; overflow-y: auto; pointer-events: auto; } }
+@media (max-height: 520px) and (min-width: 560px) { #roofShards { bottom: 12px; max-width: calc(100% - 380px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

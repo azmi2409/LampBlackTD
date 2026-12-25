@@ -45,7 +45,8 @@
   <div id="purse" title="Oil now, and what each wave pays you"><b id="oil">0</b><span id="income">+0 a wave</span></div>
   <button id="nextUp" aria-haspopup="dialog"><canvas id="nextPic" width="88" height="88"></canvas><span class="tx"><b id="nextName"></b><span id="nextTip"></span></span></button>
 </div>
-<div id="wavePreview" aria-label="Next three waves"></div>
+<div id="wavePreview" aria-label="Lane preview and next five waves"></div>
+<div id="roofShards" aria-label="Viewed roof shards"></div>
 <div id="toasts" aria-live="polite"></div>
 <nav id="views" aria-label="Look at">
   <button data-v="mine" class="on">You</button><button data-v="ally">Juno</button><button data-v="core">Lamp</button><button data-v="rival1">Orrin</button><button data-v="rival2">Vesper</button>
@@ -56,6 +57,9 @@
     <button role="tab" data-t="fight" aria-selected="true">Fighters</button><button role="tab" data-t="mill">Pumps</button><button role="tab" data-t="raid">Raiders</button>
     <button id="go">Start wave</button>
   </div>
+  <div id="bossCountdown" role="status"></div>
+  <section id="bossPanel" aria-label="Boss choice" hidden></section>
+  <section id="shardPanel" aria-label="Place earned shards" hidden></section>
   <div id="panel"></div>
 </section>
 
@@ -67,7 +71,7 @@
   <div id="kin" role="radiogroup" aria-label="Your people"></div>
   <p id="kinSay"></p>
   <button id="kinMore" aria-haspopup="dialog">See their fighters</button>
-  <p class="rule"><b>How it works:</b> place fighters before each wave and they battle by themselves. Spend oil on upgrades, on pumps for income, or on raiders for your rivals. A team loses when its lamp goes out. After wave 25, prepare once more for sudden death: endless swarms, no building or pumps, and immediate raids. Survive with the brighter lamp; ties use fewer leaks, more kills, then oil earned. Elements form a circle: each beats the next. Change fighters’ elements between waves using limited free switches.</p>
+  <p class="rule"><b>Hold your roof.</b> Place fighters, pump oil and raid rivals. Every fifth wave, choose a boss. Beat every boss on your roof to win a sun shard. Bind it to a job for good. After wave 25, both lamps refill for sudden death.</p>
   <div id="mode" role="radiogroup" aria-label="Rivals"><button role="radio" data-m="easy">Gentle</button><button role="radio" data-m="normal">Fair</button><button role="radio" data-m="hard">Fierce</button></div>
   <div class="acts"><button id="play" class="big" disabled>Lighting up…</button><button id="resume" class="plain" hidden>Continue</button></div>
 </main>

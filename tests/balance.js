@@ -1,9 +1,10 @@
-// node tests/balance.js [matches] [seat0] [difficulty|all] [seed offset] [people|all] [--elements]
-// --elements compares identical normal-AI roofs; expensive, opt in only.
+// node tests/balance.js [matches] [seat0] [difficulty|all] [seed offset] [people|all] [--json]
+// --json emits one aggregate JSON document; seed offsets partition parallel runs.
 const Sim = require('../js/sim.js'), AI = require('../js/ai.js');
 const args = process.argv.slice(2), positional = args.filter(a => !a.startsWith('--'));
 const N = Number(positional[0] || 12), me = positional[1] || 'normal', riv = positional[2] || 'normal', off = Number(positional[3] || 0);
-const peoples = Object.keys(Sim.PEOPLES), people = positional[4], compare = args.includes('--elements');
+const peoples = Object.keys(Sim.PEOPLES), people = positional[4], json = args.includes('--json'), results = [];
+if (args.some(a => a.startsWith('--') && a !== '--json')) throw new Error('unknown option; supported: --json');
 if (!Number.isInteger(N) || N < 1 || !Number.isFinite(off)) throw new Error('matches must be a positive integer; seed offset must be finite');
 if (riv !== 'all' && !Sim.MODES[riv]) throw new Error('unknown difficulty: ' + riv);
 if (people && people !== 'all' && !Sim.PEOPLES[people]) throw new Error('unknown people: ' + people);
@@ -33,40 +34,26 @@ function leader(S) {
   const diff = S.teams[0].core - S.teams[1].core;
   return diff > 0 ? 0 : diff < 0 ? 1 : -1;
 }
-function elementComparison(S, output) {
-  const element = S.elements[S.wave];
-  if (!element || S.sudden) return;
-  const base = JSON.parse(JSON.stringify(S));
-  base.phase = 'build'; base.events = [];
-  for (const u of base.units) if (u.f) u.element = Sim.DEFAULT[u.type];
-  const winning = Sim.counter(element), losing = Sim.ELEMENTS.find(e => Sim.matchup(e, element) < 1);
-  const row = output[S.wave] || (output[S.wave] = { winning: [], default: [], switches3: [], losing: [] });
-  for (const variant of Object.keys(row)) {
-    const C = JSON.parse(JSON.stringify(base)), roof = Sim.fightersOf(C, 0);
-    if (variant === 'winning' || variant === 'losing') roof.forEach(u => { u.element = variant === 'winning' ? winning : losing; });
-    if (variant === 'switches3') {
-      C.players[0].switches = Sim.CFG.SWITCHES;
-      roof.sort((a, b) => b.dmg - a.dmg || a.id - b.id);
-      for (const u of roof) if (u.element !== winning && C.players[0].switches > 0) {
-        const result = Sim.command(C, 0, { k: 'element', id: u.id, element: winning });
-        if (!result.ok) throw new Error('element comparison switch failed: ' + JSON.stringify(result));
-      }
-    }
-    row[variant].push(Sim.forecast(C, 0, C.wave).leaks);
-  }
-}
+const tally = () => ({ count: 0, wins: 0, draws: 0 });
+function record(row, win, team) { row.count++; if (win === team) row.wins++; if (win < 0) row.draws++; }
 for (const difficulty of riv === 'all' ? Object.keys(Sim.MODES) : [riv]) {
   const out = { win: 0, lose: 0, draw: 0, reasons: {}, minutes: [], regular: [], sudden: [], suddenShare: [], waves: [], core: [[], []], leak: Array(Sim.CFG.WAVES + 1).fill(0), battle: Array.from({ length: Sim.CFG.WAVES + 1 }, () => []), suddenLeaks: 0, peaks: [], roofPeaks: [], leaderWins: 0, leaderDecided: 0, leaderTies: 0, suddenMatches: 0, ms: 0, bolts: 0, types: {}, ppl: {}, elements: {} };
   const count = people === 'all' ? N * peoples.length : N;
   for (let i = 0; i < count; i++) {
     const chosen = people && people !== 'all' ? people : peoples[i % peoples.length];
     const seed = 1000 + off + (people === 'all' ? Math.floor(i / peoples.length) : i) * 77;
-    const S = Sim.solo(seed, difficulty, chosen), bot = compare ? null : BOTS[me];
-    S.players[0].ai = compare ? 'normal' : bot ? null : me;
+    const S = Sim.solo(seed, difficulty, chosen), bot = BOTS[me];
+    S.players[0].ai = bot ? null : me;
+    const picks = [], earns = [], pickedWaves = new Set();
     let n = 0, suddenAt = null, regularLeader = -1, battleAt = null, battleWave = 0, peak = 0;
     const roofPeaks = S.players.map(() => 0), start = Date.now();
     while (S.phase !== 'over' && n++ < Math.ceil(60 * 60 / Sim.CFG.DT)) {
       if (bot) bot(S);
+      // Capture finalized choices before step can finish battle and clear p.pick.
+      if (!S.sudden && S.phase === 'battle' && S.offers[S.wave] && !pickedWaves.has(S.wave)) {
+        pickedWaves.add(S.wave);
+        S.players.forEach(p => picks.push({ lane: p.id, wave: S.wave, element: p.pick || S.offers[S.wave][0] }));
+      }
       Sim.step(S, AI.drive);
       if (S.sudden && suddenAt === null) { suddenAt = S.tick; regularLeader = leader(S); }
       if (S.phase === 'build' && !S.events.length) continue;
@@ -77,14 +64,30 @@ for (const difficulty of riv === 'all' ? Object.keys(Sim.MODES) : [riv]) {
       for (const e of S.events) {
         if (e.e === 'leak') { if (S.sudden) out.suddenLeaks++; else out.leak[S.wave]++; }
         if (e.e === 'bolt') out.bolts++;
-        if (e.e === 'wave' && !S.sudden) { battleAt = S.tick; battleWave = S.wave; if (compare) elementComparison(S, out.elements); }
+        if (e.e === 'shard') {
+          const pick = picks.filter(p => p.lane === e.lane).pop();
+          earns.push({ lane: e.lane, wave: pick ? pick.wave : S.wave, element: e.element });
+        }
+        if (e.e === 'wave' && !S.sudden) { battleAt = S.tick; battleWave = S.wave; }
       }
       if (battleAt !== null && (S.phase !== 'battle' || S.sudden)) { out.battle[battleWave].push((S.tick - battleAt) * Sim.CFG.DT); battleAt = null; }
       S.events.length = 0;
     }
     if (S.phase !== 'over') throw new Error(`match did not end: seed=${seed} difficulty=${difficulty} people=${chosen}`);
-    out.ms += Date.now() - start;
+    const elapsed = Date.now() - start;
+    out.ms += elapsed;
+    if (!out.matchTimes) out.matchTimes = [];
+    out.matchTimes.push({ seed, people: chosen, milliseconds: elapsed, seconds: S.tick * Sim.CFG.DT, winner: S.result.win });
     const seconds = S.tick * Sim.CFG.DT, suddenSeconds = suddenAt === null ? 0 : (S.tick - suddenAt) * Sim.CFG.DT;
+    if (!out.shards) { out.shards = []; out.firstBoss = { earned: tally(), lost: tally() }; }
+    for (const element of Sim.ELEMENTS) if (!out.elements[element]) out.elements[element] = { picked: tally(), earned: tally() };
+    for (const pick of picks) record(out.elements[pick.element].picked, S.result.win, S.players[pick.lane].team);
+    for (const earn of earns) record(out.elements[earn.element].earned, S.result.win, S.players[earn.lane].team);
+    S.players.forEach(p => {
+      out.shards.push(p.stats.shards);
+      const first = picks.find(pick => pick.lane === p.id);
+      if (first) record(out.firstBoss[earns.some(e => e.lane === p.id && e.wave === first.wave) ? 'earned' : 'lost'], S.result.win, p.team);
+    });
     out.minutes.push(seconds / 60); out.sudden.push(suddenSeconds / 60); out.suddenShare.push(seconds ? 100 * suddenSeconds / seconds : 0);
     if (suddenAt !== null) {
       out.regular.push(suddenAt * Sim.CFG.DT / 60); out.suddenMatches++;
@@ -101,7 +104,13 @@ for (const difficulty of riv === 'all' ? Object.keys(Sim.MODES) : [riv]) {
     });
     for (const u of S.units) if (u.f) { const k = u.type + u.lvl; out.types[k] = (out.types[k] || 0) + 1; }
   }
-  console.log(`\n${compare ? 'normal (element comparison)' : me} vs ${difficulty}: matches ${count}, win ${out.win} lose ${out.lose} draw ${out.draw}; result ${JSON.stringify(out.reasons)}`);
+  const rate = row => Object.assign(row, { winShare: row.count ? row.wins / row.count : null });
+  for (const row of Object.values(out.elements)) { rate(row.picked); rate(row.earned); }
+  for (const row of Object.values(out.firstBoss)) rate(row);
+  for (const row of Object.values(out.ppl)) row.winShare = row.won / row.played;
+  results.push({ difficulty, seat0: me, matches: count, seedOffset: off, people: people || 'rotating', ...out });
+  if (json) continue;
+  console.log(`\n${me} vs ${difficulty}: matches ${count}, win ${out.win} lose ${out.lose} draw ${out.draw}; result ${JSON.stringify(out.reasons)}`);
   console.log('averages [min..max]: match minutes', summary(out.minutes), '| end wave', summary(out.waves));
   console.log(`${Sim.CFG.WAVES} waves minutes (completed only)`, summary(out.regular), '| sudden matches', `${out.suddenMatches}/${count}`, '| sudden minutes (including last build, reached only)', summary(out.sudden.filter(Boolean)), '| sudden share %', summary(out.suddenShare));
   console.log('regular leader wins (leader and result ties excluded)', `${out.leaderWins}/${out.leaderDecided}`, '| tied regular leaders', out.leaderTies);
@@ -110,6 +119,7 @@ for (const difficulty of riv === 'all' ? Object.keys(Sim.MODES) : [riv]) {
   console.log('leaks/wave total', out.leak.slice(1).join(' '), '| sudden leaks', out.suddenLeaks, '| battle seconds/wave', out.battle.slice(1).map(summary).join(' | '), '| bolts', out.bolts);
   console.log('army', JSON.stringify(out.types), '| ms/match', (out.ms / count).toFixed(0));
   console.log('peoples won/played; leaks', Object.entries(out.ppl).map(([k, w]) => `${k} ${w.won}/${w.played}; ${summary(w.leaks)}`).join(' | '));
-  const rows = Object.values(out.elements);
-  if (rows.length) console.log('element leaks/wave', Object.keys(rows[0]).map(k => `${k} ${summary(rows.flatMap(row => row[k]))}`).join(' | '));
+  console.log('elements picked/earned and eventual wins', JSON.stringify(out.elements));
+  console.log('shards/player', summary(out.shards), '| first boss earned/lost eventual wins', JSON.stringify(out.firstBoss));
 }
+if (json) console.log(JSON.stringify({ version: 1, runs: results }));

@@ -38,6 +38,9 @@
       const flatRing = (a, b) => new T.RingGeometry(a, b, 36).rotateX(-Math.PI / 2);
       this.shadow = inst(new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#0b090c', transparent: true, opacity: 0.2, depthWrite: false }), 420); // contact only: the sun and ambient occlusion do the rest
       this.tiles = inst(new T.PlaneGeometry(1.14, 1.14).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#c8f07a', transparent: true, opacity: 0.42, depthWrite: false }), 42);
+      this.scorch = inst(new T.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.48, depthWrite: false }), 420);
+      this.shields = inst(new T.SphereGeometry(1, 12, 8), new T.MeshBasicMaterial({ color: '#a8dfea', transparent: true, opacity: 0.22, wireframe: true, depthWrite: false }), 420);
+      this.scorchColor = new T.Color();
       // Every fighter and machine stands on a ring in its side's color, so both read at a glance in the dark
       this.pads = inst(flatRing(0.82, 1), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }), 420);
       this.pick = new T.Mesh(flatRing(0.56, 0.7), new T.MeshBasicMaterial({ color: '#c8f07a', transparent: true, opacity: 0.95, depthWrite: false })); this.reach = new T.Mesh(flatRing(0.965, 1), new T.MeshBasicMaterial({ color: '#f1e7d2', transparent: true, opacity: 0.7, depthWrite: false }));
@@ -139,7 +142,7 @@
       const at = (x, y, h) => { const p = W.toWorld(e.lane, x, y); p.y = h == null ? 0.5 : h; return p; }, L = this.look;
       switch (e.e) {
         case 'atk': { const l = L.get(e.id); if (l) l.atk = 1; break; }
-        case 'hit': { const l = L.get(e.id); if (l) { l.flash = 1; if (l.p && (e.element || Math.random() < 0.5)) this.spark({ x: l.p.x, y: l.p.y + 0.5, z: l.p.z }, ELEMENT[e.element] || (e.by === 'ring' ? '#dff59a' : '#ffc86a'), 2, 1.6, 0.11); } break; }
+        case 'hit': { const l = L.get(e.id); if (l) { l.flash = 1; const elements = Array.isArray(e.element) ? e.element : [e.element]; if (l.p && (e.element || Math.random() < 0.5)) for (const element of elements) this.spark({ x: l.p.x, y: l.p.y + 0.5, z: l.p.z }, ELEMENT[element] || (e.by === 'ring' ? '#dff59a' : '#ffc86a'), 2, 1.6, 0.11); } break; }
         case 'die': { const l = L.get(e.id); if (l && l.p) { this.ghosts.push({ name: l.name, p: l.p.clone(), yaw: l.yaw, s: l.s, t: 0, tint: l.tint, lv: l.lv }); const p = { x: l.p.x, y: l.p.y + 0.4, z: l.p.z }; this.spark(p, e.f ? '#ffc86a' : '#ff5a48', e.boss ? 60 : 7, e.boss ? 5 : 2.4, e.boss ? 0.32 : 0.17, e.boss ? 6 : 3); this.spark(p, '#8f8c90', e.boss ? 40 : 4, 2, 0.14); if (e.boss) { this.wave(p, '#ffe2a0', 5, 0.8); this.shake = 0.5; } } L.delete(e.id); break; }
         case 'chime': this.wave(at(e.x, e.y), '#dff59a', 2.0, 0.42); break;
         case 'slam': this.wave(at(e.x, e.y), '#ff8a5a', 1.9, 0.4); this.spark(at(e.x, e.y, 0.1), '#8f8679', 5, 2.4, 0.16); break;
@@ -162,7 +165,7 @@
       this.t += dt; const t = this.t, look = this.look, v = new T.Vector3(), m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), sc = new T.Vector3();
       const battle = S.phase === 'battle'; this.world.tick(t, battle && S.queue.length ? 1 : 0);
       for (const k in this.kinds) this.kinds[k].n = 0;
-      let sh = 0, hp = 0, pad = 0, arrows = 0; const seen = new Set(), waveElement = S.elements[S.wave];
+      let sh = 0, hp = 0, pad = 0, arrows = 0, shields = 0; const seen = new Set(), laneElements = [S_.waveElement(S, 0), S_.waveElement(S, 1), S_.waveElement(S, 2), S_.waveElement(S, 3)];
       const add = (name, p, yaw, s, anim, tint, lv) => {
         const K = this.kind(name); if (K.n >= CAP) return; const i = K.n++;
         q.setFromAxisAngle(up, yaw); m4.compose(p, q, sc.set(s, s, s)); m4.toArray(K.a.instanceMatrix.array, i * 16); K.anim.array.set(anim, i * 4); K.tint.array.set([tint.r, tint.g, tint.b, lv], i * 4);
@@ -174,16 +177,18 @@
         if (u.dead || !all && u.lane >> 1 !== side) continue; seen.add(u.id);
         const team = u.lane >> 1; let l = look.get(u.id);
         if (!l) look.set(u.id, l = { ph: u.id * 1.7, atk: 0, flash: 0, walk: 0, yaw: null, pop: u.f ? 0 : 0.55, p: new T.Vector3() });
-        const d = S_.defOf(u), name = u.f ? u.people + '_' + u.type : u.type, k = Math.max(0, Math.min(1, alpha));
+        const d = S_.defOf(u), name = u.f ? u.people + '_' + (u.helper ? 'blade' : u.type) : u.type, k = Math.max(0, Math.min(1, alpha));
         let fx = u.fx || 0, fy = u.fy == null ? (u.f ? -1 : 1) : u.fy, moving = u.moving && battle;
         if (u.run > 0) { W.bridge(u.lane, u.run, u.rx || 0, v); W.bridge(u.lane, Math.min(1, u.run + 0.03), u.rx || 0, l.p2 || (l.p2 = new T.Vector3())); fx = l.p2.x - v.x; fy = l.p2.z - v.z; if (team) { fx = -fx; fy = -fy; } moving = true; }
         else W.toWorld(u.lane, u.px + (u.x - u.px) * k, u.py + (u.y - u.py) * k, v);
         let yaw = Math.atan2(fx, fy) + (team ? Math.PI : 0); if (l.yaw == null) l.yaw = yaw; let dy = (yaw - l.yaw) % 6.283; if (dy > 3.1416) dy -= 6.283; if (dy < -3.1416) dy += 6.283; l.yaw += dy * Math.min(1, dt * 11);
         l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); l.atk = Math.max(0, l.atk - dt * 5); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
         const lift = FLY[u.type] || 0, pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
-        l.s = (u.f ? SIZE[u.lvl - 1] : 1.14) * pop; l.lv = u.f ? u.lvl : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0];
+        l.s = (u.f ? SIZE[u.lvl - 1] : 1.14) * pop * (u.helper ? 0.65 : 1); l.lv = u.f ? u.lvl : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0];
         l.p.set(v.x, v.y + 0.08 + lift + (lift ? Math.sin(l.ph * 0.6) * 0.08 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);
         const still = u.stun > 0 ? 0 : 1; l.name = name; add(name, l.p, l.yaw + (u.stun > 0 ? Math.sin(t * 40) * 0.08 : 0), l.s, [still ? l.ph : l.ph0 || l.ph, l.walk, Math.sin(l.atk * Math.PI), Math.min(1, l.flash)], l.tint, l.lv);
+        if (u.shield > 0 && shields < 420) { const r = Math.max(d.r * 1.5, 0.55) * l.s; m4.makeScale(r, l.s, r).setPosition(v.x, l.p.y + l.s * 0.65, v.z); this.shields.setMatrixAt(shields++, m4); }
+        const waveElement = laneElements[u.lane];
         if (u.f && waveElement && arrows < 420) {
           const matchup = S_.matchup(u.element, waveElement);
           if (matchup !== 1) this.arrowA.array.set([v.x, l.p.y + 1.62 * l.s, v.z, matchup > 1 ? 1 : -1], arrows++ * 4);
@@ -198,6 +203,14 @@
       if (ui && ui.ghost && ui.ghost.cell) { W.toWorld(0, S_.cellX(ui.ghost.cell.c), S_.cellY(ui.ghost.cell.r), v); v.y = 0.15 + Math.abs(Math.sin(t * 4)) * 0.1; add(S.players[0].people + '_' + ui.ghost.type, v, Math.PI, 1.02, [t * 3, 0, 0, 0.35], TRIM[0], 1); }
       for (const k in this.kinds) { const K = this.kinds[k]; K.a.count = K.b.count = K.n; K.a.visible = K.b.visible = K.n > 0; if (K.n) { K.a.instanceMatrix.needsUpdate = K.anim.needsUpdate = K.tint.needsUpdate = true; } }
       this.pads.count = pad; this.pads.instanceMatrix.needsUpdate = true; if (this.pads.instanceColor) this.pads.instanceColor.needsUpdate = true; this.shadow.count = sh; this.shadow.instanceMatrix.needsUpdate = true;
+      this.shields.count = shields; this.shields.instanceMatrix.needsUpdate = shields > 0;
+      let patches = 0;
+      for (const ground of S.ground) {
+        if (ground.left <= 0 || !all && ground.lane >> 1 !== side || patches >= 420) continue;
+        W.toWorld(ground.lane, ground.x, ground.y, v); m4.makeScale(ground.rad, 1, ground.rad).setPosition(v.x, v.y + 0.135, v.z); this.scorch.setMatrixAt(patches, m4);
+        this.scorchColor.setRGB(1, 0.18 + 0.14 * Math.min(1, ground.left / 3), 0.06).multiplyScalar(0.6 + 0.4 * Math.min(1, ground.left)); this.scorch.setColorAt(patches++, this.scorchColor);
+      }
+      this.scorch.count = patches; this.scorch.instanceMatrix.needsUpdate = patches > 0; if (this.scorch.instanceColor) this.scorch.instanceColor.needsUpdate = patches > 0;
       this.hp.geometry.instanceCount = hp; this.hp.visible = hp > 0; this.hpA.needsUpdate = this.hpB.needsUpdate = true;
       this.arrows.geometry.instanceCount = arrows; this.arrows.visible = arrows > 0; this.arrowA.needsUpdate = arrows > 0;
 
