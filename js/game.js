@@ -232,9 +232,9 @@ window.startLampblack = () => {
   $('go').onclick = () => { if (!S.units.some(u => u.f && u.lane === ME)) return toast('Place a fighter first, or your lamp takes the whole wave.', 'bad'); send({ k: 'ready' }); last = 0; type = picked = null; panel(); };
   $('views').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { Sound.play('tap'); look(b.dataset.v); } };
   $('speed').onclick = () => { pref.speed = pref.speed % 3 + 1; prefs(); };
-  // Browsers keep a page silent until the first press, so the first one anywhere wakes the sound. The button on the start page says which it is.
-  const hear = () => { $('hear').setAttribute('aria-pressed', pref.sound); $('hear').querySelector('span').textContent = !pref.sound ? 'Sound off' : Sound.awake ? 'Sound on' : 'Tap for sound'; };
-  for (const t of ['pointerup', 'keydown', 'click']) addEventListener(t, () => { if (!Sound.awake) { Sound.start(); setTimeout(hear, 150); setTimeout(hear, 900); } }, true);
+  // Sound is on unless the player turned it off. It tries to play as the page opens; where the browser keeps a page silent until the first press, that press wakes it, wherever it is.
+  const hear = () => { $('hear').setAttribute('aria-pressed', pref.sound); $('hear').querySelector('span').textContent = pref.sound ? 'Sound on' : 'Sound off'; };
+  for (const t of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) addEventListener(t, () => { if (!Sound.awake) Sound.start(); }, true);
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button')) Sound.click(); }, true);
   $('hear').onpointerdown = () => { $('hear').dataset.was = Sound.awake ? 1 : ''; };
   $('hear').onclick = () => { if (!pref.sound || $('hear').dataset.was) pref.sound = !pref.sound; $('hear').dataset.was = 1; prefs(); Sound.start(); if (pref.sound) Sound.play('tap'); hear(); };
@@ -322,7 +322,7 @@ window.startLampblack = () => {
   let booted = false;
   function boot(data) {
     if (booted) return; booted = true;
-    paintAll($('menu')); prefs(); $('play').disabled = false; $('play').textContent = 'Start match'; home(); Sound.start(); setTimeout(hear, 300); // the sounds load now, and play from the first press
+    paintAll($('menu')); prefs(); $('play').disabled = false; $('play').textContent = 'Start match'; home(); Sound.start(); // plays at once where the browser allows it
     if (data && data.S) { pref.mode = data.mode || pref.mode; begin(unpack(data.S)); if (data.paused !== false) pause(true); }
     requestAnimationFrame(t => { lastT = t; requestAnimationFrame(frame); });
   }
