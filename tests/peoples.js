@@ -14,7 +14,7 @@ const steps = (S, n) => { for (let i = 0; i < n; i++) Sim.step(S); };
   t.stun = 0; t.dmg = 1;
   for (let i = 0; i < 12; i++) { t.cdT = 0; Sim.step(S); }
   f.cdT = 0; const hp = t.hp; Sim.step(S);
-  assert(Math.abs(hp - t.hp - f.dmg * 1.4) < 1e-6, 'incoming hits cap rage at 40%');
+  assert(Math.abs(hp - t.hp - f.dmg * (1 + Sim.PEOPLES.kiln.rageMax)) < 1e-6, 'incoming hits stop adding rage at the cap');
   S.units = [f]; Sim.step(S); assert.equal(f.rage, 0);
 }
 {

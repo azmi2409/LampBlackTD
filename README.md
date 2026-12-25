@@ -56,9 +56,9 @@ First lamp out loses. If both go out together, fewer sudden-death leaks wins, th
 | People | Who they are | Their edge |
 | --- | --- | --- |
 | **Kiln Union**, orcs | Foundry workers with furnaces on their backs | Fire Gunner and Breaker. Cost 30% more, 36% more health. Rage, burning ground, slams and shields; weak against flyers. |
-| **Vitrine**, elves | Glassmakers dressed in what is left of the windows | Leaf Gunner and Guard. Longer ranged reach. Full health gives 25% more damage. Fragile front line; piercing beams, reflected hits. |
+| **Vitrine**, elves | Glassmakers dressed in what is left of the windows | Leaf Gunner and Guard. Longer ranged reach. Full health gives 20% more damage. Everyone but the guards is fragile; piercing beams, reflected hits. |
 | **Night Shift**, humans | Tram crews and medics nobody has paid in years | Thunder Burster and Breaker. Double neighbor speed bonus, lost as neighbors fall. Sirens speed up nearby allies. Drills ignore plate. |
-| **The Overdue**, undead | The dead who still owed money, and quit | Rock Burster and Mender. Cheap, fragile fighters rise once per regular wave at 22% health. Nearby kills raise helpers; Nurses spend health to revive allies. |
+| **The Overdue**, undead | The dead who still owed money, and quit | Rock Burster and Mender. Cheap, fragile fighters rise once per regular wave at 12% health. Nearby kills raise helpers; Nurses spend health to revive allies. |
 
 Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.
 

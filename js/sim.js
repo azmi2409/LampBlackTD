@@ -65,12 +65,12 @@
     kiln: { name: 'Kiln Union', kin: 'Orcs', home: 'Fire', jobs: ['gun', 'breaker'], cost: 1.30, hp: 1.36,
       rage: 0.04, rageMax: 0.4, flyers: 0.65, ground: { rad: 1.6, time: 3, mult: 0.15 }, slam: { rad: 1.8, mult: 0.6 }, shield: 1.5, story: 'Foundry orcs who walked off the job and took their furnaces with them.',
       units: { guard: 'Grate Guard', blade: 'Rivet Hook', gun: 'Slag Slinger', burst: 'Bellows Hand', mender: 'Tea Boiler', breaker: 'Hammer Boss' } },
-    glass: { name: 'Vitrine', kin: 'Elves', home: 'Leaf', jobs: ['gun', 'guard'], hp: 0.70, guardHp: 0.60, precision: 0.25, cost: 1.12, dmg: 0.73, reach: 0.65, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
+    glass: { name: 'Vitrine', kin: 'Elves', home: 'Leaf', jobs: ['gun', 'guard'], hp: 0.70, guardHp: 0.90, precision: 0.20, cost: 1.12, dmg: 0.67, reach: 0.65, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
       units: { guard: 'Pane Bearer', blade: 'Shard Dancer', gun: 'Lens Shot', burst: 'Bowl Singer', mender: 'Stem Grafter', breaker: 'Long Cutter' } },
-    night: { name: 'Night Shift', kin: 'Humans', home: 'Thunder', jobs: ['burst', 'breaker'], hp: 1.05, dmg: 1.04, crew: 2, aura: { rad: 4.9, haste: 0.40 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
+    night: { name: 'Night Shift', kin: 'Humans', home: 'Thunder', jobs: ['burst', 'breaker'], hp: 1.02, dmg: 1.14, crew: 2, aura: { rad: 4.9, haste: 0.40 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
       units: { guard: 'Door Warden', blade: 'Track Runner', gun: 'Flare Gunner', burst: 'Siren Crank', mender: 'Shift Medic', breaker: 'Drill Hand' } },
-    due: { name: 'The Overdue', kin: 'Undead', home: 'Rock', jobs: ['burst', 'mender'], cost: 0.75, hp: 0.72, dmg: 0.79,
-      helper: { rad: 4, time: 6, cap: 4, power: 0.35 }, nurse: { cost: 0.2, hp: 0.35 }, rise: 0.22, story: 'The dead who still owed money. They were dug up to work it off, and quit.',
+    due: { name: 'The Overdue', kin: 'Undead', home: 'Rock', jobs: ['burst', 'mender'], cost: 0.75, hp: 0.75, dmg: 1.04,
+      helper: { rad: 4, time: 6, cap: 4, power: 0.35 }, nurse: { cost: 0.2, hp: 0.35 }, rise: 0.12, story: 'The dead who still owed money. They were dug up to work it off, and quit.',
       units: { guard: 'Lid Porter', blade: 'Page Cutter', gun: 'Nail Clerk', burst: 'Toll Ringer', mender: 'Wax Nurse', breaker: 'Spade Hand' } }
   };
 
@@ -809,14 +809,16 @@
   }
 
   // Difficulty: who the rivals are and how much income they draw. Your ally always plays the middle style.
+  // A Quick match leaves less time for income to add up, so `quick` can hold its own numbers.
   const MODES = {
-    easy: { name: 'Gentle', foe: 'easy', boost: 0.76, you: 1.33 }, normal: { name: 'Fair', foe: 'normal', boost: 0.92, you: 1.12 }, hard: { name: 'Fierce', foe: 'hard', boost: 1.12 }
+    easy: { name: 'Gentle', foe: 'easy', boost: 0.76, you: 1.33, quick: { boost: 0.64, you: 1.55 } }, normal: { name: 'Fair', foe: 'normal', boost: 0.92, you: 1.12 }, hard: { name: 'Fierce', foe: 'hard', boost: 1.12 }
   };
   // You pick a people; the other three are dealt out by the seed.
   const solo = (seed, mode, people, waves) => {
     const keys = Object.keys(PEOPLES), mine = PEOPLES[people] ? people : 'night', rest = keys.filter(k => k !== mine), n = Math.abs(seed | 0) % 6, a = rest.splice(n % 3, 1)[0]; if (n > 2) rest.reverse();
-    return create(seed, [{ name: 'You', people: mine, boost: MODES[mode].you || 1 }, { name: 'Juno', people: a, ai: 'normal' },
-      { name: 'Orrin', people: rest[0], ai: MODES[mode].foe, boost: MODES[mode].boost }, { name: 'Vesper', people: rest[1], ai: MODES[mode].foe, boost: MODES[mode].boost }], waves);
+    const m = Object.assign({}, MODES[mode], waves === CFG.QUICK && MODES[mode].quick);
+    return create(seed, [{ name: 'You', people: mine, boost: m.you || 1 }, { name: 'Juno', people: a, ai: 'normal' },
+      { name: 'Orrin', people: rest[0], ai: m.foe, boost: m.boost }, { name: 'Vesper', people: rest[1], ai: m.foe, boost: m.boost }], waves);
   };
   // Matches saved by the first version (version 1, clockwork animals) carry on with the new names.
   function upgrade(S) {

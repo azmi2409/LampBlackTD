@@ -15,7 +15,7 @@ function lab(people, type, path = 0) {
 const step = (S, n = 1) => { for (let i = 0; i < n; i++) Sim.step(S); };
 {
   const { S, f, foe } = lab('glass', 'blade'), t = foe(); step(S);
-  assert(Math.abs(t.max - t.hp - f.dmg * 1.25) < 1e-6, 'full health grants precision damage');
+  assert(Math.abs(t.max - t.hp - f.dmg * (1 + Sim.PEOPLES.glass.precision)) < 1e-6, 'full health grants precision damage');
   f.hp--; f.cdT = 0; const hp = t.hp; step(S);
   assert(Math.abs(hp - t.hp - f.dmg) < 1e-6, 'precision lost immediately when wounded');
   assert.equal(f.haste, 1, 'old Vitrine haste removed');
