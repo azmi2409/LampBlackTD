@@ -11,5 +11,6 @@ const names = [...new Set((fs.readFileSync(G + '/js/game.js', 'utf8') + "'gun_ki
     for (const n of used) { clock += 5000; const c = clips, t = tones; A.play(n); ok(n + ' is asked for', names.includes(n)); ok(n + (file ? ' recorded' : ' synthesised'), file ? clips > c : tones > t || n === 'heal' || n === 'zap'); }
     if (file) { const at = Object.entries(A.CLIPS).sort((a, b) => a[1][0] - b[1][0]); at.forEach((c, i) => ok(c[0] + ' overlaps', !i || at[i - 1][1][0] + at[i - 1][1][1] < c[1][0])); }
   }
+  ok('the sound file is the one CLIPS was cut for', fs.statSync(G + '/sounds/lampblack-sounds.mp3').size === 1130101);
   console.log(bad.length ? 'FAIL ' + bad.join(', ') : 'sounds ok, ' + used.length + ' effects'); process.exit(bad.length ? 1 : 0);
 })();
