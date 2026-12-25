@@ -235,6 +235,7 @@ window.startLampblack = () => {
   // Browsers keep a page silent until the first press, so the first one anywhere wakes the sound. The button on the start page says which it is.
   const hear = () => { $('hear').setAttribute('aria-pressed', pref.sound); $('hear').querySelector('span').textContent = !pref.sound ? 'Sound off' : Sound.awake ? 'Sound on' : 'Tap for sound'; };
   for (const t of ['pointerup', 'keydown', 'click']) addEventListener(t, () => { if (!Sound.awake) { Sound.start(); setTimeout(hear, 150); setTimeout(hear, 900); } }, true);
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button')) Sound.click(); }, true);
   $('hear').onpointerdown = () => { $('hear').dataset.was = Sound.awake ? 1 : ''; };
   $('hear').onclick = () => { if (!pref.sound || $('hear').dataset.was) pref.sound = !pref.sound; $('hear').dataset.was = 1; prefs(); Sound.start(); if (pref.sound) Sound.play('tap'); hear(); };
   $('sound').onclick = () => { pref.sound = !pref.sound; prefs(); Sound.start(); Sound.play('tap'); };

@@ -41,7 +41,7 @@
     }
   }
   const FX = {
-    tap: () => tone(620, { d: 0.05, v: 0.08, w: 'triangle' }),
+    tap: () => { tone(620, { d: 0.05, v: 0.2, w: 'triangle' }); noise(0.025, 2400, 0.12, 1.5); },
     no: () => { tone(190, { d: 0.12, v: 0.14, w: 'square' }); },
     build: () => { noise(0.08, 900, 0.3); tone(300, { to: 520, d: 0.14, v: 0.18, w: 'triangle' }); },
     up: () => [0, 3, 7, 12].forEach((n, i) => tone(NOTE(60 + n), { at: ctx.currentTime + i * 0.055, d: 0.22, v: 0.12 })),
@@ -66,7 +66,7 @@
   // Where each sound sits in the file: [start, length] in seconds. The loops have a little of their other end on both sides, so they join up.
   const CLIPS = { bite: [0.15, 1.3508], blast: [1.6508, 1.7582], boss: [3.5589, 3.2763], bossdie: [6.9852, 3.2753], build: [10.4106, 0.6802], chime: [11.2408, 0.9745], die1: [12.3653, 0.765], die2: [13.2803, 0.5088], gun_due: [13.939, 0.4588], gun_glass: [14.5479, 0.6087], gun_kiln: [15.3066, 0.5795], gun_night: [16.0361, 0.6802], heal: [16.8663, 0.8555], leak: [17.8718, 0.88], city: [19.0018, 22], fire: [41.3518, 14], lose: [55.6018, 3.9845], mill: [59.7363, 1.3453], no: [61.2316, 0.48], pay: [61.8616, 1.0489], raid: [63.0605, 1.28], rise: [64.4905, 1.1879], sell: [65.8284, 0.7522], slam: [66.7306, 1.336], stab1: [68.2166, 0.48], stab2: [68.8466, 0.6], tap: [69.5966, 0.2406], thud1: [69.9872, 0.6802], thud2: [70.8174, 0.7818], up: [71.7492, 1], wave: [72.8992, 3.2864], win: [76.3356, 3.4779], zap: [79.9635, 0.5351] };
   const TAKES = { die: ['die1', 'die2'], stab: ['stab1', 'stab2'], thud: ['thud1', 'thud2'] }, PLAIN = { slam: 'thud', bossdie: 'blast', gun_kiln: 'gun', gun_glass: 'gun', gun_night: 'gun', gun_due: 'gun' };
-  const LOUD = { tap: 0.35, no: 0.45, build: 0.6, up: 0.5, sell: 0.5, mill: 0.6, raid: 0.7, wave: 0.8, boss: 1, gun: 0.32, chime: 0.34, stab: 0.26, thud: 0.4, slam: 0.85, blast: 0.9, die: 0.36, bossdie: 1, leak: 0.6, bite: 0.85, pay: 0.45, rise: 0.5, win: 0.85, lose: 0.85, heal: 0.28, zap: 0.4 };
+  const LOUD = { tap: 0.7, no: 0.45, build: 0.6, up: 0.5, sell: 0.5, mill: 0.6, raid: 0.7, wave: 0.8, boss: 1, gun: 0.32, chime: 0.34, stab: 0.26, thud: 0.4, slam: 0.85, blast: 0.9, die: 0.36, bossdie: 1, leak: 0.6, bite: 0.85, pay: 0.45, rise: 0.5, win: 0.85, lose: 0.85, heal: 0.28, zap: 0.4 };
   let tape = null, asked = false, menu = false, title = null, titleOut = null; // the start page has a background of its own, sounds/lampblack-start.mp3
   async function load() {
     if (asked) return; asked = true;
@@ -88,8 +88,12 @@
     const s = ctx.createBufferSource(), g = ctx.createGain(), often = LOUD[base] < 0.45; s.buffer = tape; s.playbackRate.value = often ? 0.92 + Math.random() * 0.16 : 1; g.gain.value = (LOUD[base] || 0.5) * (often ? 0.8 + Math.random() * 0.3 : 1); s.connect(g); g.connect(out); s.start(0, c[0], c[1] + 0.03); return true;
   }
   const GAP = { gun: 60, chime: 90, stab: 55, thud: 80, die: 50, leak: 120, bite: 120, slam: 180, heal: 260, zap: 110 };
+  // Every button clicks. A button that makes a sound of its own (coins, a pump, a refusal) keeps just that one.
+  let asks = 0;
+  function click() { const n = asks; setTimeout(() => { if (asks !== n || !ctx || !on) return; if (ctx.state === 'running') play('tap'); else ctx.resume().then(() => play('tap'), () => {}); }, 0); }
   function play(name) {
+    asks++;
     if (!ctx || !on || ctx.state !== 'running') return; const n = performance.now(), base = name.split('_')[0]; if (n - (last[base] || 0) < (GAP[base] || 25)) return; last[base] = n; if (tape && clip(name)) return; const f = FX[PLAIN[name] || name]; if (f) f();
   }
-  root.Sound = { start, play, CLIPS, get recorded() { return !!tape; }, get awake() { return !!ctx && ctx.state === 'running'; }, set menu(v) { menu = v; scene(); }, get title() { return !!titleOut; }, set on(v) { on = v; if (out) out.gain.value = v ? 0.5 : 0; }, get on() { return on; }, set tense(v) { tense = v; }, hush(v) { if (ctx) v ? ctx.suspend() : ctx.resume(); } };
+  root.Sound = { start, play, click, get asks() { return asks; }, CLIPS, get recorded() { return !!tape; }, get awake() { return !!ctx && ctx.state === 'running'; }, set menu(v) { menu = v; scene(); }, get title() { return !!titleOut; }, set on(v) { on = v; if (out) out.gain.value = v ? 0.5 : 0; }, get on() { return on; }, set tense(v) { tense = v; }, hush(v) { if (ctx) v ? ctx.suspend() : ctx.resume(); } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

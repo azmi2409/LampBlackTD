@@ -10,6 +10,7 @@ const names = [...new Set((fs.readFileSync(G + '/js/game.js', 'utf8') + "'gun_ki
     global.fetch = async () => ({ ok: file, arrayBuffer: async () => 0 }); delete require.cache[require.resolve(G + '/js/audio.js')]; require(G + '/js/audio.js'); const A = globalThis.Sound; A.start(); await new Promise(r => setTimeout(r, 5)); ok('file ' + file, A.recorded === file);
     for (const n of used) { clock += 5000; const c = clips, t = tones; A.play(n); ok(n + ' is asked for', names.includes(n)); ok(n + (file ? ' recorded' : ' synthesised'), file ? clips > c : tones > t || n === 'heal' || n === 'zap'); }
     A.menu = true; await new Promise(r => setTimeout(r, 5)); ok('start page background, file ' + file, A.title === file); A.menu = false;
+    { clock += 5000; let n = clips + tones; A.click(); await new Promise(r => setTimeout(r, 5)); ok('a button clicks', clips + tones > n); clock += 5000; n = A.asks; A.click(); A.play('sell'); await new Promise(r => setTimeout(r, 5)); ok('one sound for a button with its own', A.asks === n + 1); }
     if (file) { const at = Object.entries(A.CLIPS).sort((a, b) => a[1][0] - b[1][0]); at.forEach((c, i) => ok(c[0] + ' overlaps', !i || at[i - 1][1][0] + at[i - 1][1][1] < c[1][0])); }
   }
   ok('the sound file is the one CLIPS was cut for', fs.statSync(G + '/sounds/lampblack-sounds.mp3').size === 1130101);
