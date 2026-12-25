@@ -232,18 +232,21 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
   #nextUp .tx b { font-size: 12px; line-height: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   #wavePreview small { margin: 0; white-space: nowrap; }
   .menu #purse, .menu #nextUp { display: none; }
-  .battle #panel.fight .cards { display: none; } /* nobody can be placed during a fight, so the roof gets the room */
-  .battle #panel.fight { min-height: 0; }
 }
 @media (max-width: 640px) {
-  #nextUp { left: 8px; top: 112px; width: 34%; border-radius: 12px 4px 4px 12px; }
-  #wavePreview, .sudden:not(.menu) #wavePreview { left: calc(34% + 11px); right: 8px; top: 112px; border-radius: 4px 12px 12px 4px; }
+  .battle #panel.fight .cards { display: none; } /* nobody can be placed during a fight, so the roof gets the room */
+  .battle #panel.fight { min-height: 0; }
+  #nextUp { left: 8px; top: 112px; width: 38%; padding: 0 8px; border-radius: 12px 4px 4px 12px; } #nextUp .tx b { font-size: 11px; line-height: 13px; -webkit-line-clamp: 3; }
+  #wavePreview, .sudden:not(.menu) #wavePreview { left: calc(38% + 11px); right: 8px; top: 112px; border-radius: 4px 12px 12px 4px; }
   #toasts { top: auto; bottom: calc(var(--dock, 230px) + 10px); }
 }
 @media (max-height: 520px) and (min-width: 560px) {
   #nextUp { left: 8px; top: 112px; width: 150px; border-radius: 12px 4px 4px 12px; }
   #wavePreview, .sudden:not(.menu) #wavePreview { left: 161px; right: 338px; top: 112px; border-radius: 4px 12px 12px 4px; }
   #toasts { right: 338px; top: auto; bottom: 10px; }
+}
+@media (max-height: 520px) and (min-width: 560px) and (max-width: 779px) {
+  #tools { gap: 4px; } #tools button { width: 40px; } #tools #viewB { padding: 0 8px; font-size: 13px; } #clock { padding: 6px 8px; } .core { font-size: 11px; } #purse { padding: 4px 8px; }
 }
 /* Longer phones on their side have room beside the roof: boxes on the left, buttons on the right. */
 @media (max-height: 520px) and (min-width: 780px) {
