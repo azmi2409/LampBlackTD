@@ -72,7 +72,7 @@ If a device falls behind, the game lowers the resolution first, then drops refle
 
 ### Sound
 
-The effects and the city's background sit in one file, `sounds/lampblack-sounds.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. The music is always made as you play.
+The effects and the city's background sit in one file, `sounds/lampblack-sounds.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. The start page plays its own loop, `sounds/lampblack-start.mp3`, or the city's background and the made-up music if that file isn't there. Browsers keep a page silent until the first press, so the first one anywhere wakes the sound. In a match, the music is always made as you play.
 
 ### Aggro
 

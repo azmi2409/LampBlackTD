@@ -232,9 +232,14 @@ window.startLampblack = () => {
   $('go').onclick = () => { if (!S.units.some(u => u.f && u.lane === ME)) return toast('Place a fighter first, or your lamp takes the whole wave.', 'bad'); send({ k: 'ready' }); last = 0; type = picked = null; panel(); };
   $('views').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { Sound.play('tap'); look(b.dataset.v); } };
   $('speed').onclick = () => { pref.speed = pref.speed % 3 + 1; prefs(); };
+  // Browsers keep a page silent until the first press, so the first one anywhere wakes the sound. The button on the start page says which it is.
+  const hear = () => { $('hear').setAttribute('aria-pressed', pref.sound); $('hear').querySelector('span').textContent = !pref.sound ? 'Sound off' : Sound.awake ? 'Sound on' : 'Tap for sound'; };
+  for (const t of ['pointerup', 'keydown', 'click']) addEventListener(t, () => { if (!Sound.awake) { Sound.start(); setTimeout(hear, 150); setTimeout(hear, 900); } }, true);
+  $('hear').onpointerdown = () => { $('hear').dataset.was = Sound.awake ? 1 : ''; };
+  $('hear').onclick = () => { if (!pref.sound || $('hear').dataset.was) pref.sound = !pref.sound; $('hear').dataset.was = 1; prefs(); Sound.start(); if (pref.sound) Sound.play('tap'); hear(); };
   $('sound').onclick = () => { pref.sound = !pref.sound; prefs(); Sound.start(); Sound.play('tap'); };
   $('pause').onclick = () => pause(true); $('help').onclick = () => pause(true);
-  function prefs() { store.set(PREF, pref); Sound.on = pref.sound; $('speed').textContent = pref.speed + '×'; $('sound').setAttribute('aria-pressed', pref.sound); $('sound').setAttribute('aria-label', pref.sound ? 'Sound on' : 'Sound off'); document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-checked', b.dataset.m === pref.mode));
+  function prefs() { store.set(PREF, pref); Sound.on = pref.sound; hear(); $('speed').textContent = pref.speed + '×'; $('sound').setAttribute('aria-pressed', pref.sound); $('sound').setAttribute('aria-label', pref.sound ? 'Sound on' : 'Sound off'); document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-checked', b.dataset.m === pref.mode));
     const K = PEOPLES[pref.people] || PEOPLES[pref.people = 'kiln']; document.querySelectorAll('#kin button').forEach(b => b.setAttribute('aria-checked', b.dataset.k === pref.people)); $('kinSay').innerHTML = `<b>${K.name}.</b> ${K.story} ${Info.edge(pref.people)}`; }
   $('kin').innerHTML = Object.entries(PEOPLES).map(([k, v]) => btn(`role="radio" data-k="${k}"`, `${pic(k + '_' + { kiln: 'breaker', glass: 'gun', night: 'burst', due: 'mender' }[k], 176)}${v.kin}`)).join('');
   $('kin').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; Sound.start(); Sound.play('tap'); pref.people = b.dataset.k; prefs(); home(); };
@@ -261,10 +266,10 @@ window.startLampblack = () => {
   function begin(state) {
     S = state; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
     $('menu').hidden = true; $('over').hidden = true; $('paused').hidden = true; document.body.classList.remove('menu'); $('toasts').textContent = '';
-    Sound.start(); Sound.tense = S.phase === 'battle'; remeasure(); layout(); look('mine'); prefs();
+    Sound.start(); Sound.menu = false; Sound.tense = S.phase === 'battle'; remeasure(); layout(); look('mine'); prefs();
   }
   function home() {
-    playing = false; demo = true; S = Sim.solo((Math.random() * 1e9) | 0, 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
+    playing = false; demo = true; Sound.menu = true; S = Sim.solo((Math.random() * 1e9) | 0, 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
     const s = store.get(SAVE), ok = s && s.S && (s.S.v === 1 || s.S.v === 2) && s.S.phase === 'build'; $('resume').hidden = !ok; if (ok) $('resume').textContent = 'Continue wave ' + s.S.wave;
     layout();
   }
@@ -316,7 +321,7 @@ window.startLampblack = () => {
   let booted = false;
   function boot(data) {
     if (booted) return; booted = true;
-    paintAll($('menu')); prefs(); $('play').disabled = false; $('play').textContent = 'Start match'; home();
+    paintAll($('menu')); prefs(); $('play').disabled = false; $('play').textContent = 'Start match'; home(); Sound.start(); setTimeout(hear, 300); // the sounds load now, and play from the first press
     if (data && data.S) { pref.mode = data.mode || pref.mode; begin(unpack(data.S)); if (data.paused !== false) pause(true); }
     requestAnimationFrame(t => { lastT = t; requestAnimationFrame(frame); });
   }

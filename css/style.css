@@ -29,9 +29,11 @@ button:disabled { cursor: default; opacity: .5; }
 #tools { display: flex; gap: 6px; }
 #tools button { width: 46px; min-height: 46px; padding: 0; display: grid; place-items: center; font-size: 17px; }
 #tools #viewB { display: none; width: auto; padding: 0 12px; font-size: 14px; }
-#tools svg { width: 24px; fill: currentColor; }
-#tools .wv { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-#sound[aria-pressed=false] .wv { display: none; }
+#tools svg, #hear svg { width: 24px; fill: currentColor; }
+#tools .wv, #hear .wv { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#sound[aria-pressed=false] .wv, #hear[aria-pressed=false] .wv { display: none; }
+#hear { display: none; position: absolute; z-index: 3; top: max(12px, env(safe-area-inset-top, 0px)); right: 12px; align-items: center; gap: 8px; padding: 0 14px 0 10px; }
+.menu #hear { display: flex; } #hear[aria-pressed=false] { color: var(--soft); }
 #sound[aria-pressed=false] { color: var(--soft); }
 
 #nextTip { display: block; }
@@ -137,6 +139,7 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #views, #tools #help { display: none; } #tools #viewB { display: block; } #toasts { right: 338px; top: 62px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fight .card { grid-template-columns: 44px minmax(0, 1fr); justify-items: start; text-align: left; padding: 4px; } .fight .card canvas { width: 44px; height: 44px; }
   #tabs { flex-wrap: wrap; } #go { flex: 1 0 100%; margin: 4px 0 0; }
+  #hear { right: auto; left: 12px; }
   #menu, #over { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 20px 0 0 20px; } h1 { font-size: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
