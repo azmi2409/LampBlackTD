@@ -36,6 +36,37 @@ button:disabled { cursor: default; opacity: .5; }
 .menu #hear { display: flex; } .loading:not(.lit) #hear { display: none; } #hear[aria-pressed=false] { color: var(--soft); }
 #sound[aria-pressed=false] { color: var(--soft); }
 
+.element, .card .element { display: inline; color: var(--element, var(--ink)); white-space: nowrap; font-weight: 700; }
+.element > span { display: inline !important; font-family: system-ui, sans-serif; }
+.advantage { color: #b8d98a; } .disadvantage { color: #ff8a5a; }
+.card small { display: block; margin-top: 4px; font-size: 11px; line-height: 1.4; }
+.card.on .element, .card.on strong { color: var(--night); }
+.elements { border: 1px solid var(--line); border-radius: 12px; margin: 8px 0 0; padding: 6px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.elements legend { padding: 0 4px; font-size: 13px; }
+.elements button { background: var(--cream2); padding: 0 6px; }
+.elements [aria-pressed=true] { outline: 2px solid var(--lit); outline-offset: -2px; opacity: 1; }
+#dock { max-height: 54%; overflow-y: auto; }
+#guideCard table { display: block; overflow-x: auto; }
+.element-circle { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
+.element-circle h3 { margin: 0; }
+#wavePreview { position: absolute; top: 126px; left: 8px; max-width: calc(100% - 16px); padding: 6px 8px; border-radius: 10px; background: var(--cream); font-size: 12px; pointer-events: none; }
+#wavePreview small { display: block; font-size: inherit; margin-top: 2px; }
+
+.menu #wavePreview { display: none; }
+.sudden:not(.menu) #wavePreview { display: block; max-width: 370px; border: 1px solid #ff8a5a; }
+@media (max-width: 640px) {
+  #wavePreview { top: 125px; left: 34%; right: 8px; font-size: 12px; }
+  #nextUp canvas { display: none; }
+  #nextUp .tx b { font-size: 12px; }
+  #dock { max-height: 50%; }
+  .row { flex-wrap: wrap; }
+  .pick .one p { font-size: 13px; }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #dock { max-height: none; }
+  #wavePreview { top: 180px; max-width: calc(100% - 346px); flex-wrap: wrap; }
+}
+
 #nextTip { display: block; }
 #info { position: absolute; top: 66px; left: 8px; display: flex; gap: 8px; pointer-events: none; max-width: calc(100% - 16px); }
 #purse { padding: 5px 12px 6px; background: var(--lit); color: var(--night); white-space: nowrap; }
@@ -126,9 +157,9 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #top { grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
   #cores { gap: 4px 10px; padding: 6px 10px; } #views, #tools #help { display: none; } #tools #viewB { display: block; }
   #clock { padding: 6px 10px; } #clock b { font-size: 15px; }
-  #info { top: 62px; flex-direction: column; align-items: flex-start; gap: 6px; } #nextUp { max-width: 200px; padding-right: 10px; }
+  #info { top: 62px; flex-direction: column; align-items: flex-start; gap: 6px; } #nextUp { width: calc(34vw - 14px); padding: 6px 8px; }
   #nextTip { display: none; }
-  #toasts { top: 178px; }
+  #toasts { top: 194px; }
   .talk { margin-top: 6px; } #panel { min-height: 166px; }
   .card { font-weight: 500; grid-template-columns: 36px minmax(0, 1fr); gap: 4px; } .card canvas { width: 36px; height: 36px; }
   #tabs { gap: 2px; } #tabs [role=tab] { padding: 0 9px; } #go { padding: 0 12px; }
@@ -144,11 +175,11 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
 @media (min-width: 900px) and (min-height: 620px) {
   #menu, #over { left: 32px; right: auto; bottom: auto; top: 50%; transform: translateY(-50%); width: 440px; border-radius: 24px; max-height: calc(100% - 32px); padding: 26px 26px 0; } h1 { font-size: 56px; }
 }
-@media (max-width: 640px) and (max-height: 700px) { h1 { font-size: 36px; } .lead, #kinSay, .rule { font-size: 14px; line-height: 1.3; } .lead { margin: 6px 0 8px; } #kin canvas { max-width: 60px; } .card { min-height: 50px; } }
+@media (max-width: 640px) and (max-height: 820px) { #menu { max-height: 91%; } h1 { font-size: 36px; } .lead, #kinSay, .rule { font-size: 14px; line-height: 1.3; } .lead { margin: 6px 0 8px; } #kin canvas { max-width: 60px; } .card { min-height: 50px; } }
 @media (max-width: 380px) { .fight .card { grid-template-columns: 28px minmax(0, 1fr); padding: 4px 2px; } .fight .card canvas { width: 28px; height: 28px; } #tabs button { font-size: 14px; } #tabs [role=tab] { padding: 0 6px; } #go { padding: 0 8px; } #tools button { width: 42px; } #tools #viewB { padding: 0 8px; } }
 /* Phone on its side: the dock becomes a right-hand column */
 @media (max-height: 520px) and (min-width: 560px) {
-  #dock { left: auto; right: 0; top: 0; bottom: 0; width: 330px; transform: none; border-radius: 16px 0 0 16px; overflow-y: auto; }
+  #dock { left: auto; right: 0; top: 0; bottom: 0; width: 330px; transform: none; border-radius: 16px 0 0 16px; overflow-y: auto; max-height: none; }
   #top { right: 338px; grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
   #cores { padding: 6px 10px; } #info { top: 62px; flex-direction: column; align-items: flex-start; } #nextTip { display: none; }
   #views, #tools #help { display: none; } #tools #viewB { display: block; } #toasts { right: 338px; top: 62px; }
@@ -157,4 +188,48 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #hear { right: auto; left: 12px; } #load { gap: 8px; } #lantern { width: min(20vh, 90px); } #loadName { font-size: 40px; }
   #menu, #over { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 20px 0 0 20px; } h1 { font-size: 36px; }
 }
+/* Boss contracts and permanent job bindings share the existing command dock. */
+#tabs { position: sticky; top: -8px; z-index: 2; background: var(--cream); padding-top: 4px; }
+#bossCountdown { position: sticky; top: 44px; z-index: 1; background: var(--cream); color: var(--lit); font-size: 13px; letter-spacing: .025em; border-top: 1px solid var(--line); padding: 7px 2px; font-variant-numeric: tabular-nums; }
+#bossPanel, #shardPanel { border-bottom: 1px solid var(--line); padding: 4px 0 12px; margin-bottom: 10px; }
+#bossPanel h3, #shardPanel h3 { margin: 2px 0 8px; font-size: 16px; }
+#shardPanel p { font-size: 13px; color: var(--soft); margin: 6px 0 10px; }
+.boss-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.boss-options button { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px; text-align: left; background: var(--cream2); border: 1px solid transparent; }
+.boss-options small { font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--soft); }
+.boss-options b { margin-top: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.boss-options [aria-pressed=true] { background: #40372c; }
+.boss-options [aria-pressed=true], .shard-bank [aria-pressed=true], .job-slots [aria-pressed=true] { border-color: var(--lit); box-shadow: inset 0 0 0 1px var(--lit); }
+.shard-bank { display: flex; flex-wrap: wrap; gap: 6px; }
+.shard-bank button, .job-slots button { background: var(--cream2); border: 1px solid transparent; }
+.job-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.job-slots button { text-align: left; padding: 8px; }
+.job-slots small { display: block; font-size: 12px; margin-top: 5px; }
+#shardPanel .shard-preview { padding: 10px; border-left: 2px solid var(--lit); color: var(--ink); background: var(--cream2); }
+#roofShards { position: absolute; left: 8px; bottom: calc(var(--dock, 230px) + 66px); max-width: min(420px, calc(100% - 16px)); padding: 7px 10px; background: var(--cream); border-radius: 10px; font-size: 12px; pointer-events: none; }
+#roofShards small { display: block; margin-top: 4px; font-size: 11px; line-height: 1.5; }
+.menu #roofShards { display: none; }
+#wavePreview { max-width: min(350px, calc(100% - 16px)); }
+.card small .element { font-size: 10px; }
+button { transition: background-color .16s, border-color .16s, box-shadow .16s; }
+@media (hover: hover) { button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--soft); } }
+@media (max-width: 640px) { #dock { max-height: 52dvh; } .job-slots button { padding: 5px; font-size: 13px; } .job-slots small { font-size: 10px; } .boss-options button { padding: 7px; gap: 5px; } .boss-options .element { font-size: 12px; } .boss-options small { font-size: 11px; } #wavePreview small { max-height: 38px; overflow-y: auto; pointer-events: auto; } #roofShards { max-width: calc(100% - 16px); font-size: 11px; padding: 5px 8px; } #roofShards small { max-height: 76px; overflow-y: auto; pointer-events: auto; } }
+@media (max-height: 520px) and (min-width: 560px) { #roofShards { bottom: 12px; max-width: calc(100% - 380px); } }
+#length { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; }
+#length button { background: var(--cream2); padding: 9px; text-align: left; }
+#length small { display: block; font-weight: 500; color: var(--soft); margin-top: 4px; }
+#length [aria-checked=true] { box-shadow: inset 0 0 0 2px var(--lit); }
+.boss-options .boss-figure { position: relative; display: block; width: 100%; background: #231b1d; border-bottom: 2px solid var(--element); border-radius: 8px; }
+.boss-figure canvas { display: block; width: 100%; max-height: 94px; object-fit: contain; border-radius: 8px; }
+.boss-sigil { position: absolute; bottom: 3px; right: 5px; color: var(--element); font: 700 29px/1 system-ui, sans-serif; text-shadow: 0 2px 5px #171315; }
+.boss-options [aria-pressed=true] { background: #3c382b; border-color: var(--element); box-shadow: inset 0 0 0 1px var(--element); }
+.boss-picked { color: var(--lit); font-size: 12px; }
+#shardPanel.reward { border: 1px solid var(--lit); background: #302e22; padding: 10px; border-radius: 10px; }
+#shardPanel.reward h3 { font: 400 23px/1.1 'Saira Stencil One', Impact, sans-serif; color: var(--lit); }
+.path-options { margin: 12px 0 0; padding: 8px; border: 1px solid var(--lit); border-radius: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.path-options legend { padding: 0 5px; color: var(--lit); font-weight: 700; }
+.path-options button { text-align: left; background: var(--cream2); padding: 10px; }
+.path-options small { display: block; margin-top: 6px; color: var(--soft); font-weight: 500; line-height: 1.35; }
+.path-details { border-top: 1px solid var(--line); margin-top: 14px; }
+@media (max-width: 640px) { .boss-options button { gap: 5px; } .boss-figure canvas { max-height: 70px; } .boss-options b { font-size: 11px; } .card { font-size: 12px; } #shardPanel.reward h3 { font-size: 20px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

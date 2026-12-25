@@ -133,11 +133,14 @@
       if (who === 'due') { hold(b, B, cyl(0.032, 0.036, 1.0, 6), B.wood, [0.32, 0.7, 0.36], [0.75, 0, 0]); hold(b, B, box(0.32, 0.4, 0.05), '#fff', [0.32, 1.12, 0.76], [0.75, 0, 0], { trim: 1 }); b.add(tor(0.23, 0.035, Math.PI * 2, 12), iron, { p: [0, 0.6, 0.02], r: [0.7, 0, 0] }); }
     }
   };
-  // Level 2 adds a metal harness; level 3 a tall signal lamp carried on the back, easy to spot from above.
+  // Ranks add harness, signal lamp, shoulder plates, then a crown; all share the figure's draw call.
   function rank(b, B, who) {
     const w = who === 'kiln' ? 0.42 : who === 'glass' ? 0.2 : who === 'night' ? 0.27 : 0.2, y = who === 'glass' ? 0.72 : who === 'kiln' ? 0.44 : 0.5;
     b.add(tor(w, 0.04, Math.PI * 2, 14), '#fff', { p: [0, y, 0], r: [1.57, 0, 0], s: [1, 0.85, 1], lv: 2, trim: 1 }).add(box(0.09, 0.13, 0.05), '#fff', { p: [0, B.top - 0.02, who === 'due' ? 0.24 : 0.16], lv: 2, trim: 1 });
     b.add(cyl(0.022, 0.022, 0.95, 5), '#fff', { p: [-0.2, B.top + 0.02, -0.28], r: [-0.12, 0, 0.1], lv: 3, trim: 1 }).add(box(0.19, 0.24, 0.19), B.c, { p: [-0.25, B.top + 0.5, -0.34], lv: 3, glow: 1 }).add(cone(0.18, 0.12, 4), '#fff', { p: [-0.25, B.top + 0.68, -0.34], r: [0, 0.785, 0], lv: 3, trim: 1 }).add(box(0.24, 0.04, 0.24), '#fff', { p: [-0.25, B.top + 0.37, -0.34], lv: 3, trim: 1 });
+    b.both(box(0.22, 0.1, 0.3), '#fff', { p: [w + 0.06, B.top - 0.36, 0], r: [0, 0, -0.18], lv: 4, trim: 1 });
+    b.add(tor(0.22, 0.035, Math.PI * 2, 10), '#fff', { p: [0, B.top + 0.09, 0], r: [1.57, 0, 0], lv: 5, trim: 1 });
+    for (let i = 0; i < 3; i++) b.add(cone(0.055, 0.19, 4), '#fff', { p: [(i - 1) * 0.16, B.top + 0.19, 0], lv: 5, trim: 1, glow: 0.3 });
   }
 
   const RED = '#ff3b30', SHELL = '#d9d6cf', SHELL2 = '#a9a6a4', JOINT = '#2b2a30';
@@ -215,7 +218,14 @@
   };
   for (const who of Object.keys(BODY)) for (const job of Object.keys(GEAR)) MODELS[who + '_' + job] = b => { const B = BODY[who](b); GEAR[job](b, B, who); rank(b, B, who); };
   const cache = {};
-  const model = name => cache[name] || (cache[name] = (() => { const b = new Build(); MODELS[name](b); return b.geo(); })());
+  const model = name => cache[name] || (cache[name] = (() => {
+    const b = new Build(), path = /_path([12])$/.exec(name);
+    MODELS[path ? name.slice(0, -6) : name](b);
+    // Path one: a broad cyan halo. Path two: paired amber pennants, readable from either roof.
+    if (path && path[1] === '1') b.add(tor(0.3, 0.055, Math.PI * 2, 12), '#b9dce5', { p: [0, 1.65, 0], r: [Math.PI / 2, 0, 0], glow: 0.9 }).add(cone(0.1, 0.25, 4), '#b9dce5', { p: [0, 1.84, 0], glow: 0.9 });
+    if (path && path[1] === '2') b.both(box(0.12, 0.42, 0.045), '#ffdc78', { p: [0.2, 1.7, -0.12], r: [0, 0, -0.2], glow: 0.9 }).both(cone(0.1, 0.18, 4), '#ffdc78', { p: [0.24, 1.98, -0.12], glow: 0.9 });
+    return b.geo();
+  })());
 
   const RIG = `
     attribute vec3 aSm, aPv; attribute vec4 aK; attribute vec4 iAnim; attribute vec4 iTint;
