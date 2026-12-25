@@ -67,7 +67,7 @@
   };
 
   function build(scene) {
-    const wet = root.Surface.water(), flat = root.Surface.city(), W = { spin: [], rings: [], orbs: [], flags: [], solids: [], lamps: [] }, depth = root.Surface.plainDepth();
+    const wet = root.Surface.water(), flat = root.Surface.city(), W = { spin: [], rings: [], orbs: [], flags: [], solids: [], lamps: [] }, depth = root.Surface.plainDepth(), both = root.Surface.plainDepth(); both.side = T.DoubleSide;
     const solid = (m, casts) => { m.receiveShadow = true; m.castShadow = !!casts; m.layers.enable(1); if (casts) m.layers.enable(2); W.solids.push([m, depth]); return m; }; // layer 1 is what ambient occlusion and the fog see, layer 2 what the water mirrors
     const stand = b => split(b).map((q, i) => solid(meshOf(q, flat), i));
     // Sky: a shut-off sun behind miles of smoke
@@ -102,7 +102,7 @@
           vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
           fragmentShader: `varying vec2 u; uniform float t, hot; void main(){ float open = hot * .82; float slat = step(.5, fract(u.y * 13.)); vec3 shut = mix(vec3(.17,.15,.16), vec3(.24,.21,.22), slat); float inside = step(u.y, open); float scan = smoothstep(.05, 0., abs(fract(u.y * 1.2 - t * .35) - .5)); 
             vec3 deep = vec3(.09,.02,.02) + vec3(.9,.16,.08) * (pow(1. - abs(u.x - .5) * 2., 2.) * .35 + scan * .6); vec3 c = mix(shut, deep, inside); c += vec3(1.9,.4,.2) * smoothstep(.05,0.,abs(u.y - open)) * hot; gl_FragColor = vec4(c, 1.); }` }));
-        door.position.set(...at(X, 2.05, Z0 - 0.75)); if (team) door.rotation.y = Math.PI; door.layers.enable(1); door.layers.enable(2); W.solids.push([door, depth]); scene.add(door); W.rings.push(door);
+        door.position.set(...at(X, 2.05, Z0 - 0.75)); if (team) door.rotation.y = Math.PI; door.layers.enable(1); door.layers.enable(2); W.solids.push([door, both]); scene.add(door); W.rings.push(door);
         const siren = new T.Group(), sb = bag(); put(sb, M.cyl(0.3, 0.34, 0.4, 10), '#ff4a3a', [0, 0.2, 0], null, null, 0, 1); put(sb, M.box(1.5, 0.12, 0.12), '#ff9a7a', [0, 0.25, 0], null, null, 0, 1); siren.add(meshOf(sb, flat)); siren.position.set(...at(X, 5.2, Z0 - 0.7)); siren.children[0].layers.enable(2); scene.add(siren); W.spin.push([siren, 1.6 * side, 'y']);
         // Catwalk to the lamp
         const v = new T.Vector3(), v2 = new T.Vector3(), lane = side < 0 ? 0 : 1;

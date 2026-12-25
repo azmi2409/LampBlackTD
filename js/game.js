@@ -66,8 +66,10 @@ window.startLampblack = () => {
       view.event(e, S);
       const near = e.lane === ME || view.spot !== 'mine';
       switch (e.e) {
-        case 'atk': if (near && !demo && view.look.has(e.id)) Sound.play({ blade: 'stab', gun: 'gun', burst: 'chime', breaker: 'thud', guard: 'thud', bailiff: 'thud', eviction: 'thud', auditor: 'thud', wrecker: 'thud' }[e.type]); break;
-        case 'die': if (e.lane === ME && !demo) Sound.play(e.boss ? 'blast' : 'die'); break;
+        case 'atk': if (near && !demo && view.look.has(e.id)) { const u = e.type === 'gun' && S.units.find(q => q.id === e.id), s = u && u.people ? 'gun_' + u.people : { blade: 'stab', gun: 'gun', burst: 'chime', breaker: 'thud', guard: 'thud', bailiff: 'slam', eviction: 'slam', auditor: 'slam', wrecker: 'slam' }[e.type]; if (s) Sound.play(s); } break;
+        case 'heal': if (near && !demo) Sound.play('heal'); break;
+        case 'zap': if (e.team === 0 && !demo) Sound.play('zap'); break;
+        case 'die': if (e.lane === ME && !demo) Sound.play(e.boss ? 'bossdie' : 'die'); break;
         case 'rise': if (e.lane === ME && !demo) Sound.play('rise'); break;
         case 'blast': if (e.lane === ME) Sound.play('blast'); break;
         case 'wave': if (demo) break; { const w = WAVES[e.wave - 1]; Sound.play(w.trait === 'Boss' ? 'boss' : 'wave'); Sound.tense = 1; toast(w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } last = 0; picked = null; type = null; hover = cursor = null; if (tab === 'fight') panel(); break;

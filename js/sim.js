@@ -297,7 +297,7 @@
 
   function strike(S, u, t, d) {
     let dmg = u.dmg; u.count = (u.count || 0) + 1;
-    emit(S, { e: 'atk', id: u.id, type: u.type, f: u.f });
+    emit(S, { e: 'atk', lane: u.lane, id: u.id, type: u.type, f: u.f });
     if (d.blast) { emit(S, { e: 'blast', lane: u.lane, x: u.x, y: u.y }); area(S, u, u.x, u.y, d.blast, dmg, false, 'blast'); kill(S, u, null); return; }
     if (d.shot) {
       const fire = (tt, m) => S.shots.push({ id: S.nextId++, lane: u.lane, f: u.f, kind: d.shot, x: u.x, y: u.y, px: u.x, py: u.y, tid: tt.id, tx: tt.x, ty: tt.y, dmg: dmg * m, lvl: u.lvl || 1, src: u.id, sp: d.shot === 'gun' ? 15 : 10 });
@@ -379,7 +379,7 @@
         for (const o of S.units) if (o.f && !o.dead && o.lane === u.lane && o.hp / o.max < lv && Math.hypot(o.x - u.x, o.y - u.y) < d.range + 0.6) { lv = o.hp / o.max; low = o; }
         if (low) {
           low.hp = Math.min(low.max, low.hp + d.heal * CFG.LEVEL[u.lvl - 1]); if (u.lvl === 3) low.guard = d.ward;
-          u.cdT = d.cd / (1 + CFG.MESH * (u.mesh || 0)) / u.haste; emit(S, { e: 'heal', id: u.id, to: low.id }); u.moving = false; continue;
+          u.cdT = d.cd / (1 + CFG.MESH * (u.mesh || 0)) / u.haste; emit(S, { e: 'heal', lane: u.lane, id: u.id, to: low.id }); u.moving = false; continue;
         }
       }
       let t = u.tid ? byId.get(u.tid) : null;

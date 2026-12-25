@@ -16,7 +16,7 @@ The world, names, figures, sounds and music were all made for this game.
 2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
 3. **Keep your lamp lit.** A team loses when its lamp goes out. After wave 15, the brighter lamp wins.
 
-![Night Shift fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
+![Kiln Union fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
 
 Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom.
 
@@ -51,7 +51,7 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/models.js`, `js/world.js`, `js/view.js` drawing. They read the state and never change it.
 - `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
 - `js/light.js` how the picture is finished: reflections, fog, glow and the film curve.
-- `js/game.js` taps, panels, saving and the loop. `js/audio.js` makes all sound. `js/boot.js` loads the library, then the files in order.
+- `js/game.js` taps, panels, saving and the loop. `js/audio.js` plays the effects and makes the music. `js/boot.js` loads the library, then the files in order.
 
 In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses `springhold-` names from the first version, so older saved matches still open.
 
@@ -69,6 +69,10 @@ One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion dark
 - **Glow and tone:** fire and lamps are drawn brighter than white, bleed into their surroundings, and the ACES film curve brings it all back to the screen (`Film`).
 
 If a device falls behind, the game lowers the resolution first, then drops reflections, ambient occlusion, fog and shadows, one at a time. If that doesn't make it faster, they come back. A browser that can't draw light brighter than white gets the plain picture without reflections, fog, glow and film curve.
+
+### Sound
+
+The game looks for one file, `sounds/lampblack-sounds.mp3`, with the effects and the city's background, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. The music is always made as you play.
 
 ### Aggro
 
@@ -89,6 +93,7 @@ node tests/balance.js 8 normal normal
 
 - `tests/rules.js` the rules, exact replay, and saved matches.
 - `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
+- `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound file.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
 - `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard]` plays full matches and prints how they went.
 
