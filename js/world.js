@@ -111,7 +111,7 @@
         for (let i = 0; i < 8; i++) { const e = i % 2 ? 1 : -1; put(b, new T.IcosahedronGeometry(0.14 + r() * 0.2, 0), i % 3 ? '#6d6461' : '#4b4544', at(X + e * (4.6 + r() * 1.4), 0.06, Z0 + 1 + r() * 19), [r(), r(), r()], [1, 0.6, 1]); }
       }
       // The canal between the two roofs: a concrete trough full of rainwater
-      { const z = at(0, 0, Z0 + 10.6)[2]; put(b, M.box(2.9, 0.4, 24.4), '#6d6461', [0, -1.55, z]); for (const e of [-1, 1]) put(b, M.box(2.32, 1.5, 0.3), '#5a5250', [0, -0.76, z + e * 12.0]); for (let i = 0; i < 26; i++) put(b, new T.IcosahedronGeometry(0.1 + r() * 0.16, 0), i % 3 ? '#8f8679' : '#5b4a40', [(r() - 0.5) * 2, -1.3, z + (r() - 0.5) * 23], [r(), r(), r()], [1, 0.6, 1]); for (let i = 0; i < 9; i++) put(b, M.box(0.12, 0.12, 2.2), i % 2 ? '#5c4c40' : '#3d3a40', [(r() - 0.5) * 1.5, -1.26, z + (i - 4) * 2.6], [0, (r() - 0.5) * 1.2, 0]);
+      { const z = at(0, 0, Z0 + 10.6)[2]; put(b, M.box(2.9, 0.4, 24.4), '#6d6461', [0, -1.55, z]); for (const e of [-1, 1]) put(b, M.box(2.84, 1.5, 0.3), '#5a5250', [0, -0.76, z + e * 12.0]); for (let i = 0; i < 26; i++) put(b, new T.IcosahedronGeometry(0.1 + r() * 0.16, 0), i % 3 ? '#8f8679' : '#5b4a40', [(r() - 0.5) * 2, -1.3, z + (r() - 0.5) * 23], [r(), r(), r()], [1, 0.6, 1]); for (let i = 0; i < 9; i++) put(b, M.box(0.12, 0.12, 2.2), i % 2 ? '#5c4c40' : '#3d3a40', [(r() - 0.5) * 1.5, -1.26, z + (i - 4) * 2.6], [0, (r() - 0.5) * 1.2, 0]);
         const top = new T.Mesh(new T.PlaneGeometry(2.34, 23.8).rotateX(-Math.PI / 2), wet); top.position.set(0, -0.16, z); top.renderOrder = 1; scene.add(top); }
       // The lamp tower
       const cp = at(0, 0, CORE_Z); block(b, cp[0], cp[2], 5.1, 4.9, 19, r); const tc = PAL.team[team];

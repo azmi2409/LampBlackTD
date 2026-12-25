@@ -98,7 +98,7 @@
       this.grow = quad(Object.assign(src(), { tB: { value: null }, w: { value: 1 } }), H + `uniform sampler2D tB; uniform float w; void main() { vec3 s = vec3(0.);
         for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { float k = (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); s += texture2D(tA, u + vec2(float(x), float(y)) * px).rgb * k; } gl_FragColor = vec4(texture2D(tB, u).rgb + s / 16. * w, 1.); }`);
       this.none = new T.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.none.needsUpdate = true;
-      this.last = quad({ tA: { value: this.scene.texture }, tF: { value: this.none }, tG: { value: this.up[0].texture }, glow: { value: 0.16 }, exposure: { value: 0.8 } }, `varying vec2 u; uniform sampler2D tA, tF, tG; uniform float glow, exposure;
+      this.last = quad({ tA: { value: this.scene.texture }, tF: { value: this.none }, tG: { value: this.up[0].texture }, glow: { value: 0.25 }, exposure: { value: 0.8 } }, `varying vec2 u; uniform sampler2D tA, tF, tG; uniform float glow, exposure;
         vec3 fit(vec3 v) { return (v * (v + .0245786) - .000090537) / (v * (.983729 * v + .4329510) + .238081); }
         vec3 aces(vec3 c) { // the ACES reference look, in Stephen Hill's short form
           c = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777) * c; c = fit(c);

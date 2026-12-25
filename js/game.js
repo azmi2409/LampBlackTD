@@ -45,7 +45,7 @@ window.startLampblack = () => {
       const bar = !side && w > 640 && w < 1250 ? 56 : 0;
       R = side ? { x: 0, y: 6, w: d.left, h: h - 12 } : { x: 0, y: w > 640 ? top + 4 : top - 46, w, h: dt - (w > 640 ? top + 4 : top - 46) - 8 - bar };
     }
-    view.resize(w, h, R, Math.max(1, Math.min(devicePixelRatio || 1, dprCap, Math.sqrt(4.2e6 / (w * h))))); // a very large screen gets fewer pixels, not less light
+    view.resize(w, h, R, Math.max(1, Math.min(devicePixelRatio || 1, dprCap, Math.sqrt(3.2e6 / (w * h))))); // a very large screen gets fewer pixels, not less light
   }
   new ResizeObserver(layout).observe(document.body); new ResizeObserver(layout).observe($('dock')); addEventListener('resize', () => { if (wide.matches || tall) remeasure(); });
 

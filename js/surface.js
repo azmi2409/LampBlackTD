@@ -103,7 +103,7 @@
         .replace('#include <output_fragment>', `vec3 eye = normalize(vViewPosition); float fres = pow(1. - max(0., dot(normal, eye)), 4.);
           vec3 glint = skyGlint(normal, eye, sR, sF) * ao, seen = texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + sN * mix(.05, .012, sW.x), mix(4., .6, sW.x)).rgb;
           outgoingLight += mix(glint, seen * (sW.x * (.62 + .60 * fres) + sW.y * (1. - sW.x) * (.07 + .45 * fres)), mirrorOn * max(sW.x, sW.y));
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1. + hot * 1.3 * smoothstep(.7, 1., vMat.x)), vMat.x);\n#include <output_fragment>`);
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1. + hot * .7 * smoothstep(.7, 1., vMat.x)), vMat.x);\n#include <output_fragment>`);
     };
     return m;
   }
@@ -134,7 +134,7 @@
         .replace('#include <output_fragment>', `vec3 v = normalize(vViewPosition); float rim = pow(1. - abs(dot(v, n0)), 2.8); // Fresnel light: surfaces seen edge on catch the burning sky behind them, or the cold smoke on the other side
           vec3 back = mix(vec3(.20,.25,.34), vec3(1.05,.50,.24), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz))));
           outgoingLight += (diffuseColor.rgb * .45 + back * .55) * rim * mix(.6, 1., ao) + skyGlint(normal, v, sR, sF) * mix(vec3(1.), diffuseColor.rgb * 1.6, vGl.z) * ao;
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * 1.1 * smoothstep(.7, 1., vGl.x)), vGl.x); outgoingLight = mix(outgoingLight, vec3(1.,.97,.9), vGl.y * .42);\n#include <output_fragment>`);
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * .55 * smoothstep(.7, 1., vGl.x)), vGl.x); outgoingLight = mix(outgoingLight, vec3(1.,.97,.9), vGl.y * .42);\n#include <output_fragment>`);
     };
     return m;
   }
