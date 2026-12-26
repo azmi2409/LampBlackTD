@@ -102,7 +102,7 @@
       // Rain. The graphics chip moves every streak by itself, so it costs the game nothing per drop.
       const seeds = (a, n) => { for (let i = 0; i < n; i++) a.setXYZ(i, Math.random(), Math.random(), Math.random()); }, air = { t: { value: 0 }, c: { value: this.focus }, wide: { value: 30 } }; let s; this.air = air;
       [g, s] = many(up, [['iS', 3]], RAIN); seeds(s, RAIN);
-      this.rain = show(g, { uniforms: air,
+      this.rain = show(g, { uniforms: air, side: T.DoubleSide,
         vertexShader: `attribute vec3 iS; varying vec2 u; varying float a; uniform float t, wide; uniform vec3 c; void main() {
           vec3 box = vec3(wide, 14., wide * 1.1), fall = vec3(-2.4, -20., 1.6) * (.85 + .3 * iS.x), p = (fract(iS + fall * t / box - vec3(c.x, 0., c.z) / box) - vec3(.5, 0., .5)) * box + vec3(c.x, 0., c.z);
           vec3 side = normalize(cross(fall, cameraPosition - p)); u = uv; a = (.45 + .55 * iS.z) * smoothstep(0., 1.2, p.y); p += normalize(fall) * position.y * -1.7 + side * position.x * .04; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
