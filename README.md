@@ -18,7 +18,7 @@ Press **Light the lamp** when the loading screen is done. That press also starts
 2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
 3. **Keep your lamp lit.** Each lamp starts with 2,000 health. Bosses come every fifth wave, two at once on waves 20 and 25. If both lamps survive the final wave, prepare for sudden death.
 
-![Kiln Union fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
+![Kiln Union fighters hold the front row against the Eviction, the wave 10 boss](docs/battle.jpg)
 
 Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom. A calm track plays while you build and a battle track while you fight.
 
