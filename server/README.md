@@ -42,4 +42,4 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 
 ## Put it online
 
-`deploy/` holds a systemd unit and a Caddyfile. Caddy does the encryption, and the server only listens to it on the same machine. Then set `HOME` in `js/online.js` to `wss://your-address/ws`.
+`deploy/setup.sh` sets up a new Ubuntu 24.04 machine: it builds the server there, runs it as a service with few rights (`lampblack.service`), and puts Caddy in front for encryption (`Caddyfile`). Point the address at the machine first, then run `sh setup.sh play.example.com` there as root, and set `HOME` in `js/online.js` to `wss://play.example.com/ws`. It hasn't been run on a real machine yet.
