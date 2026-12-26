@@ -83,7 +83,7 @@ window.startLampblack = ready => {
         case 'bite': if (!demo) { bump(document.querySelector(e.team ? '.them' : '.us'), 'bump'); if (!e.team) Sound.play('bite'); } break;
         case 'raid': if (!demo && S.players[e.from].team === 1 && e.to === ME) toast(S.players[e.from].name + ' sent a ' + RAIDERS[e.type].name + ' at you', 'bad'); break;
         case 'plunder': if (e.lane === ME && !demo) toast('Your raider hit their lamp: +' + e.got + ' oil', 'good'); break;
-        case 'shard': if (e.lane === ME && !demo) { Sound.play('up'); fresh = true; wonShard = shardPick = e.element; shardJob = type = picked = null; $('tell').textContent = `You won the ${e.element} shard.`; } break;
+        case 'shard': if (e.lane === ME && !demo) { Sound.play('up'); justWon = true; wonShard = shardPick = e.element; shardJob = type = picked = null; $('tell').textContent = `You won the ${e.element} shard.`; } break;
         case 'pay': if (e.lane === ME && !demo) { toast('Wave pay: +' + e.got + ' oil', 'good'); Sound.play('pay'); } break;
         case 'bolt': if (!demo) toast('Time is up. What is left runs for the lamp.'); break;
         case 'build-phase': Sound.tense = 0; $('dockBody').scrollTop = 0; if (!demo) { if (S.sudden) toast('Last build. Sudden death starts next: finish upgrades and bind your saved shards.', 'bad'); save(); panel(); } break;
@@ -108,7 +108,7 @@ window.startLampblack = ready => {
   }
   const advice = e => e ? `Use ${badge(Sim.counter(e))}; avoid ${badge(beats(e))}.` : 'Use any element.';
 
-  let shardPick = null, shardJob = null, wonShard = null, fresh = false; // fresh: the shard has just been won, so it arrives with a flash
+  let shardPick = null, shardJob = null, wonShard = null, justWon = false; // justWon: the shard has just been won, so it arrives with a flash
   const gem = '<svg class="gem" viewBox="0 0 40 48" aria-hidden="true"><path d="M21 1 35 15 30 43 15 47 5 19Z"/><path class="hi" d="M21 1 35 15 20 21Z"/><path class="lo" d="M35 15 30 43 20 21Z"/><path class="lo2" d="M30 43 15 47 20 21Z"/><path class="lo3" d="M15 47 5 19 20 21Z"/></svg>';
   function bossAndShards() {
     const p = S.players[ME], build = S.phase === 'build', offers = S.offers[S.wave] || [], next = WAVES.findIndex((w, i) => i < S.waves && i + 1 >= S.wave && w.trait === 'Boss') + 1;
@@ -133,13 +133,13 @@ window.startLampblack = ready => {
     else {
       const sockets = k => Array.from({ length: CFG.SLOTS }, (_, i) => { const e = p.jobs[k][i], next = !e && shardJob === k && i === p.jobs[k].length; return e || next ? `<i class="${next ? 'next' : ''}" style="--element:${elements[e || shardPick][1]}">${elements[e || shardPick][0]}</i>` : '<i></i>'; }).join('');
       const says = k => p.jobs[k].length ? 'has ' + p.jobs[k].join(' and ') : 'has no element', full = k => p.jobs[k].length >= CFG.SLOTS;
-      box.innerHTML = `<div class="shard-top${fresh ? ' won' : ''}" style="--element:${elements[shardPick][1]}">${gem}<div><h3>${shardPick} shard${wonShard ? ' won' : ''}</h3><p>${Info.effect(shardPick)}</p></div>${kinds.filter(e => e !== shardPick).map(e => chip(e)).join('')}</div>
+      box.innerHTML = `<div class="shard-top${justWon ? ' won' : ''}" style="--element:${elements[shardPick][1]}">${gem}<div><h3>${shardPick} shard${wonShard ? ' won' : ''}</h3><p>${Info.effect(shardPick)}</p></div>${kinds.filter(e => e !== shardPick).map(e => chip(e)).join('')}</div>
         <div class="fight" style="--element:${elements[shardPick][1]}"><div class="cards">${Object.entries(FIGHTERS).map(([k, d]) => btn(`class="card" data-job="${k}" aria-pressed="${shardJob === k}" aria-label="${unit(k)}, ${says(k)}${full(k) ? ', full' : ''}" ${full(k) ? 'disabled' : ''}`, `${pic(p.people + '_' + k)}<span><i class="name">${unit(k)}</i><i class="job">${d.job}</i><b class="sockets" aria-hidden="true">${sockets(k)}</b></span>`)).join('')}</div></div>
         <div class="bind"><p>${shardJob ? `Every ${name(shardJob)} gets it for good, now and later.${p.jobs[shardJob].includes(shardPick) ? ` Two ${shardPick} shards double the effect.` : ''}` : 'Pick a job. It keeps the shard for good.'}</p>${btn('id="waitShard"', 'Later')}${btn('id="confirmShard" ' + (shardJob ? '' : 'disabled'), shardJob ? `Bind to ${FIGHTERS[shardJob].job}s` : 'Bind')}</div>`;
       const done = () => { wonShard = shardPick = shardJob = null; panel(); $('dockBody').scrollTop = 0; };
       box.querySelectorAll('[data-job]').forEach(b => b.onclick = () => { shardJob = b.dataset.job; panel(); });
       $('confirmShard').onclick = () => { const job = shardJob, e = shardPick; if (send({ k: 'shard', type: job, element: e }).ok) { done(); toast(`${name(job)}: ${e} shard bound`, 'good'); } };
-      $('waitShard').onclick = done; paintAll(box); fresh = false;
+      $('waitShard').onclick = done; paintAll(box); justWon = false;
     }
     box.querySelectorAll('[data-shard]').forEach(b => b.onclick = () => { shardPick = b.dataset.shard; wonShard = shardJob = type = picked = null; panel(); $('dockBody').scrollTop = 0; });
     document.body.classList.toggle('extra', !$('bossPanel').hidden || !box.hidden); // a phone drops the hint line then
