@@ -20,7 +20,7 @@
   (async () => {
     let heard; step('lib', 0.1, 'Fetching the 3D engine');
     try { await load('https://cdn.jsdelivr.net/npm/' + lib); } catch (e) { try { await load('https://unpkg.com/' + lib); } catch (e2) { return fail('The 3D library did not load. Check your connection.'); } }
-    step('lib', 1, 'Building the city'); const files = ['audio', 'sim', 'ai', 'info', 'surface', 'light', 'models', 'robots', 'world', 'wet', 'reel', 'view', 'game'];
+    step('lib', 1, 'Building the city'); const files = ['audio', 'sim', 'ai', 'info', 'surface', 'light', 'models', 'robots', 'figures', 'fighters', 'world', 'wet', 'reel', 'view', 'game'];
     try { for (let i = 0; i < files.length; i++) { await load('js/' + files[i] + '.js'); if (!i) heard = sounds(); step('code', (i + 1) / files.length); } } catch (e) { return fail('Part of the game did not load. Check your connection.'); }
     step('game', 0.2, 'Waking the fighters'); await painted();
     let state; try { state = await new Promise(ok => window.startLampblack(ok)); } catch (e) { console.error(e); return fail(/webgl/i.test(e && e.message) ? 'This browser could not start 3D graphics (WebGL).' : 'The game could not start in this browser.'); }

@@ -21,11 +21,11 @@ window.startLampblack = ready => {
     sc.add(new T.HemisphereLight('#d9d2dc', '#7a5a4c', 0.95)); const d = new T.DirectionalLight('#ffd2a8', 0.55); d.position.set(3, 6, 5); sc.add(d);
     r.setPixelRatio(1); r.setSize(size * 2, size * 2, false); // twice the size, then halved, for smooth edges
     const BG = { kiln: '#5a3428', glass: '#3c4a30', night: '#3d4650', due: '#50303e' }, tall = { bailiff: 2.5, eviction: 2.8, auditor: 3.5, wrecker: 2.2, mill: 1.6, runner: 1.4, eye: 1.05, shutter: 1.3, hog: 1.2, bat: 1.4, stamp: 1.35 };
-    for (const n of [...Models.names, ...Robots.names]) {
-      const bot = Robots.has(n), g = (bot ? Robots : Models).model(n).clone(), one = (a) => new T.InstancedBufferAttribute(new Float32Array(a), 4); g.setAttribute('iAnim', one([0.6, bot ? 0.7 : 0.4, 0, 0])); const who = n.split('_')[0], own = PEOPLES[who], team = own ? [0.72, 0.78, 0.8] : [0.31, 0.7, 0.63]; g.setAttribute('iTint', one([...team, 1]));
-      const grp = new T.Group(); for (const m of bot ? [view.metal] : [view.ink, view.mat]) { const q = new T.InstancedMesh(g, m, 1); q.setMatrixAt(0, new T.Matrix4().makeRotationY(0.55)); q.frustumCulled = false; grp.add(q); }
+    for (const n of [...Models.names, ...Robots.names, ...Figures.names]) {
+      const bot = Robots.has(n), live = Figures.has(n), g = (bot ? Robots : live ? Figures : Models).model(n, 1).clone(), one = (a) => new T.InstancedBufferAttribute(new Float32Array(a), 4); g.setAttribute('iAnim', one([0.6, bot ? 0.7 : live ? 0 : 0.4, 0, live ? 2 : 0])); const who = n.split('_')[0], own = PEOPLES[who], team = own ? [0.72, 0.78, 0.8] : [0.31, 0.7, 0.63]; g.setAttribute('iTint', one([...team, 1]));
+      const grp = new T.Group(); for (const m of bot ? [view.metal] : live ? [Figures.skin(n).mat] : [view.ink, view.mat]) { const q = new T.InstancedMesh(g, m, 1); q.setMatrixAt(0, new T.Matrix4().makeRotationY(0.55)); q.frustumCulled = false; grp.add(q); }
       sc.add(grp); sc.background = new T.Color(BG[who] || (FOES[n] ? '#4a2020' : '#3b3436'));
-      const h = own ? (who === 'glass' ? 1.62 : 1.45) : tall[n] || 0.9, mid = n === 'bat' || n === 'eye' ? 0.68 : own ? h * 0.46 : h * 0.47; cam.position.set(0, mid + h * 0.9, h * 2.75); cam.lookAt(0, mid, 0);
+      const h = own ? { glass: 1.62, night: 1.45, kiln: 1.3, due: 1.4 }[who] : tall[n] || 0.9, mid = n === 'bat' || n === 'eye' ? 0.68 : own ? h * 0.52 : h * 0.47; const far = own ? 2.35 : 2.75; cam.position.set(0, mid + h * (own ? 0.62 : 0.9), h * far); cam.lookAt(0, mid, 0);
       r.render(sc, cam); const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); if (x) x.imageSmoothingQuality = 'high', x.drawImage(stage, 0, 0, size, size); pics[n] = c; sc.remove(grp);
     }
   }

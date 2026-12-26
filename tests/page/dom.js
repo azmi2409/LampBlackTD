@@ -11,7 +11,7 @@ global.ResizeObserver=class{observe(){}};global.requestAnimationFrame=()=>0;cons
 w.HTMLCanvasElement.prototype.getContext=function(t){if(this.id==='stage')return /^webgl$|^experimental/.test(t)?o.gl:null;return t==='2d'?{drawImage(src){if(src===stage&&tag==='phone'){const b=new Uint8Array(176*176*4);o.gl.readPixels(0,0,176,176,o.gl.RGBA,o.gl.UNSIGNED_BYTE,b);(global.pb=global.pb||[]).push(b)}}}:null};
 const stage=d.getElementById('stage');stage.setPointerCapture=()=>{};
 const dockTop=W<641?H-(H<700?226:236):H-222;d.getElementById('dock').getBoundingClientRect=()=>({top:dockTop,left:W<641?0:(W-880)/2,height:H-dockTop,bottom:H});d.getElementById('top').getBoundingClientRect=()=>({top:8,bottom:W<641?108:62});for(const i of['wavePreview','nextUp'])d.getElementById(i).getBoundingClientRect=()=>W<641?{top:112,bottom:152,right:W-8}:{top:66,bottom:122,right:358};
-for(const f of['sim','ai','info','audio','surface','light','models','robots','world','wet','reel','view','game'])require(G+'/js/'+f+'.js');
+for(const f of['sim','ai','info','audio','surface','light','models','robots','figures','fighters','world','wet','reel','view','game'])require(G+'/js/'+f+'.js');
 global.View=globalThis.View;d.body.classList.remove('loading');w.startLampblack();const X=w.Lampblack,$=i=>d.getElementById(i);
 const run=s=>{for(let i=0;i<s*20;i++)X.tick(0.05)};const click=el=>{if(!el)throw new Error('no element');if(el.disabled)throw new Error('disabled '+el.textContent);el.click()};
 const pe=(t,x,y,id=1,type='touch')=>{const e=new w.Event(t,{bubbles:true});Object.assign(e,{clientX:x,clientY:y,pointerId:id,pointerType:type});stage.dispatchEvent(e)};
