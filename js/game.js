@@ -76,7 +76,7 @@ window.startLampblack = ready => {
   function skip() { if (!reel) return; if (reel.own && reel.p.full && !pref.brief[reel.p.types[0]]) { pref.brief = { ...pref.brief, [reel.p.types[0]]: 1 }; store.set(PREF, pref); } end(); }
   function end() {
     if (!reel) return; const r = reel; reel = null; acc = 0; Sound.showing(null); if (r.own) Sound.tense = S.phase === 'battle';
-    if (r.on) { $('veil').hidden = true; void $('veil').offsetWidth; $('veil').hidden = false; } document.body.classList.remove('reel'); $('reel').classList.remove('on'); $('reel').hidden = true; if (r.back && r.back !== document.body && r.back.isConnected) r.back.focus({ preventScroll: true }); else document.activeElement && document.activeElement.blur();
+    if (r.on) { view.waves = []; $('veil').hidden = true; void $('veil').offsetWidth; $('veil').hidden = false; } document.body.classList.remove('reel'); $('reel').classList.remove('on'); $('reel').hidden = true; if (r.back && r.back !== document.body && r.back.isConnected) r.back.focus({ preventScroll: true }); else document.activeElement && document.activeElement.blur();
   }
   function roll(dt) { // one picture of the scene
     const r = reel, p = r.p, heard = Sound.showed; r.t += dt; if (heard != null && Math.abs(p.from + heard - r.t) > 0.12) r.t = p.from + heard; // the picture follows the sound
