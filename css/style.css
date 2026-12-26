@@ -45,7 +45,6 @@ button:disabled { cursor: default; opacity: .5; }
 .elements legend { padding: 0 4px; font-size: 13px; }
 .elements button { background: var(--cream2); padding: 0 6px; }
 .elements [aria-pressed=true] { outline: 2px solid var(--lit); outline-offset: -2px; opacity: 1; }
-#dock { max-height: 54%; overflow-y: auto; }
 #guideCard table { display: block; overflow-x: auto; }
 .element-circle { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 8px; }
 .element-circle h3 { margin: 0; }
@@ -55,11 +54,9 @@ button:disabled { cursor: default; opacity: .5; }
 .menu #wavePreview { display: none; }
 .sudden:not(.menu) #wavePreview { display: block; max-width: 370px; border: 1px solid #ff8a5a; }
 @media (max-width: 640px) {
-  #dock { max-height: 50%; }
   .row { flex-wrap: wrap; }
   .pick .one p { font-size: 13px; }
 }
-@media (max-height: 520px) and (min-width: 560px) { #dock { max-height: none; } }
 
 #nextTip { display: block; }
 #info { position: absolute; top: 66px; left: 8px; display: flex; gap: 8px; pointer-events: none; max-width: calc(100% - 16px); }
@@ -81,11 +78,12 @@ button:disabled { cursor: default; opacity: .5; }
 #views button { background: none; color: var(--ink); min-height: 44px; padding: 0 11px; font-size: 14px; border-radius: 9px; }
 #views button.on { background: var(--ink); color: var(--night); }
 
-#dock { position: absolute; left: 0; right: 0; bottom: 0; background: var(--cream); border-radius: 16px 16px 0 0; padding: 8px 8px max(8px, env(safe-area-inset-bottom, 0px)); }
-#tabs { display: flex; gap: 4px; margin-bottom: 8px; }
-#tabs [role=tab] { background: none; padding: 0 10px; color: var(--soft); }
-#tabs [role=tab][aria-selected=true] { background: var(--ink); color: var(--night); }
-#go { margin-left: auto; background: var(--lit); color: var(--night); }
+/* The panel: the tabs stay put on top, only what is under them scrolls. Tabs and Start wave sit on the same six columns as the cards. */
+#dock { position: absolute; left: 0; right: 0; bottom: 0; max-height: 54%; display: flex; flex-direction: column; background: var(--cream); border-radius: 16px 16px 0 0; padding: 8px 8px 0; }
+#dockBody { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+#tabs { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+#tabs .seg { grid-column: span 4; } #tabs .seg button { color: var(--soft); } #tabs .seg [aria-selected=true] { color: var(--night); }
+#go { grid-column: 5 / -1; padding: 0 6px; background: var(--lit); color: var(--night); }
 #go.wait { background: var(--cream2); color: var(--soft); opacity: 1; }
 #say { min-height: 38px; margin: 0 0 0 4px; font-size: 14px; line-height: 1.35; }
 .talk { display: flex; gap: 8px; align-items: center; margin-top: 8px; } .talk p { flex: 1; } .talk button { background: var(--cream2); padding: 0 12px; }
@@ -100,8 +98,7 @@ button:disabled { cursor: default; opacity: .5; }
 .card.on { background: var(--lit); color: var(--night); }
 .card.poor:not(.on) { opacity: .55; }
 .raids { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.who { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 14px; flex-wrap: wrap; }
-.who button { background: var(--cream2); padding: 0 12px; } .who button.on { background: var(--blue); color: #1a0f14; }
+.talk .seg { flex: none; grid-template-columns: 1fr 1fr; } .talk .seg button { background: none; padding: 0 14px; } .talk .who [aria-pressed=true] { background: var(--blue); color: #1a0f14; }
 .one { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 114px; }
 .one canvas { width: 84px; height: 84px; border-radius: 12px; }
 .one h2 { margin: 0; font: 400 19px/1.1 'Saira Stencil One', Impact, sans-serif; } .one p { margin: 4px 0 0; font-size: 14px; }
@@ -119,7 +116,7 @@ h1 { font: 400 44px/1 'Saira Stencil One', Impact, sans-serif; margin: 0; color:
 #kinSay { margin: 10px 0 8px; font-size: 15px; min-height: 61px; } #kinSay b { color: var(--lit); }
 .rule { font-size: 15px; }
 .rule { margin: 10px 0 12px; color: var(--soft); }
-#mode { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--cream2); border-radius: 12px; padding: 3px; margin-bottom: 10px; } #mode button { background: none; border-radius: 10px; } #mode [aria-checked=true] { background: var(--ink); color: var(--night); }
+#mode { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--cream2); border-radius: 12px; margin-bottom: 8px; } #mode button { background: none; } #mode [aria-checked=true] { background: var(--ink); color: var(--night); }
 .acts { display: flex; gap: 8px; } .big { flex: 2; background: var(--lit); color: var(--night); min-height: 54px; font-size: 18px; } .plain { flex: 1; background: var(--cream2); min-height: 54px; } #resume { flex: 1 0 auto; white-space: nowrap; padding: 0 14px; }
 #fail { color: #ff8a78; font-weight: 700; margin: 0; }
 /* The loading screen: a lantern that brightens as things arrive, then one press to enter. --p runs from 0 to 1. */
@@ -140,10 +137,11 @@ h1 { font: 400 44px/1 'Saira Stencil One', Impact, sans-serif; margin: 0; color:
 #paused, #guide { position: absolute; inset: 0; background: rgb(12 8 10 / .66); display: grid; place-items: center; padding: 16px; }
 #guideCard { border-radius: 20px; padding: 0 16px 16px; width: min(560px, 100%); max-height: 100%; }
 #guideCard .top { position: sticky; top: 0; background: var(--cream); padding: 12px 0 8px; display: flex; gap: 8px; z-index: 1; } #guideCard .top .seg { flex: 1; } #guideX { background: var(--lit); color: var(--night); }
-.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--cream2); border-radius: 12px; } .seg.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 8px; } .seg button { background: none; padding: 0 4px; } .seg [aria-pressed=true] { background: var(--ink); color: var(--night); }
+.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--cream2); border-radius: 12px; } .seg.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 8px; } .seg button { background: none; padding: 0 4px; } .seg [aria-pressed=true], .seg [aria-selected=true] { background: var(--ink); color: var(--night); }
 .faces { display: grid; gap: 6px; margin-bottom: 12px; } .n6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } .n8, .n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 380px; } .faces button { padding: 3px; background: var(--cream2); } .faces canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 9px; } .faces [aria-pressed=true] { background: var(--lit); }
 #guideCard h2 { margin: 0; font-size: 24px; } #guideCard p { margin: 6px 0 0; font-size: 15px; } #guideCard .sub { font-weight: 700; color: var(--lit); } #guideCard .note { color: var(--soft); font-size: 14px; } #guideCard table { margin: 10px 0 4px; } #guideCard tbody th { font-size: 14px; }
-#kinMore { background: var(--cream2); width: 100%; margin-bottom: 4px; }
+#kinMore { background: var(--cream2); width: 100%; margin-bottom: 8px; }
+#menu .acts::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; background: linear-gradient(transparent, var(--cream)); pointer-events: none; } /* the text below fades out under Start match */
 #pauseCard { border-radius: 20px; padding: 20px; width: min(520px, 100%); max-height: 100%; }
 .sheet h2 { font: 400 30px/1.05 'Saira Stencil One', Impact, sans-serif; margin: 0 0 8px; } #pauseCard ul { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; }
 table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; font-variant-numeric: tabular-nums; } th, td { padding: 7px 4px; text-align: right; border-bottom: 1px solid var(--line); font-weight: 500; } th { color: var(--soft); font-size: 13px; } th:first-child, td:first-child { text-align: left; font-weight: 700; } td.us { color: var(--us); } td.them { color: #e08aad; }
@@ -152,14 +150,13 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #top { grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
   #cores { gap: 4px 10px; padding: 6px 10px; } #views, #tools #help { display: none; } #tools #viewB { display: block; }
   #clock { padding: 6px 10px; } #clock b { font-size: 15px; }
-  .talk { margin-top: 6px; } #panel { min-height: 166px; }
+  .talk { margin-top: 6px; } 
   .card { font-weight: 500; grid-template-columns: 36px minmax(0, 1fr); gap: 4px; } .card canvas { width: 36px; height: 36px; }
-  #tabs { gap: 2px; } #tabs [role=tab] { padding: 0 9px; } #go { padding: 0 12px; }
 }
 @media (min-width: 641px) {
   #dock { left: 50%; right: auto; width: min(880px, calc(100% - 16px)); transform: translateX(-50%); }
   .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); } .raids { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .fight .card em { display: block; } .fight .card { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 6px 4px 8px; } .fight .card canvas { width: 60px; height: 60px; } .card { font-size: 14px; }
+  .fight .card em, .raid .card em { display: block; } .fight .card, .raid .card { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 6px 4px 8px; } .fight .card canvas, .raid .card canvas { width: 60px; height: 60px; } .card { font-size: 14px; }
   .one { min-height: 100px; }
 }
 @media (min-width: 641px) and (min-height: 521px) { #panel { display: flex; flex-direction: column; justify-content: space-between; } }
@@ -167,38 +164,49 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
 @media (min-width: 900px) and (min-height: 620px) {
   #menu, #over { left: 32px; right: auto; bottom: auto; top: 50%; transform: translateY(-50%); width: 440px; border-radius: 24px; max-height: calc(100% - 32px); padding: 26px 26px 0; } h1 { font-size: 56px; }
 }
-@media (max-width: 640px) and (max-height: 820px) { #menu { max-height: 91%; } h1 { font-size: 36px; } .lead, #kinSay, .rule { font-size: 14px; line-height: 1.3; } .lead { margin: 6px 0 8px; } #kin canvas { max-width: 60px; } .card { min-height: 50px; } }
-@media (max-width: 380px) { #tabs button { font-size: 14px; } #tabs [role=tab] { padding: 0 6px; } #go { padding: 0 8px; } #tools button { width: 42px; } #tools #viewB { padding: 0 8px; } }
+@media (max-width: 640px) and (max-height: 820px) { #menu { max-height: min(91%, calc(100% - 66px)); } h1 { font-size: 36px; } .lead, #kinSay, .rule { font-size: 14px; line-height: 1.3; } .lead { margin: 6px 0 8px; } #kin canvas { max-width: 60px; } .card { min-height: 50px; } }
+/* Short phones: every choice stands above the fold, the reading comes after. */
+@media (max-width: 640px) and (max-height: 640px) { #menu { display: flex; flex-direction: column; } #menu > * { flex: none; } #menu #kin { margin-bottom: 8px; } #kinSay, #kinMore, #menu .rule { order: 1; } #menu .acts { order: 2; } #kinSay { margin-top: 2px; } }
+@media (max-width: 380px) { #tabs button { font-size: 14px; } #tools button { width: 42px; } #tools #viewB { padding: 0 8px; } }
+@media (max-width: 350px) { .core { font-size: 11px; } }
 /* Phone on its side: the dock becomes a right-hand column */
 @media (max-height: 520px) and (min-width: 560px) {
-  #dock { left: auto; right: 0; top: 0; bottom: 0; width: 330px; transform: none; border-radius: 16px 0 0 16px; overflow-y: auto; max-height: none; }
+  #dock { left: auto; right: 0; top: 0; bottom: 0; width: 330px; transform: none; border-radius: 16px 0 0 16px; max-height: none; } #tabs button { font-size: 14px; }
   #top { right: 338px; grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
   #cores { padding: 6px 10px; }
   #views, #tools #help { display: none; } #tools #viewB { display: block; }
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fight .card { grid-template-columns: 44px minmax(0, 1fr); justify-items: start; text-align: left; padding: 4px; } .fight .card canvas { width: 44px; height: 44px; }
-  #tabs { flex-wrap: wrap; } #go { flex: 1 0 100%; margin: 4px 0 0; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fight .card, .raid .card { grid-template-columns: 44px minmax(0, 1fr); justify-items: start; text-align: left; padding: 4px; } .fight .card canvas, .raid .card canvas { width: 44px; height: 44px; }
   #hear { right: auto; left: 12px; } #load { gap: 8px; } #lantern { width: min(20vh, 90px); } #loadName { font-size: 40px; }
   #menu, #over { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 20px 0 0 20px; } h1 { font-size: 36px; }
 }
 /* Boss contracts and permanent job bindings share the existing command dock. */
-#tabs { position: sticky; top: -8px; z-index: 2; background: var(--cream); padding-top: 4px; }
-#bossCountdown { position: sticky; top: 44px; z-index: 1; background: var(--cream); color: var(--lit); font-size: 13px; letter-spacing: .025em; border-top: 1px solid var(--line); padding: 7px 2px; font-variant-numeric: tabular-nums; }
-#bossPanel, #shardPanel { border-bottom: 1px solid var(--line); padding: 4px 0 12px; margin-bottom: 10px; }
-#bossPanel h3, #shardPanel h3 { margin: 2px 0 8px; font-size: 16px; }
-#shardPanel p { font-size: 13px; color: var(--soft); margin: 6px 0 10px; }
+#bossCountdown { color: var(--lit); font-size: 13px; letter-spacing: .025em; border-top: 1px solid var(--line); padding: 7px 2px; font-variant-numeric: tabular-nums; }
+#bossPanel { border-bottom: 1px solid var(--line); padding: 4px 0 12px; margin-bottom: 10px; }
+#bossPanel h3 { margin: 2px 0 8px; font-size: 16px; }
 .boss-effect { display: none; }
 .boss-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .boss-options button { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px; text-align: left; background: var(--cream2); border: 1px solid transparent; }
 .boss-options small { font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--soft); }
-.boss-options b { margin-top: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.boss-options em { font-style: normal; } .boss-options b { margin-top: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
 .boss-options [aria-pressed=true] { background: #40372c; }
-.boss-options [aria-pressed=true], .shard-bank [aria-pressed=true], .job-slots [aria-pressed=true] { border-color: var(--lit); box-shadow: inset 0 0 0 1px var(--lit); }
-.shard-bank { display: flex; flex-wrap: wrap; gap: 6px; }
-.shard-bank button, .job-slots button { background: var(--cream2); border: 1px solid transparent; }
-.job-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
-.job-slots button { text-align: left; padding: 8px; }
-.job-slots small { display: block; font-size: 12px; margin-top: 5px; }
-#shardPanel .shard-preview { padding: 10px; border-left: 2px solid var(--lit); color: var(--ink); background: var(--cream2); }
+.boss-options [aria-pressed=true] { border-color: var(--lit); box-shadow: inset 0 0 0 1px var(--lit); }
+/* Sun shards. A held shard waits in one line above the cards. In hand, it takes the panel over: the shard, the six jobs with their two sockets, the choice. */
+.gem { flex: none; display: block; width: 20px; height: 24px; fill: var(--element); } .gem .hi { fill: #fff; opacity: .32; } .gem .lo { opacity: .24; } .gem .lo2 { opacity: .42; } .gem .lo3 { opacity: .12; } .gem .lo, .gem .lo2, .gem .lo3 { fill: #171315; }
+#shardPanel p { margin: 0; font-size: 14px; line-height: 1.35; }
+#shardPanel [data-shard] { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: var(--cream2); }
+.held { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; } .held p { flex: 1; padding-left: 4px; }
+.shard-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; padding: 0 4px; } .shard-top > div { flex: 1; } .shard-top > .gem { width: 40px; height: 48px; }
+.shard-top h3 { margin: 0; font: 400 24px/1.1 'Saira Stencil One', Impact, sans-serif; color: var(--element); }
+#shardPanel .card span { width: 100%; } #shardPanel .card[aria-pressed=true] { background: #403536; box-shadow: inset 0 0 0 2px var(--element); }
+.sockets { display: flex !important; gap: 5px; width: 100%; } .fight .sockets { justify-content: center; }
+.sockets i { display: grid; place-items: center; flex: 0 1 22px; height: 22px; border-radius: 6px; background: var(--cream); color: var(--element); font: 700 14px/1 system-ui, sans-serif; } .sockets .next { background: var(--element); color: var(--night); }
+.bind { display: flex; align-items: center; gap: 6px; margin-top: 8px; } .bind p { flex: 1; padding-left: 4px; } .bind button { flex: none; background: var(--cream2); }
+#confirmShard { min-width: 140px; background: var(--lit); color: var(--night); } #confirmShard:disabled { background: var(--cream2); color: var(--soft); opacity: 1; }
+.binding #panel, .binding #bossPanel, .binding #bossCountdown { display: none; }
+.shard-top.won > .gem { animation: land .5s cubic-bezier(.3, 0, .5, 1); } .shard-top.won > div { animation: tellIt .3s .35s backwards; }
+@keyframes land { 0% { transform: translateY(-46px) rotate(-24deg); opacity: 0; } 60% { transform: none; opacity: 1; filter: brightness(2.2) drop-shadow(0 0 14px var(--element)); } 100% { filter: none; } }
+@keyframes tellIt { from { opacity: 0; } }
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 #roofShards { position: absolute; left: 8px; bottom: calc(var(--dock, 230px) + 66px); max-width: min(420px, calc(100% - 16px)); padding: 7px 10px; background: var(--cream); border-radius: 10px; font-size: 12px; pointer-events: none; }
 #roofShards small { display: block; margin-top: 4px; font-size: 11px; line-height: 1.5; }
 .menu #roofShards { display: none; }
@@ -206,9 +214,9 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
 .card small .element { font-size: 10px; }
 button { transition: background-color .16s, border-color .16s, box-shadow .16s; }
 @media (hover: hover) { button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--soft); } }
-@media (max-width: 640px) { #dock { max-height: 52dvh; } .job-slots button { padding: 5px; font-size: 13px; } .job-slots small { font-size: 10px; } .boss-options button { padding: 7px; gap: 5px; } .boss-options .element { font-size: 12px; } .boss-options small { font-size: 11px; } #roofShards { max-width: calc(100% - 16px); font-size: 11px; padding: 5px 8px; } #roofShards small { max-height: 76px; overflow-y: auto; pointer-events: auto; } }
+@media (max-width: 640px) { #dock { max-height: 52dvh; } .boss-options button { padding: 7px; gap: 5px; } .boss-options .element { font-size: 12px; } .boss-options small { font-size: 11px; } #roofShards { max-width: calc(100% - 16px); font-size: 11px; padding: 5px 8px; } #roofShards small { max-height: 76px; overflow-y: auto; pointer-events: auto; } }
 @media (max-height: 520px) and (min-width: 560px) { #roofShards { bottom: 12px; max-width: calc(100% - 380px); } }
-#length { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; }
+#length { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 8px; }
 #length button { background: var(--cream2); padding: 9px; text-align: left; }
 #length small { display: block; font-weight: 500; color: var(--soft); margin-top: 4px; }
 #length [aria-checked=true] { box-shadow: inset 0 0 0 2px var(--lit); }
@@ -217,14 +225,12 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
 .boss-sigil { position: absolute; bottom: 3px; right: 5px; color: var(--element); font: 700 29px/1 system-ui, sans-serif; text-shadow: 0 2px 5px #171315; }
 .boss-options [aria-pressed=true] { background: #3c382b; border-color: var(--element); box-shadow: inset 0 0 0 1px var(--element); }
 .boss-picked { color: var(--lit); font-size: 12px; }
-#shardPanel.reward { border: 1px solid var(--lit); background: #302e22; padding: 10px; border-radius: 10px; }
-#shardPanel.reward h3 { font: 400 23px/1.1 'Saira Stencil One', Impact, sans-serif; color: var(--lit); }
 .path-options { margin: 12px 0 0; padding: 8px; border: 1px solid var(--lit); border-radius: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .path-options legend { padding: 0 5px; color: var(--lit); font-weight: 700; }
 .path-options button { text-align: left; background: var(--cream2); padding: 10px; }
 .path-options small { display: block; margin-top: 6px; color: var(--soft); font-weight: 500; line-height: 1.35; }
 .path-details { border-top: 1px solid var(--line); margin-top: 14px; }
-@media (max-width: 640px) { .boss-options button { gap: 5px; } .boss-figure canvas { max-height: 70px; } .boss-options b { font-size: 11px; } .card { font-size: 12px; } #shardPanel.reward h3 { font-size: 20px; } }
+@media (max-width: 640px) { .boss-options button { gap: 5px; } .boss-figure canvas { max-height: 70px; } .boss-options b { font-size: 11px; } .card { font-size: 12px; } }
 /* Phones: what the wave brings is one strip of fixed height above the roof. layout() in game.js starts the roof below it, so the front row stays in view. */
 @media (max-width: 640px), (max-height: 520px) and (min-width: 560px) {
   #info { display: contents; }
@@ -243,18 +249,19 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
   #wavePreview, .sudden:not(.menu) #wavePreview { left: calc(38% + 11px); right: 8px; top: 102px; height: 38px; padding: 3px 8px; border-radius: 4px 12px 12px 4px; }
   #toasts { top: auto; bottom: calc(var(--dock, 230px) + 10px); }
   /* A low panel, so the tiles stay big enough for a finger: six fighters in one row, named by their job. */
-  #dock { padding-top: 4px; } #tabs { top: -4px; margin-bottom: 4px; padding-top: 0; } #panel.fight, #panel.pick { min-height: 0; }
-  .fight .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
-  .fight .card { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: 1px; min-height: 82px; padding: 3px 1px; text-align: center; } .fight .card canvas { width: 36px; height: 36px; }
-  .card .name, .fight .card em { display: none; } .raids .card .name { display: inline; } .card .job { display: block; font-size: 11px; }
-  .fight .card b { margin: 0; } .fight .card small { margin: 0; min-height: 14px; white-space: nowrap; } .fight .card small .element { font-size: 0; } .fight .card small .element > span, .fight .card small strong { font-size: 12px; }
-  .talk { margin-top: 4px; } #say { min-height: 32px; font-size: 12px; } .talk button { min-height: 36px; font-size: 13px; }
+  #tabs { gap: 4px; margin-bottom: 4px; } #panel { min-height: 122px; display: flex; flex-direction: column; justify-content: space-between; } .extra #panel.fight, .battle #panel.fight { min-height: 0; } /* the three tabs are equally tall, so the tabs stay under the thumb */
+  .fight .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; } .raids { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .fight .card, .raids .card { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: 1px; min-height: 82px; padding: 3px 1px; text-align: center; } .fight .card canvas, .raids .card canvas { width: 36px; height: 36px; }
+  .fight .card .name, .card em { display: none; } .raids .card .name { font-size: 11px; } .card .job { display: block; font-size: 11px; }
+  .fight .card b, .raids .card b { margin: 0; } .raids .card small { margin: 0; font-size: 11px; line-height: 14px; } .fight .card small { margin: 0; min-height: 14px; white-space: nowrap; } .fight .card small .element { font-size: 0; } .fight .card small .element > span, .fight .card small strong { font-size: 12px; }
+  .talk { margin-top: 4px; } #say { min-height: 32px; font-size: 12px; } .talk button { min-height: 36px; font-size: 13px; } .talk .seg button { min-height: 36px; padding: 0 9px; }
+  .mill .one { grid-template-columns: 64px minmax(0, 1fr); min-height: 0; } .mill .one canvas { width: 64px; height: 64px; } .mill h2 { font-size: 16px; } .mill .one p { margin-top: 2px; font-size: 12px; } .mill .row { margin-top: 6px; }
   #bossCountdown:not(.soon) { display: none; }
-  #bossPanel { padding: 0 0 4px; margin-bottom: 4px; } #bossPanel h3, .boss-options small { display: none; } .boss-effect { display: block; margin: 4px 2px 0; font-size: 12px; line-height: 16px; }
+  #bossPanel { padding: 0 0 4px; margin-bottom: 4px; } #bossPanel h3, .boss-options small, .boss-options em { display: none; } .boss-effect { display: block; margin: 4px 2px 0; font-size: 12px; line-height: 16px; }
   .extra #panel.fight .talk { display: none; }
   .boss-options .boss-figure, .boss-picked { display: none !important; } .boss-options button { padding: 5px 7px; gap: 2px; min-height: 44px; }
-  #shardPanel { padding: 0 0 4px; margin-bottom: 4px; } #shardPanel p { margin: 2px 0 0; font-size: 12px; line-height: 16px; }
-  .shard-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; } #shardPanel .shard-top h3 { margin: 0; font-size: 14px; } .shard-bank { flex: 1; } .shard-say { order: 1; flex: 1 0 100%; }
+  #shardPanel p { font-size: 13px; line-height: 16px; } .held { margin-bottom: 4px; min-height: 36px; } #shardPanel .held p { font-size: 12px; } #shardPanel [data-shard] { min-height: 36px; padding: 0 9px; font-size: 13px; }
+  .shard-top { gap: 10px; margin-bottom: 6px; } .shard-top > .gem { width: 35px; height: 42px; } .shard-top h3 { font-size: 20px; } .sockets { gap: 3px; margin-top: 5px !important; } .bind { margin-top: 6px; } #confirmShard { min-width: 124px; padding: 0 8px; }
   .pick .one { grid-template-columns: 1fr; min-height: 0; } .pick .one canvas, .pick .job-elements { display: none; } .pick .one h2 { font-size: 16px; } .pick .one p { margin-top: 2px; font-size: 12px; }
 }
 @media (max-height: 520px) and (min-width: 560px) {
@@ -271,5 +278,10 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
   #nextUp .tx b { -webkit-line-clamp: 4; }
   #wavePreview, .sudden:not(.menu) #wavePreview { top: 192px; } #wavePreview small { white-space: normal; margin-top: 4px; }
   #tools { display: grid; grid-template-columns: 46px 46px; } #tools #viewB { grid-column: 1 / -1; padding: 0 4px; }
+}
+/* On its side a phone has a narrow, full-height column: the six jobs go three by two. */
+@media (max-height: 520px) and (min-width: 560px) {
+  #shardPanel .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } #shardPanel .card { grid-template-columns: 1fr; justify-items: center; text-align: center; } #shardPanel .card .name { display: none; } #shardPanel .card .job { display: block; } #shardPanel .shard-top > .gem { width: 33px; height: 40px; } #shardPanel .shard-top h3 { font-size: 20px; }
+  .bind { position: sticky; bottom: 0; } #confirmShard { min-width: 120px; padding: 0 8px; } .talk { flex-wrap: wrap; } .talk p { flex: 1 0 100%; } .raid .talk .seg { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
