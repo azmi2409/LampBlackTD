@@ -1,6 +1,7 @@
 /* Lampblack: sounds. The effects and the city's background come from one recorded file, sounds/lampblack-sounds.mp3, cut up by CLIPS.
    The start page's background and each people's spoken lines are in a second one, sounds/lampblack-voices-and-start.mp3, cut up by TITLE and LINES.
    The music of a match is in a third, sounds/lampblack-music-calm-and-battle.mp3: a calm track between waves and a battle track during them, cut up by TRACKS.
+   The boss scenes have a fourth, sounds/lampblack-boss-scenes.mp3: one finished piece for each scene, cut up by FILMS.
    Until they have loaded, or if one is missing, the synthesised versions in FX play instead, nobody speaks, and the music is made up here as it goes: a low drone, far-off struck metal and, in battle, a tired machine beat. */
 (function (root) {
   'use strict';
@@ -69,15 +70,16 @@
   const CLIPS = { bite: [0.15, 1.3508], blast: [1.6508, 1.7582], boss: [3.5589, 3.2763], bossdie: [6.9852, 3.2753], build: [10.4106, 0.6802], chime: [11.2408, 0.9745], die1: [12.3653, 0.765], die2: [13.2803, 0.5088], gun_due: [13.939, 0.4588], gun_glass: [14.5479, 0.6087], gun_kiln: [15.3066, 0.5795], gun_night: [16.0361, 0.6802], heal: [16.8663, 0.8555], leak: [17.8718, 0.88], city: [19.0018, 22], fire: [41.3518, 14], lose: [55.6018, 3.9845], mill: [59.7363, 1.3453], no: [61.2316, 0.48], pay: [61.8616, 1.0489], raid: [63.0605, 1.28], rise: [64.4905, 1.1879], sell: [65.8284, 0.7522], slam: [66.7306, 1.336], stab1: [68.2166, 0.48], stab2: [68.8466, 0.6], tap: [69.5966, 0.2406], thud1: [69.9872, 0.6802], thud2: [70.8174, 0.7818], up: [71.7492, 1], wave: [72.8992, 3.2864], win: [76.3356, 3.4779], zap: [79.9635, 0.5351] };
   const TAKES = { die: ['die1', 'die2'], stab: ['stab1', 'stab2'], thud: ['thud1', 'thud2'] }, PLAIN = { slam: 'thud', bossdie: 'blast', gun_kiln: 'gun', gun_glass: 'gun', gun_night: 'gun', gun_due: 'gun' };
   const LOUD = { tap: 0.7, no: 0.45, build: 0.6, up: 0.5, sell: 0.5, mill: 0.6, raid: 0.7, wave: 0.8, boss: 1, gun: 0.32, chime: 0.34, stab: 0.26, thud: 0.4, slam: 0.85, blast: 0.9, die: 0.36, bossdie: 1, leak: 0.6, bite: 0.85, pay: 0.45, rise: 0.5, win: 0.85, lose: 0.85, heal: 0.28, zap: 0.4 };
-  const FILES = { tape: 'sounds/lampblack-sounds.mp3', extra: 'sounds/lampblack-voices-and-start.mp3' }, SONGS = 'sounds/lampblack-music-calm-and-battle.mp3', coming = {}; // the loading screen waits for FILES, never for the music
+  const FILES = { tape: 'sounds/lampblack-sounds.mp3', extra: 'sounds/lampblack-voices-and-start.mp3' }, LATER = { songs: 'sounds/lampblack-music-calm-and-battle.mp3', films: 'sounds/lampblack-boss-scenes.mp3' }, coming = {}; // the loading screen waits for FILES, never for LATER
   const TRACKS = { calm: { from: 0.1, loop: [13.3, 72.9113], v: 1.1, up: 1.2 }, battle: { from: 73.1113, loop: [91.9685, 139.9636], v: 1.3, up: 0.12 } }; // where each starts, the part that repeats, how loud, how fast it comes in
+  const FILMS = { bailiff: [[0, 7.5], [7.75, 3.3]], eviction: [[11.3, 7.5], [19.05, 3.3]], auditor: [[22.6, 8.1], [30.95, 3.4]] }; // the whole scene, then the short one: [start, length]
   const TITLE = [0.1, 29.5]; // where the start page's loop begins in that file, and how long it is
   const LINES = { kiln: [[30.1, 2.9051], [33.2551, 5.1777]], glass: [[38.6828, 2.7256], [41.6583, 3.8807]], night: [[45.7891, 4.3393], [50.3784, 3.248]], due: [[53.8764, 4.2294], [58.3559, 3.6954]] };
-  let tape = null, extra = null, asked = false, menu = false, titleOut = null, voice = null, turn = {}, songs = null, song = null, calmAt = null;
+  let tape = null, extra = null, asked = false, menu = false, titleOut = null, voice = null, turn = {}, songs = null, song = null, calmAt = null, films = null, film = null;
   // Fetches and unpacks one file, once. The loading screen asks for both early, before the page may make a sound; note(got, of) hears how many bytes are in.
   function bring(key, note) {
     return coming[key] || (coming[key] = (async () => {
-      const r = await fetch(FILES[key] || SONGS); if (!r.ok) return null; let data;
+      const r = await fetch(FILES[key] || LATER[key]); if (!r.ok) return null; let data;
       const size = r.headers && +r.headers.get('content-length'), rd = note && size && r.body && r.body.getReader && r.body.getReader();
       if (rd) { const parts = []; let n = 0; for (;;) { const c = await rd.read(); if (c.done) break; parts.push(c.value); n += c.value.length; note(n, Math.max(n, size)); } data = new Uint8Array(n); n = 0; for (const c of parts) { data.set(c, n); n += c.length; } data = data.buffer; } else data = await r.arrayBuffer();
       const Off = root.OfflineAudioContext || root.webkitOfflineAudioContext, by = ctx || (Off && new Off(2, 1, 44100)); if (!by) return null;
@@ -89,6 +91,7 @@
     bring('tape').then(b => { if (!b) return; tape = b; around('city', 0.55); around('fire', 0.16); });
     bring('extra').then(b => { if (!b) return; extra = b; titleOut = ctx.createGain(); titleOut.gain.value = 0.0001; titleOut.connect(out); const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = TITLE[0]; s.loopEnd = TITLE[0] + TITLE[1]; s.connect(titleOut); s.start(0, TITLE[0]); scene(); });
     bring('songs').then(b => { if (!b) return; songs = b; scene(); });
+    bring('films').then(b => { films = b; });
   }
   // Changes the track, or stops it. The battle track always starts at its beginning; the calm one goes on from where the last wave cut it off.
   function change(name) {
@@ -96,6 +99,13 @@
     if (song) { const c = TRACKS.calm, a = c.loop[0], b = c.loop[1]; if (song.name === 'calm') { let p = song.at + t - song.t; if (p > b) p = a + (p - a) % (b - a); calmAt = p; } song.g.gain.cancelScheduledValues(t); song.g.gain.setTargetAtTime(0, t, 0.5); song.s.stop(t + 3.5); song = null; }
     if (!name) return; const T = TRACKS[name], at = name === 'calm' && calmAt != null ? calmAt : T.from, s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = songs; s.loop = true; s.loopStart = T.loop[0]; s.loopEnd = T.loop[1];
     g.gain.setValueAtTime(0.0001, t); g.gain.setTargetAtTime(T.v, t, T.up); s.connect(g); g.connect(out); s.start(t, at); song = { name, s, g, at, t };
+  }
+  // The sound of a boss's scene. The music stops for it, recorded or not; showing(true) starts it, showing(false) cuts it off and lets the music back in.
+  function showing(who, full) {
+    if (film && film.s) { const t = ctx.currentTime; film.g.gain.cancelScheduledValues(t); film.g.gain.setTargetAtTime(0, t, 0.09); film.s.stop(t + 0.6); }
+    film = who ? { who } : null; const c = who && FILMS[who][full ? 0 : 1];
+    if (c && films && ctx && on && ctx.state === 'running') { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = films; g.gain.value = 1.15; s.connect(g); g.connect(out); film.s = s; film.g = g; film.t = ctx.currentTime + 0.02; s.start(film.t, c[0], c[1]); }
+    scene(); return !!(film && film.s);
   }
   // One of a people's own lines, taking turns, with the background held down under it. A new line cuts off the last.
   function speak(who) {
@@ -107,7 +117,7 @@
   // On the start page its own piece plays. In a match it's the calm or the battle track. The made-up music fills in for whichever is missing.
   function scene() {
     if (!ctx) return; const t = ctx.currentTime, to = (g, v) => { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(v, t, 0.9); };
-    if (titleOut) to(titleOut, menu ? 0.95 : 0); change(menu ? null : tense ? 'battle' : 'calm'); to(bus, (menu ? titleOut : songs) ? 0 : 0.22); to(air, !menu && songs ? 0.6 : 1); // the wind and the fires step back for the music
+    if (titleOut) to(titleOut, menu && !film ? 0.95 : 0); change(menu || film ? null : tense ? 'battle' : 'calm'); to(bus, film || (menu ? titleOut : songs) ? 0 : 0.22); to(air, film ? 0.3 : !menu && songs ? 0.6 : 1); // the wind and the fires step back for the music
   }
   function around(name, v) { const s = ctx.createBufferSource(), g = ctx.createGain(), c = CLIPS[name]; s.buffer = tape; s.loop = true; s.loopStart = c[0]; s.loopEnd = c[0] + c[1]; g.gain.setValueAtTime(0.0001, ctx.currentTime); g.gain.linearRampToValueAtTime(v, ctx.currentTime + 4); s.connect(g); g.connect(air); s.start(0, c[0]); }
   function clip(name) {
@@ -122,5 +132,5 @@
     asks++;
     if (!ctx || !on || ctx.state !== 'running') return; const n = performance.now(), base = name.split('_')[0]; if (n - (last[base] || 0) < (GAP[base] || 25)) return; last[base] = n; if (tape && clip(name)) return; const f = FX[PLAIN[name] || name]; if (f) f();
   }
-  root.Sound = { start, play, click, speak, bring, FILES, LINES, TRACKS, get song() { return song && song.name; }, get asks() { return asks; }, CLIPS, get recorded() { return !!tape; }, get awake() { return !!ctx && ctx.state === 'running'; }, set menu(v) { menu = v; scene(); }, get title() { return !!titleOut; }, get speaking() { return !!voice; }, set on(v) { on = v; if (out) out.gain.value = v ? 0.5 : 0; }, get on() { return on; }, set tense(v) { v = v ? 1 : 0; if (v === tense) return; tense = v; scene(); }, hush(v) { if (ctx) v ? ctx.suspend() : ctx.resume(); } };
+  root.Sound = { start, play, click, speak, showing, bring, FILES, LATER, FILMS, LINES, TRACKS, get showed() { return film && film.s ? Math.max(0, ctx.currentTime - film.t) : null; }, get song() { return song && song.name; }, get asks() { return asks; }, CLIPS, get recorded() { return !!tape; }, get awake() { return !!ctx && ctx.state === 'running'; }, set menu(v) { menu = v; scene(); }, get title() { return !!titleOut; }, get speaking() { return !!voice; }, set on(v) { on = v; if (out) out.gain.value = v ? 0.5 : 0; }, get on() { return on; }, set tense(v) { v = v ? 1 : 0; if (v === tense) return; tense = v; scene(); }, hush(v) { if (ctx) v ? ctx.suspend() : ctx.resume(); } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

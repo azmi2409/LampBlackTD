@@ -97,6 +97,7 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/models.js`, `js/world.js`, `js/view.js` drawing. They read the state and never change it.
 - `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
 - `js/wet.js` the weather: shallow water, rain, splashes, oil and blood. It reads the match and never changes it.
+- `js/reel.js` the bosses' scenes: who stands where, where the camera is and when something lands. It never touches the match.
 - `js/light.js` how the picture is finished: reflections, fog, glow and the film curve.
 - `js/game.js` taps, panels, saving and the loop. `js/audio.js` plays the effects and makes the music. `js/boot.js` runs the loading screen: the library, the files in order, then the sounds.
 
@@ -127,6 +128,12 @@ The effects and the city's background sit in one file, `sounds/lampblack-sounds.
 A second file, `sounds/lampblack-voices-and-start.mp3`, holds the start page's loop (`TITLE`) and two spoken lines for each people (`LINES`), also made with ElevenLabs. Pick a people and one of them speaks. If that file isn't there, the start page plays the city's background and the made-up music, and nobody speaks.
 
 The music of a match is in a third file, `sounds/lampblack-music-calm-and-battle.mp3`, made with ElevenLabs too: a calm track between waves and a battle track during them. `TRACKS` says where each starts and which part repeats. The loading screen doesn't wait for it. Until it has loaded, or if it isn't there, `audio.js` makes up its own music as you play.
+
+### Boss scenes
+
+A boss wave opens with a short scene made from the game's own figures, camera and light (`js/reel.js`), and the match waits while it plays. A lone boss gets the whole scene, about 7 seconds in three shots. Two bosses together, and any boss whose scene you skipped before, get the last shot only, under 3 seconds. A tap, Skip, Esc, Space or Enter ends it. **Boss scenes** in the pause menu turns them off, and each boss under Machines in the unit details has a button to watch its scene.
+
+Their sound is one file, `sounds/lampblack-boss-scenes.mp3`, made with ElevenLabs and mixed to fit the pictures. `FILMS` in `audio.js` says where each scene starts. If the file isn't there, the scenes use sounds from the match.
 
 Sound is on by default. Browsers keep a page silent until someone presses something, so the loading screen ends on one button, and that press starts the sound. The screen shows how much has really arrived. Once the game is ready it waits at most six seconds for the sounds, and a missing file never holds it back.
 

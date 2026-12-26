@@ -284,4 +284,18 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
   #shardPanel .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } #shardPanel .card { grid-template-columns: 1fr; justify-items: center; text-align: center; } #shardPanel .card .name { display: none; } #shardPanel .card .job { display: block; } #shardPanel .shard-top > .gem { width: 33px; height: 40px; } #shardPanel .shard-top h3 { font-size: 20px; }
   .bind { position: sticky; bottom: 0; } #confirmShard { min-width: 120px; padding: 0 8px; } .talk { flex-wrap: wrap; } .talk p { flex: 1 0 100%; } .raid .talk .seg { flex: 1; }
 }
+/* A boss's scene: the match's boxes step aside, two dark bars, the boss's name and its line below, Skip on top. */
+#reel { position: absolute; inset: 0; z-index: 4; --bar: clamp(64px, 13vh, 150px); cursor: pointer; }
+#reel .bar { position: absolute; left: 0; right: 0; height: var(--bar); background: #0b0809; } #reel:not(.on) .bar { visibility: hidden; } #reel .bar:first-of-type { top: 0; }
+#reelSkip { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 10px; min-width: 84px; min-height: 44px; }
+#reelText { bottom: 0; display: grid; justify-items: center; align-content: end; text-align: center; pointer-events: none; }
+#reelText > * { margin: 0; grid-area: auto; }
+#reelName { position: absolute; bottom: calc(var(--bar) + 2px); left: 12px; right: 12px; font: 400 clamp(34px, 8vmin, 72px)/1 'Saira Stencil One', Impact, sans-serif; letter-spacing: .02em; color: var(--ink); text-shadow: 0 2px 14px #000, 0 0 3px #000; text-wrap: balance; opacity: 0; transform: translateY(10px); transition: opacity .3s, transform .5s cubic-bezier(.2, .8, .2, 1); }
+#reelKick { position: absolute; top: calc(var(--bar) * .2); display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; color: var(--soft); opacity: 0; transition: opacity .3s; }
+.name #reelName, .name #reelKick { opacity: 1; transform: none; }
+#reelSay { position: absolute; bottom: max(calc(var(--bar) * .14), env(safe-area-inset-bottom, 0px)); padding: 0 16px; font-weight: 500; font-size: clamp(16px, 2.6vmin, 24px); line-height: 1.25; color: var(--ink); opacity: 0; transition: opacity .15s; } .say #reelSay { opacity: 1; }
+#reelDark, #veil { position: absolute; inset: 0; background: #0b0809; opacity: 0; pointer-events: none; } #veil { z-index: 4; animation: lift .4s both; }
+@keyframes lift { from { opacity: 1; } to { opacity: 0; } }
+.reel #top, .reel #info, .reel #wavePreview, .reel #roofShards, .reel #toasts, .reel #views, .reel #dock, .reel #menu, .reel #paused, .reel #guide, .reel #hear { visibility: hidden; }
+@media (max-height: 520px) { #reel { --bar: 54px; } #reelSkip { bottom: 5px; } #reelName { bottom: 8px; left: 24px; right: 50%; text-align: left; font-size: 34px; } #reelKick { top: auto; bottom: calc(var(--bar) + 4px); left: 24px; } #reelSay { bottom: 12px; left: 50%; right: 12px; text-align: right; padding: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

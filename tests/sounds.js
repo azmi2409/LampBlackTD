@@ -16,10 +16,13 @@ const names = [...new Set((fs.readFileSync(G + '/js/game.js', 'utf8') + "'gun_ki
       ok('tracks sit inside the file', T.calm.from < T.calm.loop[0] && T.calm.loop[1] < T.battle.from && T.battle.from < T.battle.loop[0] && T.battle.loop[1] < 140.16); }
     { clock += 5000; let n = clips + tones; A.click(); await new Promise(r => setTimeout(r, 5)); ok('a button clicks', clips + tones > n); clock += 5000; n = A.asks; A.click(); A.play('sell'); await new Promise(r => setTimeout(r, 5)); ok('one sound for a button with its own', A.asks === n + 1); }
     { const at = Object.values(A.LINES).flat(); at.forEach((c, i) => ok('line ' + i + ' overlaps', c[0] > (i ? at[i - 1][0] + at[i - 1][1] : 29.7) && c[0] + c[1] < 62.31)); }
+    { const at = Object.values(A.FILMS).flat(); at.forEach((c, i) => ok('scene sound ' + i + ' overlaps', c[0] >= (i ? at[i - 1][0] + at[i - 1][1] : 0) && c[0] + c[1] < 34.6)); await new Promise(r => setTimeout(r, 5)); A.tense = 1;
+      ok('a scene has its own sound, file ' + file, A.showing('auditor', true) === file && A.song === null && (A.showed !== null) === file); A.showing(null); ok('the music comes back after it, file ' + file, A.showed === null && A.song === (file ? 'battle' : null)); A.tense = 0; }
     if (file) { const at = Object.entries(A.CLIPS).sort((a, b) => a[1][0] - b[1][0]); at.forEach((c, i) => ok(c[0] + ' overlaps', !i || at[i - 1][1][0] + at[i - 1][1][1] < c[1][0])); }
   }
   ok('the sound file is the one CLIPS was cut for', fs.statSync(G + '/sounds/lampblack-sounds.mp3').size === 1130101);
   { const f = G + '/sounds/lampblack-voices-and-start.mp3'; if (fs.existsSync(f)) ok('the voices file is the one LINES was cut for', fs.statSync(f).size === 997712); else console.log('no voices file yet: the start page plays without it'); }
   { const f = G + '/sounds/lampblack-music-calm-and-battle.mp3'; if (fs.existsSync(f)) ok('the music file is the one TRACKS was cut for', fs.statSync(f).size === 2243648); else console.log('no music file yet: matches use the made-up music'); }
+  { const f = G + '/sounds/lampblack-boss-scenes.mp3'; if (fs.existsSync(f)) ok('the scenes file is the one FILMS was cut for', fs.statSync(f).size === 485302); else console.log('no scenes file yet: the scenes use sounds from the match'); }
   console.log(bad.length ? 'FAIL ' + bad.join(', ') : 'sounds ok, ' + used.length + ' effects'); process.exit(bad.length ? 1 : 0);
 })();
