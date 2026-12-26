@@ -14,6 +14,7 @@
     if (w.hp) out.push(`${pct(w.hp)} of standard health.`);
     if (w.rise) out.push(`Each gets up once a normal wave with ${pct(w.rise)} health; no rising in sudden death.`);
     if (w.cost) out.push(`Fighters cost ${pct(w.cost)} of standard price.`);
+    if (w.quick) out.push(`Quick matches pay them ${pct(w.quick)} of the usual oil.`);
     if (w.dmg) out.push(`Deal ${pct(w.dmg)} of standard damage.`);
     if (w.rage) out.push(`Heavy fighters gain ${pct(w.rage)} damage per hit taken, up to ${pct(w.rageMax)} each wave. Ground fire, hammer slams and shields. Only ${pct(w.flyers)} damage to flyers.`);
     if (w.helper) out.push('Swarm the roof with cheap fighters. Toll Ringers raise temporary helpers; Wax Nurses trade health for revivals. Beware boss sweeps.');
