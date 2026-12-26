@@ -138,6 +138,49 @@
     };
     return m;
   }
+  // The robots: hard metal and paint. aMt.x says what a part is made of (0 rubber, 1 paint, 2 bare steel, 3 polished), plus .4 on cut edges, where the paint chips off first.
+  function robot(RIG) {
+    const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, uniforms());
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + RIG + '\nvarying vec4 vGl; varying vec3 vPo, vRx, vRy;')
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal; vec3 rigP = position; rig(rigP, objectNormal);')
+        .replace('#include <begin_vertex>', `vec3 transformed = rigP; vPo = position; vec3 ex = vec3(1.,0.,0.), ey = vec3(0.,1.,0.), tmp = position; rig(tmp, ex); tmp = position; rig(tmp, ey);
+          #ifdef USE_INSTANCING
+            mat3 im = mat3(instanceMatrix); ex = im * ex; ey = im * ey;
+          #endif
+          vRx = normalMatrix * ex; vRy = normalMatrix * ey; vGl.w = abs((modelMatrix * instanceMatrix * vec4(rigP, 1.)).z + 26.) - 15.; // how far out of the tollgate`)
+        .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec4(aK.w, iAnim.w, aMt.x, 0.);');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGl; varying vec3 vRx, vRy; float sM;' + PARS + `
+          // What the metal sees: black roofs below, a band of fire along the horizon, cold smoke above, and the low sun.
+          vec3 forge(vec3 n, vec3 v, float r) {
+            vec3 d = (vec4(reflect(-v, n), 0.) * viewMatrix).xyz; float w = .04 + r * .55, up = d.y;
+            vec3 c = mix(vec3(.05,.045,.055), vec3(.34,.33,.40), smoothstep(-w, w, up)); c = mix(c, vec3(.17,.18,.25), smoothstep(.25 - w, .95 + w, up));
+            c += vec3(1.05,.50,.20) * exp(-pow((up - .06) / (.10 + r * .34), 2.)) * (.45 + .55 * smoothstep(-.5, .8, -d.z)) * (1. - r * .45);
+            return c + vec3(1.5,1.1,.75) * pow(max(0., dot(d, normalize(vec3(8.,11.,6.5)))), mix(90., 5., sqrt(r))) * (1. - r * .8); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal), no = vec3(dot(n0, rx), dot(n0, ry), dot(n0, rz)); vec2 q = facet(no);
+          float kind = floor(vGl.z + .05), cut = step(.2, vGl.z - kind), paint = step(abs(kind - 1.), .5), steel = step(abs(kind - 2.), .5), slick = step(2.5, kind), lum = dot(diffuseColor.rgb, vec3(.33));
+          vec4 st = texture2D(tStreak, q.yx * vec2(3.1, 1.7)), gr = texture2D(tGrit, q * 1.3), big = texture2D(tGrit, q * .43 + .37), fine = texture2D(tGrit, q * 4.7 + .13); // brush marks run upright, like the rain that made them
+          float wear = gr.a * .45 + fine.a * .55, chip = paint * smoothstep(.0, .03, wear - mix(.74, .52, cut)), low = smoothstep(.6, 0., vPo.y), run = smoothstep(.56, .40, st.a) * smoothstep(.55, .38, big.a);
+          float grime = clamp(smoothstep(.50, .34, big.a) * .20 + run * .16 + low * smoothstep(.75, .35, gr.a) * .5 + max(0., -no.y) * .3, 0., .8) * (1. - slick) * (1. - vGl.x);
+          vec3 bare = mix(vec3(.52,.51,.51), vec3(.34,.18,.10), smoothstep(.46, .40, big.a) * .8);
+          diffuseColor.rgb *= mix(1., .9 + (fine.a - .5) * .3 + (st.a - .5) * mix(.12, .7, steel), 1. - vGl.x); diffuseColor.rgb = mix(diffuseColor.rgb, bare, chip * .9);
+          diffuseColor.rgb = mix(diffuseColor.rgb * mix(1., 1.3, paint * (1. - vGl.x)), vec3(.15,.12,.10), grime); // soot, mud and what drips down
+          sM = max(max(steel * .8, chip * .7), slick * smoothstep(.2, .5, lum)) * (1. - grime * .7); sN = ((st.xy * 2. - 1.).yx * mix(.05, .3, steel) + (fine.xy * 2. - 1.) * (.10 + chip * .4) + (gr.xy * 2. - 1.) * .10) * (1. - slick);
+          sR = clamp(mix(mix(mix(.95, .42, paint), .36, steel), .10, slick) + ((fine.b - .7) * .35 + grime * .45) * (1. - slick) - chip * .06, .08, 1.); sF = mix(.045, .75, sM);`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sM * .75;')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(rx, ry, rz) * (sT * sN.x + sB * sN.y));')
+        .replace('#include <aomap_fragment>', SHADE.replace('float ao = mix(1.,', 'float ao = .15 + .85 * mix(1.,'))
+        .replace('#include <output_fragment>', `vec3 v = normalize(vViewPosition); float gz = 1. - max(0., dot(v, normal)), f5 = gz * gz * gz * gz * gz, rim = pow(1. - abs(dot(v, n0)), 3.);
+          vec3 F = mix(vec3(sF), diffuseColor.rgb * 1.5, sM); F += (1. - F) * f5 * (1. - sR * .7);
+          vec3 back = mix(vec3(.16,.21,.30), vec3(.95,.44,.20), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz))));
+          outgoingLight += forge(normal, v, sR) * F * mix(.35, 1., ao) + back * rim * .5 * mix(.5, 1., ao);
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * 1.1), vGl.x); outgoingLight = mix(outgoingLight, vec3(1.,.97,.9), vGl.y * .42);
+          outgoingLight = mix(vec3(.09,.02,.02), outgoingLight, smoothstep(-.7, .5, vGl.w)); // they come out of the dark behind the tollgate\n#include <output_fragment>`);
+    };
+    return m;
+  }
   // The canal's surface: clear when you look down into it, a mirror when you look along it.
   function water() {
     const U = uniforms(); return new T.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, uniforms: { tWater: U.tWater, tMirror: U.tMirror, mirrorOn: U.mirrorOn, time: U.time, aoRes: U.aoRes },
@@ -206,5 +249,5 @@
     off() { uniforms().aoOn.value = 0; }
   }
 
-  root.Surface = { maps, city, water, fire, figure, figureDepth, plainDepth, Occlusion, uniforms };
+  root.Surface = { maps, city, water, fire, figure, robot, figureDepth, plainDepth, Occlusion, uniforms };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

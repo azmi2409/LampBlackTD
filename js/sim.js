@@ -85,7 +85,7 @@
       mender: [{ name: 'Small Offering', desc: 'Rescues cost half as much of the Nurse’s health.', cost: 0.1 }, { name: 'Fresh Wax', desc: 'Rescued fighters return at 65% health.', hp: 0.65 }]
     },
     glass: {
-      gun: [{ name: 'Long Lens', desc: 'Beam reaches three tiles farther.', beamReach: 3.9 }, { name: 'Focal Point', desc: 'First machine in each beam takes 75% more damage.', first: 1.75 }],
+      gun: [{ name: 'Long Lens', desc: 'Beam reaches three tiles farther.', beamReach: 3.9 }, { name: 'Focal Point', desc: 'First robot in each beam takes 75% more damage.', first: 1.75 }],
       guard: [{ name: 'Silver Back', desc: 'Return 55% of damage taken.', reflect: 0.55 }, { name: 'Window Shelter', desc: 'Nearby allies take 10% less damage.', shelter: 1 }]
     },
     night: {
@@ -97,7 +97,7 @@
   const pathOf = f => f.path ? PATHS[f.people][f.type][f.path - 1] : basePath;
   const reach = f => f.type === 'burst' && PEOPLES[f.people].aura ? pathOf(f).rad || PEOPLES[f.people].aura.rad : FIGHTERS[f.type].range + (FIGHTERS[f.type].shot ? PEOPLES[f.people].reach || 0 : 0) + (pathOf(f).beamReach || 0);
 
-  // The Tally: collection machines. Stats are for wave 1 and grow by HP_GROW / DMG_GROW.
+  // The Tally ran the city until it woke up. These are its robots. Stats are for wave 1 and grow by HP_GROW / DMG_GROW.
   const FOES = {
     tick:    { name: 'Tallytick',  hp: 62,  dmg: 6,  cd: 1.0, range: 0.5, speed: 2.5, plate: 0, r: 0.32, bite: 9 },
     runner:  { name: 'Writ Runner', hp: 105, dmg: 10, cd: 1.1, range: 0.6, speed: 2.9, plate: 0, r: 0.38, bite: 13 },
@@ -122,7 +122,7 @@
     { u: [['runner', 6]], trait: 'Quick', tip: 'They close in fast. Put a Guard in front.' },
     { u: [['eye', 6]], trait: 'Flyers', tip: 'Guards and Breakers can\'t reach them.' },
     { u: [['shutter', 6]], trait: 'Plated', tip: 'Small hits bounce off. Heavy hits don\'t.' },
-    { u: [['bailiff', 1], ['tick', 6]], trait: 'Boss', tip: 'One huge machine with a sweeping hit.' },
+    { u: [['bailiff', 1], ['tick', 6]], trait: 'Boss', tip: 'One huge robot with a sweeping hit.' },
     { u: [['runner', 9], ['tick', 5]], trait: 'Quick', tip: 'A fast rush from the tollgate.' },
     { u: [['stamp', 10]], trait: 'Shooters', tip: 'They stop and shoot from range.' },
     { u: [['tick', 20]], trait: 'Swarm', tip: 'Bursters shine here.' },

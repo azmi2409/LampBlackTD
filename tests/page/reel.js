@@ -1,6 +1,6 @@
 const ROOT=require('path').join(__dirname,'../..');
 // node reel.js W H boss[,boss2] out.png [people]: a contact sheet of one scene, a picture every 0.55 s
-const {make}=require('./shot.js'),{PNG}=require('pngjs'),fs=require('fs');const G=ROOT+'/js/';require(G+'sim.js');require(G+'ai.js');for(const f of['surface','light','models','world','wet','reel','view'])require(G+f+'.js');
+const {make}=require('./shot.js'),{PNG}=require('pngjs'),fs=require('fs');const G=ROOT+'/js/';require(G+'sim.js');require(G+'ai.js');for(const f of['surface','light','models','robots','world','wet','reel','view'])require(G+f+'.js');
 const [,,W,H,who,out,people]=process.argv;const w=+W,h=+H,o=make(w,h),v=new View(o.canvas,{context:o.gl});v.resize(w,h,{x:0,y:60,w,h:h*.6},1);v.focus('mine',true);
 const S=Sim.solo(42,'normal',people||'night');v.world.dress(S.players.map(p=>p.people));S.players[0].ai='hard';const types=who.split(','),wave={bailiff:5,eviction:10,auditor:15}[types[0]];
 while(!(S.wave===wave&&S.phase==='battle')&&S.phase!=='over'){AI.drive(S);Sim.step(S);S.events.length=0}
