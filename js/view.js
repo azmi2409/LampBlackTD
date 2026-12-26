@@ -102,8 +102,8 @@
       if (!['mine', 'ally', 'rival1', 'rival2'].includes(name)) return this.fitTo(name, 0);
       const tall = this.rect.h > this.rect.w * 1.05; let g;
       // How much of the path to show; the tiles start at GRID_Y. On small screens the tiles come first: nothing walks the path while you build.
-      const ahead = this.rect.phone ? this.rect.battle ? [4.6, 5.6] : [8] : tall ? [-0.5, 1.5, 3.5, 5.5] : [2.6, 4.6, 6.4];
-      for (const y0 of ahead) { g = this.fitTo(name, y0, tall); const px = C.CELL * this.h / (2 * Math.tan(this.cam.fov * Math.PI / 360) * g.d); if (px >= 46) break; }
+      const ahead = this.rect.phone ? this.rect.battle ? [2.6, 3.4, 4.2, 5, 5.8] : [8] : tall ? [-0.5, 1.5, 3.5, 5.5] : [2.6, 4.6, 6.4];
+      for (const y0 of ahead) { g = this.fitTo(name, y0, tall); const px = C.CELL * this.h / (2 * Math.tan(this.cam.fov * Math.PI / 360) * g.d); if (px >= (this.rect.phone ? 44 : 46)) break; }
       return g;
     }
     fitTo(name, y0, tall) { // closest camera that keeps the chosen place inside the free part of the screen
@@ -112,7 +112,7 @@
       if (lane != null) {
         const phone = this.rect.phone, side = phone ? 4.25 : 4.5, back = phone ? 0.3 : tall ? 1.3 : 0.6;
         for (const x of [-side, side]) for (const y of [y0, C.GRID_Y + C.ROWS * C.CELL + back]) pts.push(W.toWorld(lane, x, y));
-        if (phone && this.rect.battle) pts.push(W.toWorld(lane, 0, 6).setY(1.4)); // boxes sit right above the roof: keep the heads in front of the first row clear of them
+        if (phone && this.rect.battle) pts.push(W.toWorld(lane, 0, y0).setY(1.4)); // boxes sit right above the roof: keep the heads in front of the first row clear of them
         pitch = tall ? 0.98 : 0.86; if (lane > 1) yaw = Math.PI;
       } else {
         const team = name === 'core2' ? 1 : 0, c = W.corePos(team), s = team ? -1 : 1; if (team) yaw = Math.PI;
