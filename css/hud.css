@@ -1,0 +1,134 @@
+/* What you see during a match. Top: the two lamps with the clock between them, and the few buttons. Top left: the wave, what beats it, and the waves after it.
+   Bottom: your oil, what it buys, and Start wave. The same two arrows mean strong and weak everywhere: here, on the cards and over the roof. */
+#cores, #info, #views, #viewB, #tools button { background: var(--cream); }
+
+/* ---- the lamps and the clock ---- */
+#top { position: absolute; top: 8px; left: 8px; right: 8px; display: grid; grid-template-columns: 1fr minmax(0, 600px) 1fr; gap: 8px; align-items: start; pointer-events: none; }
+#top > * { pointer-events: auto; }
+#cores { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px; align-items: center; height: 52px; padding: 0 14px; border-radius: 12px; }
+#clock { display: grid; justify-items: center; white-space: nowrap; line-height: 1.15; }
+#clock b { font: 400 20px/1.1 'Saira Stencil One', Impact, sans-serif; }
+#clock span { font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#clock.hurry span { color: #ff8a78; font-weight: 700; }
+.core { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 6px; font-size: 13px; line-height: 1.2; }
+.core > span { color: var(--soft); white-space: nowrap; } .core .sm { display: none; }
+.core b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.core i { flex: 1 0 100%; height: 8px; margin-top: 4px; border-radius: 4px; background: #453a3c; overflow: hidden; display: flex; }
+.core u { display: block; height: 100%; width: 100%; border-radius: 4px; background: var(--us); transition: width .3s; } .us i { justify-content: flex-end; } /* both bars burn down toward the clock */
+.them u { background: var(--blue); }
+.core.low b { color: #ff8a78; } .core.low i { box-shadow: 0 0 0 2px #ff8a78; }
+.core.bump { animation: bump .35s; }
+@keyframes bump { 30% { transform: translateX(-4px) scale(1.03); } 60% { transform: translateX(3px); } }
+#tools { grid-column: 3; justify-self: end; display: flex; gap: 6px; }
+#tools button { width: 46px; min-height: 46px; padding: 0; display: grid; place-items: center; font-size: 17px; }
+#tools svg { width: 24px; fill: currentColor; }
+
+/* ---- the wave ---- */
+.glyph { display: inline-grid; place-items: center; width: 20px; height: 20px; font: 700 14px/1 system-ui, sans-serif; color: var(--element, var(--soft)); }
+.advantage { color: #b8d98a; } .disadvantage { color: #ff8a5a; }
+#info { position: absolute; top: 8px; left: 8px; width: 318px; border-radius: 12px; overflow: hidden; }
+#nextUp { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: center; width: 100%; padding: 8px; border-radius: 12px 12px 0 0; background: none; text-align: left; font-weight: 500; font-size: 13px; line-height: 1.3; }
+#nextUp canvas { width: 64px; height: 64px; border-radius: 9px; }
+#nextUp .tx > * { display: block; } #nextUp b { font-size: 15px; line-height: 1.2; margin: 1px 0 2px; } #nextWhen, #nextTip { font-style: normal; color: var(--soft); }
+#advice { margin-top: 3px; } #advice .element { font-size: inherit; }
+#wavePreview { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); }
+#wavePreview li { display: flex; align-items: center; justify-content: center; gap: 3px; height: 30px; font-size: 13px; } #wavePreview li + li { border-left: 1px solid var(--line); }
+#wavePreview b { font-variant-numeric: tabular-nums; color: var(--soft); font-weight: 500; } #wavePreview .boss { color: #ff8a78; } #wavePreview .boss b { color: inherit; font-weight: 700; } #wavePreview svg { width: 16px; fill: currentColor; }
+.sudden #info { box-shadow: inset 0 0 0 1px #ff8a5a; }
+
+/* ---- where you look, and what just happened ---- */
+#views { position: absolute; right: 8px; display: flex; gap: 2px; bottom: calc(var(--dock, 230px) + 12px); border-radius: 12px; padding: 3px; }
+#views button { background: none; min-height: 44px; padding: 0 11px; font-size: 14px; border-radius: 9px; } #views button.on { background: var(--ink); color: var(--night); }
+#viewB { display: none; position: absolute; right: 8px; bottom: calc(var(--dock, 230px) + 8px); min-height: 38px; padding: 0 12px; font-size: 13px; }
+#toasts { position: absolute; top: 72px; left: 0; right: 0; display: grid; justify-items: center; gap: 6px; pointer-events: none; padding: 0 12px; }
+#toasts p { margin: 0; background: var(--ink); color: var(--night); padding: 8px 14px; border-radius: 12px; font-weight: 700; font-size: 14px; text-align: center; animation: drop .25s; }
+#toasts p.bad { background: var(--red); color: #fff; } #toasts p.good { background: var(--good); color: #fff; }
+
+/* ---- the panel. Oil, tabs and Start wave stay put; only what is under them scrolls. They share the cards' six columns. ---- */
+#dock { position: absolute; left: 50%; bottom: 0; width: min(880px, calc(100% - 16px)); transform: translateX(-50%); max-height: 54%; display: flex; flex-direction: column; background: var(--cream); border-radius: 16px 16px 0 0; padding: 8px 8px 0; }
+#dockBody { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+#tabs { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+#purse { display: flex; flex-direction: column; justify-content: center; padding: 0 8px; white-space: nowrap; line-height: 1.1; } #purse b { font: 400 25px/1 'Saira Stencil One', Impact, sans-serif; color: var(--lit); font-variant-numeric: tabular-nums; } #purse span { font-size: 13px; color: var(--soft); }
+#purse.short { animation: bump .35s; } #purse.short b { color: #ff8a78; }
+#tabs .seg { grid-column: span 3; } #tabs .seg button { color: var(--soft); min-height: 48px; } #tabs .seg [aria-selected=true] { color: var(--night); }
+#go { --beaten: 0; grid-column: 5 / -1; padding: 0 6px; background: var(--lit); color: var(--night); font-size: 16px; }
+#go.wait { color: var(--ink); opacity: 1; background: linear-gradient(90deg, #4d5a45 calc(var(--beaten) * 100%), var(--cream2) 0); } /* in a fight it fills up as the wave is beaten */
+#bossCountdown { font-size: 14px; padding: 0 4px 8px; } #bossCountdown b { color: #ff8a78; }
+
+.drop { width: .72em; height: .94em; margin-right: .28em; fill: currentColor; vertical-align: -.06em; }
+.cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .raids { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 6px 4px 8px; text-align: center; background: var(--cream2); font-size: 14px; line-height: 1.2; }
+.card canvas { width: 68px; height: 68px; border-radius: 9px; }
+.card span { display: block; } .card i { font-style: normal; display: block; } .card .job { font-size: 13px; font-weight: 500; color: var(--soft); } .card em { font-style: normal; }
+.card b { display: block; margin-top: 3px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.card .signs { position: absolute; top: 6px; left: 6px; display: grid; gap: 1px; } .card .glyph { display: grid; }
+.card .fit { position: absolute; top: 5px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #b8d98a; color: var(--night); font: 700 15px/1 system-ui, sans-serif; } .card .fit.disadvantage { background: #ff8a5a; }
+.card.on { background: var(--lit); color: var(--night); } .card.on .job, .card.on .glyph { color: inherit; }
+.card.poor:not(.on) canvas { filter: saturate(.25) brightness(.72); } .card.poor:not(.on) b { color: #ff9d8c; } .card.poor:not(.on) .name { color: var(--soft); }
+.battle #panel.fight .cards { display: none; } /* nobody can be placed during a fight, so the roof gets the room */
+#panel { display: flex; flex-direction: column; justify-content: space-between; }
+.talk { display: flex; gap: 8px; align-items: center; margin-top: 8px; } .battle .fight .talk { margin-top: 0; } .talk p { flex: 1; } .talk button { background: var(--cream2); padding: 0 12px; }
+#say { margin: 0 0 0 4px; font-size: 14px; line-height: 1.35; }
+.talk .seg { flex: none; grid-template-columns: 1fr 1fr; } .talk .seg button { background: none; padding: 0 14px; } .talk .who [aria-pressed=true] { background: var(--blue); color: #1a0f14; }
+
+/* one fighter, or the pumps */
+.one { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: center; } .one canvas { width: 96px; height: 96px; border-radius: 12px; }
+.one h2 { margin: 0; font: 400 21px/1.1 'Saira Stencil One', Impact, sans-serif; } .one p { margin: 4px 0 0; font-size: 14px; } .pick .who { color: var(--soft); margin: 2px 0 8px; }
+.pips { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: .1em; } .pips i { width: 12px; height: 7px; border-radius: 2px; background: var(--line); } .pips .on { background: var(--lit); }
+.stats { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 0 28px; margin: 0; } .stats dt { font-size: 13px; color: var(--soft); } .stats dd { margin: 0; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; } .stats ins { text-decoration: none; color: #b8d98a; font-weight: 500; font-size: 14px; } .stats ins::before { content: '→ '; color: var(--soft); }
+.skill { margin: 8px 4px 0; font-size: 14px; line-height: 1.35; }
+.row { display: flex; gap: 6px; margin-top: 8px; } .row button { flex: 1 1 auto; background: var(--cream2); padding: 0 8px; } .row .main { background: var(--lit); color: var(--night); flex: 2 1 auto; } .row .main:disabled { background: var(--cream2); color: var(--soft); opacity: 1; }
+.path-options { min-width: 0; margin: 8px 0 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .path-options legend { padding: 0 4px 6px; font-weight: 700; font-size: 14px; }
+.path-options button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; text-align: left; background: var(--lit); color: var(--night); padding: 8px 12px; } .path-options small { grid-row: 2; font-weight: 500; font-size: 13px; line-height: 1.3; } .path-options em { grid-column: 2; grid-row: 1 / 3; font-style: normal; font-size: 16px; }
+.path-options button:disabled { background: var(--cream2); color: var(--soft); opacity: 1; }
+
+/* the boss you choose */
+#bossPanel { margin-bottom: 8px; } #bossPanel h3 { margin: 0 4px 6px; font-size: 14px; } .boss-effect { display: none; }
+.boss-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.boss-options button { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; align-items: center; padding: 7px 10px 7px 6px; text-align: left; background: var(--cream2); }
+.sigil { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--cream); color: var(--element); font: 700 21px/1 system-ui, sans-serif; }
+.boss-options b { color: var(--element); } .boss-options small, .boss-options em { display: block; font: 500 13px/1.3 Barlow, system-ui, sans-serif; } .boss-options em { color: var(--soft); }
+.boss-options [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--element); background: #403536; }
+
+/* ---- not wide enough for three columns on top ---- */
+@media (max-width: 1240px) { #top { grid-template-columns: minmax(0, 1fr) auto; } #cores { grid-column: 1; } #tools { grid-column: 2; } #info { top: 68px; } }
+@media (max-width: 1240px) and (min-width: 641px) and (min-height: 521px) { #info { display: flex; width: auto; max-width: calc(100% - 16px); } #nextUp { width: auto; max-width: 400px; } #nextTip { display: none !important; } #wavePreview { border: 0; } #wavePreview li { flex-direction: column; height: 100%; width: 42px; border-left: 1px solid var(--line); } }
+
+/* ---- a phone upright. Every row is as low as a thumb allows, so the tiles stay big. ---- */
+@media (max-width: 640px) {
+  #top { top: 6px; left: 6px; right: 6px; gap: 6px; } #cores { height: 46px; gap: 10px; padding: 0 10px; } #tools { gap: 4px; } #tools button { width: 42px; min-height: 46px; } #tools #sound, #tools #help { display: none; }
+  #clock b { font-size: 16px; } #clock span { font-size: 13px; } .core { font-size: 12px; } .core .lg { display: none; } .core .sm { display: inline; } .core b { font-size: 13px; } .core i { height: 7px; margin-top: 3px; }
+  #views { display: none; } #viewB { display: block; right: 6px; }
+  #info { top: 58px; left: 6px; right: 6px; width: auto; height: 46px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  #nextUp { grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 4px; min-height: 0; border-radius: 12px; } #nextUp canvas { width: 38px; height: 38px; } #nextUp .tx > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #nextUp b { font-size: 13px; margin: 0; } #nextWhen, #nextUp #nextTip { display: none; } #advice { margin: 1px 0 0; font-size: 12px; }
+  #wavePreview { grid-template-columns: repeat(4, 25px); border: 0; } #wavePreview li { flex-direction: column; gap: 0; height: 46px; font-size: 11px; line-height: 13px; border-left: 1px solid var(--line); } #wavePreview li:nth-child(5) { display: none; } #wavePreview .glyph { height: 17px; } #wavePreview svg { width: 15px; margin: 1px 0; }
+  .sudden #info { height: auto; min-height: 46px; grid-template-columns: 1fr; } .sudden #nextUp #nextTip { display: block; white-space: normal; font-size: 12px; line-height: 1.25; }
+  #toasts { top: auto; bottom: calc(var(--dock, 230px) + 52px); }
+
+  #dock { left: 0; right: 0; width: auto; transform: none; max-height: 52dvh; padding: 6px 6px 0; border-radius: 14px 14px 0 0; }
+  #tabs { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; } #purse { min-width: 62px; padding: 0 4px; } #purse b { font-size: 21px; } #purse span { font-size: 11px; } #tabs .seg, #go { grid-column: auto; } #tabs .seg button { min-height: 44px; font-size: 13px; padding: 0; } #go { min-width: 92px; padding: 0 8px; font-size: 14px; }
+  #panel { min-height: 122px; } .extra #panel.fight, .battle #panel.fight { min-height: 0; } /* the three tabs are equally tall, so the tabs stay under the thumb */
+  .cards, .raids { gap: 4px; } .card { gap: 0; padding: 4px 1px 5px; font-size: 12px; } .card canvas { width: 42px; height: 42px; } .card b { margin-top: 1px; font-size: 14px; } .card .job { font-size: 12px; color: var(--ink); } .card.on .job { color: inherit; } .fight .card .name, .fight .card em { display: none; } .raids .card .job { color: var(--soft); font-size: 11px; }
+  .card .signs { top: 2px; left: 2px; } .card .glyph { width: 15px; height: 15px; font-size: 12px; } .card .fit { top: 2px; right: 2px; width: 17px; height: 17px; font-size: 12px; }
+  .talk { margin-top: 6px; } #say { font-size: 12px; min-height: 32px; } .talk button { min-height: 36px; font-size: 13px; } .talk .seg button { min-height: 36px; padding: 0 9px; } .extra #panel.fight .talk { display: none; } .battle.extra #panel.fight .talk { display: flex; }
+  #bossCountdown { font-size: 12px; padding-bottom: 5px; } #bossPanel { margin-bottom: 6px; } #bossPanel h3 { font-size: 12px; margin-bottom: 4px; } .boss-options { gap: 4px; } .boss-options button { grid-template-columns: 26px minmax(0, 1fr); gap: 6px; padding: 4px; } .sigil { width: 26px; height: 32px; border-radius: 7px; font-size: 17px; } .boss-options b { font-size: 13px; } .boss-options em { font-size: 11px; line-height: 1.15; } .boss-options small { display: none; } .boss-effect { display: block; margin: 4px 4px 0; font-size: 12px; line-height: 16px; }
+  .one { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; } .one canvas { width: 56px; height: 56px; } .one h2 { font-size: 17px; } .one p { font-size: 12px; margin-top: 2px; } .pick .who { margin: 0; } .pick .one { gap: 0 10px; } .pick .one > div { display: contents; } .pick .one canvas { grid-row: 1 / 3; } .pick .one h2 { align-self: end; } .pick .who { align-self: start; } .pick .stats { grid-column: 1 / -1; margin-top: 6px; }
+  .stats { gap: 0 14px; } .stats dt { font-size: 11px; } .stats dd { font-size: 13px; } .stats ins { font-size: 12px; } .skill { font-size: 12px; margin-top: 5px; } .row { margin-top: 6px; gap: 4px; } .row button { font-size: 14px; }
+  .path-options { margin-top: 5px; gap: 4px; } .path-options legend { font-size: 12px; padding-bottom: 4px; } .path-options button { padding: 6px 8px; } .path-options small { font-size: 11px; } .path-options em { font-size: 14px; }
+}
+@media (max-width: 360px) { #cores { gap: 7px; padding: 0 7px; } #tools button { width: 38px; } #purse { min-width: 54px; } #tabs .seg button { font-size: 12px; } #go { min-width: 78px; font-size: 13px; padding: 0 4px; } #wavePreview { grid-template-columns: repeat(3, 25px); } #wavePreview li:nth-child(4) { display: none; } }
+
+/* ---- a phone on its side: the panel is a column on the right, the wave a narrow box on the left ---- */
+@media (max-height: 520px) and (min-width: 560px) {
+  #dock { left: auto; right: 0; top: 0; bottom: 0; width: 330px; transform: none; border-radius: 16px 0 0 16px; max-height: none; }
+  #tabs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #tabs .seg { grid-column: 1 / -1; grid-row: 2; } #tabs .seg button { min-height: 44px; font-size: 14px; } #go { grid-column: auto; }
+  #top { right: 338px; grid-template-columns: minmax(0, 1fr) auto; } #cores { grid-column: 1; height: 46px; gap: 10px; padding: 0 10px; } #clock b { font-size: 16px; } #clock span { font-size: 13px; } .core { font-size: 12px; } .core .lg { display: none; } .core .sm { display: inline; } #tools { grid-column: 2; } #tools button { width: 44px; } #tools #sound, #tools #help { display: none; }
+  #views { display: none; } #viewB { display: block; right: 338px; bottom: 8px; } #toasts { right: 338px; top: auto; bottom: 10px; }
+  #info { display: block; top: 62px; width: 138px; right: auto; } #nextUp { display: block; padding: 7px 8px; font-size: 12px; } #nextUp canvas, #nextUp #nextTip { display: none; } #nextUp b { font-size: 13px; } #advice { white-space: normal; }
+  #wavePreview { grid-template-columns: repeat(4, 1fr); } #wavePreview li { flex-direction: column; gap: 0; height: 36px; font-size: 11px; line-height: 13px; } #wavePreview li:nth-child(5) { display: none; }
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .raids { grid-template-columns: repeat(2, minmax(0, 1fr)); } .card { font-size: 12px; padding: 5px 2px 6px; gap: 2px; } .card canvas { width: 46px; height: 46px; } .fight .card .name, .fight .card em { display: none; } .card .job { font-size: 12px; } .card b { margin-top: 0; font-size: 14px; }
+  .boss-options button { grid-template-columns: 1fr; justify-items: start; gap: 3px; padding: 6px; } .boss-options small { display: none; } .sigil { width: 28px; height: 28px; font-size: 17px; } .boss-effect { display: block; margin: 6px 4px 0; font-size: 12px; }
+  .talk { flex-wrap: wrap; } .talk p { flex: 1 0 100%; } .raid .talk .seg { flex: 1; }
+  .one { grid-template-columns: 52px minmax(0, 1fr); gap: 10px; } .one canvas { width: 52px; height: 52px; } .one h2 { font-size: 17px; } .pick .one { gap: 0 10px; } .pick .one > div { display: contents; } .pick .one canvas { grid-row: 1 / 3; } .pick .who { margin: 0; } .pick .stats { grid-column: 1 / -1; margin-top: 6px; } .stats { gap: 4px 18px; grid-template-columns: repeat(2, auto); } .stats dd { font-size: 14px; } .row { flex-wrap: wrap; } .path-options { grid-template-columns: 1fr; }
+}
+@media (max-height: 520px) and (min-width: 560px) and (max-width: 779px) { #info { display: flex; width: auto; max-width: calc(100% - 346px); } #wavePreview { display: none; } #nextWhen { display: none !important; } }

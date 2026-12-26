@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Saira+Stencil+One&display=swap">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/hud.css">
 </head>
 <body class="menu loading">
 <div id="load">
@@ -28,32 +29,33 @@
 <canvas id="stage" aria-label="The rooftops. Tap a tile to place or pick a fighter, drag to look around, pinch to zoom."></canvas>
 
 <header id="top">
-  <div id="clock"><b id="waveNo">Wave 1 of 25</b><span id="phase">Build time 0:45</span></div>
   <div id="cores">
-    <div class="core us"><span>Your lamp</span><i><u id="coreA"></u></i><b id="coreAn">2000</b></div>
-    <div class="core them"><span>Rival lamp</span><i><u id="coreB"></u></i><b id="coreBn">2000</b></div>
+    <div class="core us" aria-label="Your lamp"><span class="lg">Your lamp</span><span class="sm">You</span><b id="coreAn">2000</b><i><u id="coreA"></u></i></div>
+    <div id="clock"><b id="waveNo">Wave 1/25</b><span id="phase">Build 0:45</span></div>
+    <div class="core them" aria-label="Rival lamp"><b id="coreBn">2000</b><span class="lg">Rival lamp</span><span class="sm">Rivals</span><i><u id="coreB"></u></i></div>
   </div>
   <nav id="tools" aria-label="Game controls">
-    <button id="viewB" aria-label="Change what you look at">View: You</button>
-    <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <button id="speed" aria-label="Game speed">1×</button>
+    <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <button id="sound" aria-label="Sound on" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wv" d="M14.5 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12"/></svg></button>
     <button id="help" aria-label="How to play">?</button>
   </nav>
 </header>
 <div id="info">
-  <div id="purse" title="Oil now, and what each wave pays you"><b id="oil">0</b><span id="income">+0 a wave</span></div>
-  <button id="nextUp" aria-haspopup="dialog"><canvas id="nextPic" width="88" height="88"></canvas><span class="tx"><b id="nextName"></b><span id="nextTip"></span></span></button>
+  <button id="nextUp" aria-haspopup="dialog"><canvas id="nextPic" width="112" height="112"></canvas><span class="tx"><i id="nextWhen">Next wave</i><b id="nextName"></b><span id="nextTip"></span><span id="advice"></span></span></button>
+  <ol id="wavePreview" aria-label="The waves after this one"></ol>
 </div>
-<div id="wavePreview" aria-label="Lane preview and next five waves"></div>
 <div id="roofShards" aria-label="Viewed roof shards"></div>
 <div id="toasts" aria-live="polite"></div>
 <nav id="views" aria-label="Look at">
   <button data-v="mine" class="on">You</button><button data-v="ally">Juno</button><button data-v="core">Lamp</button><button data-v="rival1">Orrin</button><button data-v="rival2">Vesper</button>
 </nav>
 
+<button id="viewB" aria-label="Change what you look at">You</button>
+
 <section id="dock" aria-label="Spend your oil">
   <div id="tabs">
+    <div id="purse" title="Oil now, and what each wave pays you"><b id="oil">0</b><span id="income">+0 a wave</span></div>
     <div class="seg" role="tablist"><button role="tab" data-t="fight" aria-selected="true">Fighters</button><button role="tab" data-t="mill">Pumps</button><button role="tab" data-t="raid">Raiders</button></div>
     <button id="go">Start wave</button>
   </div>
