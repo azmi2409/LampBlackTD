@@ -145,9 +145,19 @@ Sound is on by default. Browsers keep a page silent until someone presses someth
 
 `CFG.AGGRO` says how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground. They go farther only for a robot that gets past the row in front of them (`PASS`), or one that hits them or a fighter close by (`HELP`). Ranged fighters answer shooters: when one hits anybody on their roof, Gunners and Bursters with nothing in range walk up until they can shoot back. Menders stay with the wounded.
 
-### Four real players later
+### Online matches
 
-Run `sim.js` on one host, set `ai: null` for the seats people take, send each person's commands to the host with their player id, and send back the state. `game.js` assumes seat 0 (`ME`), and `view.cell` picks tiles on lane 0.
+Two to four friends can share a match from a room code. Computer players take the empty seats. The code is here, but the button **With friends** only shows once `HOME` in `js/online.js` holds a match server's address, or when you open the game from your own computer or network.
+
+The server ([`server/`](server/README.md), written in Blood) knows nothing about the rules. It puts everyone's moves in one order and gives each a time a little ahead. Every browser runs `sim.js` and `ai.js` on that same list, so all of them work out the same match. After each wave they compare a fingerprint of it.
+
+- `js/match.js` the shared match: takes the list, keeps time with the server, and makes your own view of it, in which you are always seat 0. That is why `game.js` and `view.js` hardly know about it. Your own moves show at once and are confirmed a moment later.
+- `js/net.js` the connection: it comes back by itself after a drop or a reload, with your seat.
+- `js/online.js` the room and the one line about the connection during a match.
+
+If you change the rules, keep to `+ - * /`, `Math.sqrt`, `min`, `max`, `abs` and rounding. Browsers may round `Math.hypot`, `**` and sines differently in the last digit, and one digit is enough to end up in two different matches. `tests/online.js` checks this. Players with different versions of the rules can't share a room.
+
+Online there is no pause, no 2× or 3× and no boss scenes, because each of them would stop or change one player's clock.
 
 ## Tests
 
@@ -162,9 +172,10 @@ node tests/balance.js 8 normal normal
 - `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
 - `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound files.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
+- `tests/online.js` the shared match: the rules' math, harmless names and moves, the view from every seat, and four seats with uneven lines and reloads that must stay equal. With a server's address it plays whole matches through it: `node tests/online.js ws://localhost:8123/ws 10`.
 - `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard|all] [seed offset] [kiln|glass|night|due|all]` plays full matches. `node tests/balance.js 20 normal all 0 all` runs 20 per people per difficulty. Add `--quick` for 15 waves or `--json` for match times, shard, element and path counts, and team wins by first boss outcome. Sudden-death times include the last build. Set `CFG.EQUALIZE` to `false` in `js/sim.js` to compare keeping the lead.
 
-`tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. It needs packages, and a display such as Xvfb on Linux:
+`tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. `tests/page/online.js` has a phone page and a computer page play together through a match server on this computer. It needs packages, and a display such as Xvfb on Linux:
 
 ```
 npm install --no-save three@0.149.0 jsdom pngjs gl

@@ -1,0 +1,273 @@
+namespace lampblack
+
+// Lampblack's match server: one loop owns every socket. `rooms.blood` decides, this file moves the bytes.
+// Usage: lampblack [PORT] [DIR] [SITES] [GRACE_MS] [any|own] [TICK_MS]
+//   DIR holds the log of every running match, so a restart carries on with them.
+//   SITES are the pages that may connect, as "https://a.example,https://b.example", or "*" for all.
+//   GRACE_MS is how long a dropped player has before a computer player takes over.
+//   "any" also listens for other computers. Leave it out behind a proxy.
+//   TICK_MS is 50. Only tests use another value, to play matches faster than real time.
+const LISTENER: u64 = 0xffff_fffeu64
+const MAX_TX: u64 = 1_048_576u64
+const MAX_PER_SECOND: u64 = 40u64
+const MAX_CONNS: u64 = 4000u64
+const HELLO_NS: u64 = 10_000_000_000u64
+const HI_NS: u64 = 5_000_000_000u64
+const SILENT_NS: u64 = 25_000_000_000u64
+const MAX_MISSES: u64 = 10u64
+
+enum Phase { Free, Hello, Open }
+
+struct Conn { rx: std.bytes.Bytes, tx: std.bytes.Bytes, off: u64 = 0, phase: Phase = Phase.Free, heard: u64 = 0, ws: WsPeer, want: bool = false, shut: bool = false, dead: bool = false, second: u64 = 0, count: u64 = 0, misses: u64 = 0 }
+
+struct Stats { bad: u64 = 0, ticks: u64 = 0, late_max: u64 = 0, moves: u64 = 0, splits: u64 = 0 }
+
+struct Net { fds: Vec<Option<std.os.Fd>>, conns: Vec<Conn>, free: Vec<u64>, poller: std.sys.Poller }
+
+priv fn soft(e: std.sys.IoError) -> bool {
+    if e.kind is std.sys.IoKind.WouldBlock { return true }
+    let c = http.errno_of(e)
+    c == std.os.EAGAIN || c == std.os.EINTR
+}
+
+priv fn blank() -> Conn { Conn { rx: std.bytes.Bytes.new(), tx: std.bytes.Bytes.new(), ws: WsPeer.new() } }
+
+priv fn frame_text(text: str) -> std.bytes.Bytes { http.ws_encode_frame(true, http.WS_OPCODE_TEXT, std.bytes.of_str(text), .None) }
+
+priv fn header(head: str, name: str) -> str {
+    for line in head.split("\r\n") {
+        let .Ok(at) = (try line.find(":")) else { continue }
+        if std.text.eq_ignore_ascii_case(line[0..at].trim(), name) { return line[at + 1..line.len()].trim().clone() }
+    }
+    ""
+}
+
+priv fn arg(i: u64, other: str) -> str needs { std.sys.Env } { std.sys.Env.arg(i) ?? other.clone() }
+
+priv fn site_ok(sites: str, origin: str) -> bool {
+    if sites == "*" { return true }
+    for s in sites.split(",") { if s.trim() == origin { return true } }
+    false
+}
+
+priv fn queue(mut net: Net, slot: u64, bytes: [u8]) {
+    if slot >= net.conns.len() || net.conns[slot].dead || !(net.conns[slot].phase is Phase.Open) { return }
+    // A reader this slow would only grow our memory: drop it, and let it come back.
+    if net.conns[slot].tx.len() + bytes.len() > MAX_TX { net.conns[slot].dead = true; return }
+    net.conns[slot].tx.push_bytes(bytes)
+}
+
+priv fn flush(mut net: Net, slot: u64) needs { std.sys.Net, std.sys.Poll } {
+    while net.conns[slot].off < net.conns[slot].tx.len() {
+        let off = net.conns[slot].off
+        let empty: [u8; 0] = []
+        let got = if net.fds[slot] is .Some(fd) {
+            match (try std.sys.Net.send_vectored2(fd, net.conns[slot].tx.view_range(off, net.conns[slot].tx.len()), empty)) {
+                .Ok(n) => n
+                .Err(e) => { if !soft(e) { net.conns[slot].dead = true }; 0u64 }
+            }
+        } else { 0u64 }
+        if got == 0 { break }
+        net.conns[slot].off += got
+    }
+    let left = net.conns[slot].off < net.conns[slot].tx.len()
+    if !left { net.conns[slot].tx.clear(); net.conns[slot].off = 0 }
+    if left != net.conns[slot].want {
+        let how = if left { std.sys.Interest.of(.Readable).with(.Writable) } else { std.sys.Interest.of(.Readable) }
+        if net.fds[slot] is .Some(fd) { let _ = try std.sys.Poll.modify_fd(mut net.poller, fd.borrow(), std.sys.Token { raw: slot }, how) }
+        net.conns[slot].want = left
+    }
+    if !left && net.conns[slot].shut { net.conns[slot].dead = true }
+}
+
+priv fn log_path(dir: str, id: str) -> str { "$dir/$id.log" }
+
+/// Writes the log, then sends. A line that a browser has seen is always in the log.
+priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats) needs { std.sys.Fs, std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+    let n = 0u64
+    while n < w.rows.len() {
+        // Rows of one room that follow each other go out in one write.
+        let id = w.rows[n].id.clone()
+        let text = ""
+        while n < w.rows.len() && w.rows[n].id == id { text.push(w.rows[n].text); text.push("\n"); n += 1 }
+        let file = std.sys.Fs.open(log_path(dir, id), std.sys.OpenHow.Append)?
+        defer std.sys.Fs.close_quiet(move file)
+        std.sys.Fs.write_all(file, std.bytes.of_str(text))?
+    }
+    w.rows.clear()
+    for id in w.drop { let _ = try std.sys.Fs.remove(log_path(dir, id)) }
+    w.drop.clear()
+    for id in w.keep { st.splits += 1; let _ = try std.sys.Fs.rename(log_path(dir, id), "$dir/$id-$now.split") }
+    w.keep.clear()
+    for o in w.out { queue(mut net, o.slot, frame_text(o.text).view_of()) }
+    for o in w.out { if o.slot < net.conns.len() && !(net.conns[o.slot].phase is Phase.Free) { flush(mut net, o.slot) } }
+    w.out.clear()
+}
+
+priv fn hello(mut net: Net, slot: u64, w: World, sites: str, st: Stats) {
+    let n = net.conns[slot].rx.len()
+    let end = std.bytes.find(net.conns[slot].rx.view_of(), 0, n, b"\r\n\r\n")
+    if end >= n { if n > 8192 { net.conns[slot].dead = true }; return }
+    let head = std.bytes.to_str(net.conns[slot].rx.view_range(0, end)) ?? ""
+    net.conns[slot].rx.consume(end + 4)
+    if head.starts_with("GET /ws ") && site_ok(sites, header(head, "origin")) {
+        let accept = http.websocket_accept_key(header(head, "sec-websocket-key"))
+        if accept.len() > 0 {
+            net.conns[slot].tx.push_str("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n")
+            net.conns[slot].phase = Phase.Open
+            return
+        }
+    }
+    let ok = head.starts_with("GET /ok ")
+    let body = if ok {
+        let rooms = 0u64
+        let live = 0u64
+        let people = 0u64
+        for r in w.rooms { if r.live { rooms += 1; people += r.here(); if r.on { live += 1 } } }
+        "{\"ok\":true,\"rooms\":$rooms,\"matches\":$live,\"players\":$people,\"moves\":${st.moves},\"splits\":${st.splits},\"bad\":${st.bad},\"ticks\":${st.ticks},\"late_max_us\":${st.late_max / 1000}}"
+    } else { "" }
+    let status = if ok { "200 OK" } else { "404 Not Found" }
+    net.conns[slot].tx.push_str("HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${body.len()}\r\nConnection: close\r\n\r\n$body")
+    net.conns[slot].shut = true
+}
+
+priv fn drop_conn(mut net: Net, mut w: World, slot: u64, now: u64) needs { std.sys.Net, std.sys.Poll } {
+    if net.conns[slot].phase is Phase.Free { return }
+    let was = std.mem.replace<Option<std.os.Fd>>(mut net.fds[slot], .None)
+    if move was is .Some(fd) {
+        let _ = try std.sys.Poll.deregister_fd(mut net.poller, fd.borrow())
+        std.sys.Net.close_quiet(move fd)
+    }
+    w.lost(slot, now)
+    net.conns[slot] = blank()
+    net.free.push(slot)
+}
+
+/// Text from one connection: too many, too long or not JSON, and it is closed.
+priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st: Stats) needs { std.sys.Random } fails { std.os.Errno } {
+    let second = now / 1_000_000_000
+    if net.conns[slot].second != second { net.conns[slot].second = second; net.conns[slot].count = 0 }
+    net.conns[slot].count += 1
+    if net.conns[slot].count > MAX_PER_SECOND { net.conns[slot].dead = true; st.bad += 1; return }
+    let msg = std.json.decode<In>(text) catch { std.json.Bad { .. } => { net.conns[slot].dead = true; st.bad += 1; return } }
+    if msg.k == "cmd" { st.moves += 1 }
+    let dice: Vec<u8> = if msg.k == "new" || msg.k == "join" || msg.k == "go" { std.sys.Random.bytes(24)? } else { [] }
+    if !w.hear(slot, msg, now, dice.view_of()) { net.conns[slot].dead = true; st.bad += 1 }
+    // Someone trying out codes gets a few tries for each connection.
+    if (msg.k == "join" || msg.k == "back") && w.place(slot) is .None {
+        net.conns[slot].misses += 1
+        if net.conns[slot].misses >= MAX_MISSES { net.conns[slot].shut = true }
+    }
+}
+
+priv fn close_net(move net: Net) needs { std.sys.Net, std.sys.Poll } {
+    let Net { fds, poller, .. } = move net
+    Vec.drain_with<Option<std.os.Fd>>(move fds) { move f => if move f is .Some(fd) { std.sys.Net.close_quiet(move fd) } }
+    let _ = try std.sys.Poll.close(mut poller)
+}
+
+/// Every match that was running when the server stopped.
+priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for e in std.sys.Fs.list(dir)? {
+        if !e.name.ends_with(".log") { continue }
+        let path = "$dir/${e.name}"
+        let raw = std.sys.Fs.read_text(path) ?? ""
+        if !w.restore(raw, now) { let _ = try std.sys.Fs.remove(path); continue }
+        // The last row may have been cut off; what follows starts on a row of its own.
+        let id = w.rooms[w.rooms.len() - 1].id.clone()
+        w.rows.push(Row { id: move id, text: "" })
+    }
+}
+
+priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError, std.os.Errno }
+{
+    std.sys.Fs.make_dir_all(dir)?
+    let w = World.new()
+    restore_all(mut w, dir, std.sys.Clock.now())?
+    let bind = if any { 0u32 } else { 0x7f00_0001u32 }
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(bind), port), std.sys.ListenOptions { backlog: 4096 })?
+    defer std.sys.Net.close_quiet(move listener)
+    std.sys.Net.set_nonblocking(listener, true)?
+    let net = Net { fds: Vec.new_linear<Option<std.os.Fd>>(), conns: [], free: [], poller: std.sys.Poll.open()? }
+    defer close_net(move net)
+    std.sys.Poll.register_fd(mut net.poller, listener.borrow(), std.sys.Token { raw: LISTENER }, std.sys.Interest.of(.Readable))?
+    let st = Stats {}
+    let events: Vec<std.sys.PollEvent> = []
+    let texts: Vec<str> = []
+    std.sys.Stdio.eprintln("ready port=$port matches=${w.rooms.len()}")
+    let due = std.sys.Clock.now() + step
+    let greet = std.sys.Clock.now() + HI_NS
+    while true {
+        let before = std.sys.Clock.now()
+        let _ = std.sys.Poll.wait(mut net.poller, mut events, .Some(if due > before { due - before } else { 0 }))?
+        let now = std.sys.Clock.now()
+        for e in events {
+            let slot = e.token.raw
+            if slot == LISTENER {
+                for _ in 0..512 {
+                    let fd = match (try std.sys.Net.accept_nonblocking(listener)) { .Ok(f) => move f, .Err(_) => break }
+                    if net.conns.len() - net.free.len() >= MAX_CONNS { std.sys.Net.close_quiet(move fd); continue }
+                    let at = match (try net.free.pop()) {
+                        .Ok(i) => { let old = std.mem.replace<Option<std.os.Fd>>(mut net.fds[i], .Some(move fd)); if move old is .Some(x) { std.sys.Net.close_quiet(move x) }; i }
+                        .Err(_) => { net.fds.push_linear(.Some(move fd)); net.conns.push(blank()); net.conns.len() - 1 }
+                    }
+                    net.conns[at].phase = Phase.Hello
+                    net.conns[at].heard = now
+                    let ok = if net.fds[at] is .Some(f) { (try std.sys.Poll.register_fd(mut net.poller, f.borrow(), std.sys.Token { raw: at }, std.sys.Interest.of(.Readable))) is .Ok(_) } else { false }
+                    if !ok { net.conns[at].dead = true }
+                }
+                continue
+            }
+            if slot >= net.conns.len() || net.conns[slot].phase is Phase.Free || net.conns[slot].dead { continue }
+            if e.readable || e.hangup || e.error {
+                let got = if net.fds[slot] is .Some(fd) {
+                    match (try std.sys.Net.recv_upto(fd, mut net.conns[slot].rx, 16_384)) {
+                        .Ok(n) => n.to_i64()
+                        .Err(x) => if soft(x) { -1i64 } else { 0i64 }
+                    }
+                } else { 0i64 }
+                if got == 0 { net.conns[slot].dead = true }
+                if net.conns[slot].phase is Phase.Hello { hello(mut net, slot, w, sites, st) }
+                if net.conns[slot].phase is Phase.Open && !net.conns[slot].shut {
+                    if got > 0 { net.conns[slot].heard = now }
+                    texts.clear()
+                    net.conns[slot].ws.feed(mut net.conns[slot].rx, mut net.conns[slot].tx, mut texts)
+                    for text in texts { if !net.conns[slot].dead && !net.conns[slot].shut { take(mut net, mut w, slot, text, now, mut st)? } }
+                    if net.conns[slot].ws.closing { net.conns[slot].shut = true }
+                    settle_out(mut net, mut w, dir, now, mut st)?
+                }
+            }
+            if !(net.conns[slot].phase is Phase.Free) { flush(mut net, slot) }
+        }
+        let clock = std.sys.Clock.now()
+        if clock >= due {
+            let late = clock - due
+            st.ticks += 1
+            if late > st.late_max { st.late_max = late }
+            // After a long stop the clock moves on from here; it never races to catch up.
+            due = if late > 1_000_000_000 { clock + step } else { due + step }
+            w.tick(clock, grace)
+        }
+        if clock >= greet {
+            greet = clock + HI_NS
+            let hi = frame_text("{\"k\":\"hi\"}")
+            for slot in 0..net.conns.len() { if net.conns[slot].phase is Phase.Open { queue(mut net, slot, hi.view_of()); flush(mut net, slot) } }
+        }
+        for slot in 0..net.conns.len() {
+            let quiet = if clock > net.conns[slot].heard { clock - net.conns[slot].heard } else { 0 }
+            let stale = (net.conns[slot].phase is Phase.Hello && quiet > HELLO_NS) || (net.conns[slot].phase is Phase.Open && quiet > SILENT_NS)
+            if net.conns[slot].dead || stale { drop_conn(mut net, mut w, slot, clock) }
+        }
+        settle_out(mut net, mut w, dir, clock, mut st)?
+    }
+}
+
+pub fn main() fails { std.sys.IoError, std.os.Errno } {
+    provide { std.sys.Host } {
+        let port = (std.num.parse_u64(arg(0, "8123")) ?? 8123).to_u16()
+        let grace = (std.num.parse_u64(arg(3, "30000")) ?? 30000) * 1_000_000
+        let step = std.num.max(std.num.parse_u64(arg(5, "50")) ?? 50, 1) * 1_000_000
+        run(port, arg(1, "data"), arg(2, "*"), grace, arg(4, "") == "any", step)?
+    }
+}

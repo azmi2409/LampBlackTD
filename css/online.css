@@ -1,0 +1,21 @@
+/* Playing with friends: the room, and one line about the connection during a match. */
+#online { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%; border-radius: 20px 20px 0 0; padding: 18px 18px 0; }
+#online .acts { position: sticky; bottom: 0; background: var(--cream); padding: 6px 0 max(16px, env(safe-area-inset-bottom, 0px)); }
+#online label { display: grid; gap: 4px; font-weight: 700; } #online input { width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--cream2); color: var(--ink); font: 500 17px/1 Barlow, system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
+#online input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; } #online input::placeholder { color: #8d8076; }
+#makeB { width: 100%; margin: 12px 0 18px; }
+#joinForm { display: flex; gap: 8px; align-items: end; } #joinForm label { flex: 1; } #joinB { min-height: 48px; padding: 0 22px; background: var(--cream2); } #roomCode { text-transform: uppercase; letter-spacing: .16em; font-weight: 700 !important; }
+#online .note { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--cream2); font-weight: 700; font-size: 14px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.code { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; } .code small { display: block; color: var(--soft); font-size: 13px; } .code strong { font: 400 44px/1 'Saira Stencil One', Impact, sans-serif; letter-spacing: .08em; color: var(--lit); -webkit-user-select: text; user-select: text; } #shareB { background: var(--cream2); min-height: 48px; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; } .sides h3 { margin: 0 0 6px; font-size: 14px; color: var(--us); } .sides section + section h3 { color: #e08aad; }
+.sides ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .sides li { min-height: 60px; border-radius: 12px; background: var(--cream2); }
+.sides li:not(.free) { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px; } .sides canvas { width: 44px; height: 44px; border-radius: 9px; } .sides b, .sides small { display: block; } .sides b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sides small { font-size: 13px; line-height: 1.25; font-weight: 500; color: var(--soft); }
+.sides .own { box-shadow: inset 0 0 0 2px var(--lit); } .sides .off { opacity: .6; } .sides .free { background: none; box-shadow: inset 0 0 0 1px var(--line); } .sides .free button { width: 100%; min-height: 60px; height: 100%; padding: 6px 10px; background: none; text-align: left; }
+#roomKin, #roomLen { display: grid; gap: 6px; margin-bottom: 8px; } #roomKin { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; background: var(--cream2); border-radius: 12px; } #roomKin button { background: none; padding: 0 4px; } #roomKin [aria-checked=true] { background: var(--ink); color: var(--night); }
+#roomLen { grid-template-columns: 1fr 1fr; } #roomLen button { background: var(--cream2); padding: 9px; text-align: left; } #roomLen small { display: block; margin-top: 4px; font-weight: 500; color: var(--soft); } #roomLen [aria-checked=true] { box-shadow: inset 0 0 0 2px var(--lit); opacity: 1; }
+#friends { white-space: nowrap; padding: 0 10px; }
+#wire { position: absolute; top: calc(68px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 1; margin: 0; padding: 7px 14px; border-radius: 12px; background: var(--ink); color: var(--night); font-weight: 700; font-size: 14px; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.online #speed, .online #pause { display: none; }
+@media (min-width: 900px) and (min-height: 620px) { #online { left: 32px; right: auto; bottom: auto; top: 50%; transform: translateY(-50%); width: 440px; border-radius: 24px; max-height: calc(100% - 32px); padding: 26px 26px 0; } }
+@media (max-height: 520px) and (min-width: 560px) { #online { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 20px 0 0 20px; } }
+@media (max-width: 640px) { #wire { top: 112px; } }

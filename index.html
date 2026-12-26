@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Saira+Stencil+One&display=swap">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/hud.css">
+<link rel="stylesheet" href="css/online.css">
 </head>
 <body class="menu loading">
 <div id="load">
@@ -46,6 +47,7 @@
   <ol id="wavePreview" aria-label="The waves after this one"></ol>
 </div>
 <div id="roofShards" aria-label="Viewed roof shards"></div>
+<p id="wire" role="status" hidden></p>
 <div id="toasts" aria-live="polite"></div>
 <nav id="views" aria-label="Look at">
   <button data-v="mine" class="on">You</button><button data-v="ally">Juno</button><button data-v="core">Lamp</button><button data-v="rival1">Orrin</button><button data-v="rival2">Vesper</button>
@@ -79,8 +81,9 @@
   <div id="mode" role="radiogroup" aria-label="Rivals"><button role="radio" data-m="easy">Gentle</button><button role="radio" data-m="normal">Fair</button><button role="radio" data-m="hard">Fierce</button></div>
   <div id="length" role="radiogroup" aria-label="Match length"><button role="radio" data-waves="25">Full · 25 waves<small>About 30 minutes</small></button><button role="radio" data-waves="15">Quick · 15 waves<small>About 17–20 minutes</small></button></div>
   <p class="rule"><b>Hold your roof.</b> Place fighters, pump oil and raid rivals. Every fifth wave, choose a boss. Beat every boss on your roof to win a sun shard. Bind it to a job for good. After your final wave, both lamps refill for sudden death. Special fighters choose a permanent path at level 3.</p>
-  <div class="acts"><button id="play" class="big" disabled>Lighting up…</button><button id="resume" class="plain" hidden>Continue</button></div>
+  <div class="acts"><button id="play" class="big" disabled>Lighting up…</button><button id="friends" class="plain" hidden>With friends</button><button id="resume" class="plain" hidden>Continue</button></div>
 </main>
+<div id="online" class="sheet" aria-label="Play with friends" hidden></div>
 
 <div id="over" class="sheet" hidden></div>
 <div id="paused" hidden><div class="sheet" id="pauseCard"></div></div>

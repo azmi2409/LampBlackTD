@@ -1,6 +1,6 @@
 /* Computer players. They see the same state and send the same commands as a person.
    AI.next(S, pid) returns one command, or null when done for now. */
-(function (root) {
+(function players(root) {
   'use strict';
   const Sim = root.Sim || require('./sim.js');
   const { CFG, FIGHTERS, FOES, WAVES } = Sim;
@@ -184,6 +184,6 @@
       if (c) Sim.command(S, p.id, c);
     }
   }
-  root.AI = { next, drive, worth, STYLE };
+  root.AI = { text: players.toString(), next, drive, worth, STYLE };
   if (typeof module !== 'undefined') module.exports = root.AI;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

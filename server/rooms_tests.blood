@@ -1,0 +1,184 @@
+namespace lampblack
+
+priv const S: u64 = 1_000_000_000u64
+
+priv fn dice(n: u64) -> Vec<u8> { std.rand.stream_bytes(n, 24) }
+priv fn ask(k: str) -> In { In { k: k.clone(), v: "v1", name: "Dina", people: "night" } }
+priv fn text_for(w: World, slot: u64) -> str { let s = ""; for o in w.out { if o.slot == slot { s.push(o.text); s.push("\n") } }; move s }
+
+/// Two people in a room: slot 1 in seat 0, slot 2 in seat 2.
+priv fn pair() -> World {
+    let w = World.new()
+    assert w.hear(1, ask("new"), S, dice(1).view_of())
+    let id = w.rooms[0].id.clone()
+    assert w.hear(2, In { room: move id, ..ask("join") }, S, dice(2).view_of())
+    move w
+}
+priv fn playing() -> World {
+    let w = pair()
+    assert w.hear(1, ask("go"), S, dice(3).view_of())
+    w.out.clear()
+    move w
+}
+priv fn ticks(mut w: World, n: u64, from: u64) { for i in 0..n { w.tick(from + i * 50_000_000, 30 * S) } }
+
+test "a room has a code, and the second player sits across" {
+    let w = pair()
+    assert w.rooms.len() == 1 && w.rooms[0].id.len() == 5 && w.rooms[0].here() == 2
+    assert w.rooms[0].seats[2].used && !w.rooms[0].seats[1].used && w.rooms[0].host() == 0
+    assert w.rooms[0].seats[0].key.len() == 32 && w.rooms[0].seats[0].key != w.rooms[0].seats[2].key
+    let key = w.rooms[0].seats[0].key.clone()
+    assert !text_for(w, 2).contains(key)
+}
+
+test "wrong code, other rules, a full room and a running match are turned away" {
+    let w = pair()
+    let id = w.rooms[0].id.clone()
+    w.out.clear()
+    let _ = w.hear(3, In { room: "ZZZZZ", ..ask("join") }, S, dice(4).view_of())
+    assert text_for(w, 3).contains("gone")
+    let _ = w.hear(4, In { room: id.clone(), v: "v2", ..ask("join") }, S, dice(4).view_of())
+    assert text_for(w, 4).contains("version")
+    for slot in 5..7 { let _ = w.hear(slot, In { room: id.clone(), ..ask("join") }, S, dice(slot).view_of()) }
+    let _ = w.hear(8, In { room: id.clone(), ..ask("join") }, S, dice(8).view_of())
+    assert text_for(w, 8).contains("full")
+    let p = playing()
+    let _ = p.hear(9, In { room: p.rooms[0].id.clone(), ..ask("join") }, S, dice(9).view_of())
+    assert text_for(p, 9).contains("started")
+}
+
+test "only the host starts, and not alone" {
+    let w = World.new()
+    let _ = w.hear(1, ask("new"), S, dice(1).view_of())
+    let _ = w.hear(1, ask("go"), S, dice(1).view_of())
+    assert !w.rooms[0].on
+    let p = pair()
+    let _ = p.hear(2, ask("go"), S, dice(1).view_of())
+    assert !p.rooms[0].on
+    let _ = p.hear(1, ask("go"), S, dice(1).view_of())
+    assert p.rooms[0].on && p.rooms[0].lines.len() == 1
+}
+
+test "a move gets a time ahead, and everyone gets the same line" {
+    let w = playing()
+    ticks(mut w, 10, S)
+    w.out.clear()
+    w.rows.clear()
+    let _ = w.hear(2, In { s: "{}", ..ask("cmd") }, S, dice(1).view_of())
+    assert text_for(w, 1) == text_for(w, 2) && w.rows.len() == 1 && w.rows[0].text == w.rooms[0].lines[1]
+    let line = std.json.decode<Line>(w.rooms[0].lines[1])?
+    assert line.t == 10 + LEAD && line.p == 2 && line.k == "cmd"
+}
+
+test "after half a minute a computer player sits in, and the player gets the seat back with what was missed" {
+    let w = playing()
+    let id = w.rooms[0].id.clone()
+    let key = w.rooms[0].seats[2].key.clone()
+    w.lost(2, 2 * S)
+    ticks(mut w, 5, 31 * S)
+    assert !w.rooms[0].seats[2].bot
+    ticks(mut w, 5, 33 * S)
+    assert w.rooms[0].seats[2].bot && w.rooms[0].lines.len() == 2
+    w.out.clear()
+    let _ = w.hear(7, In { k: "back", v: "v1", room: id.clone(), key: "0000", n: 0 }, 40 * S, dice(1).view_of())
+    assert text_for(w, 7).contains("gone") && w.place(7) is .None
+    let _ = w.hear(8, In { k: "back", v: "v1", room: id.clone(), key: move key, n: 1 }, 40 * S, dice(1).view_of())
+    assert !w.rooms[0].seats[2].bot && w.rooms[0].lines.len() == 3
+    let got = text_for(w, 8)
+    assert got.contains("\"k\":\"bot\"") && got.contains("\"k\":\"back\"") && !got.contains("\"k\":\"start\"") && got.contains("\"k\":\"now\"")
+}
+
+test "someone who leaves is replaced at once and can't come back" {
+    let w = playing()
+    let _ = w.hear(2, ask("out"), S, dice(1).view_of())
+    assert w.rooms[0].on && w.rooms[0].seats[2].bot && w.rooms[0].seats[2].key == ""
+    w.out.clear()
+    let _ = w.hear(6, In { k: "back", v: "v1", room: w.rooms[0].id.clone(), key: "" }, S, dice(1).view_of())
+    assert w.place(6) is .None
+}
+
+test "equal ends finish the match, and different fingerprints stop it and keep its log" {
+    let w = playing()
+    let _ = w.hear(1, In { h: "abc", w: 3, ..ask("fp") }, S, dice(1).view_of())
+    let _ = w.hear(2, In { h: "abc", w: 3, ..ask("fp") }, S, dice(1).view_of())
+    let _ = w.hear(1, In { h: "end1", ..ask("end") }, S, dice(1).view_of())
+    assert w.rooms[0].on
+    let _ = w.hear(2, In { h: "end1", ..ask("end") }, S, dice(1).view_of())
+    assert !w.rooms[0].on && w.drop.len() == 1 && w.keep.len() == 0 && w.rooms[0].here() == 2
+    let p = playing()
+    let _ = p.hear(1, In { h: "abc", w: 3, ..ask("fp") }, S, dice(1).view_of())
+    let _ = p.hear(2, In { h: "abd", w: 3, ..ask("fp") }, S, dice(1).view_of())
+    assert !p.rooms[0].on && p.keep.len() == 1 && p.drop.len() == 0 && text_for(p, 1).contains("split")
+}
+
+test "a restart carries on from the log, even with its last row cut off" {
+    let w = playing()
+    ticks(mut w, 23, S)
+    let _ = w.hear(2, In { s: "{\"k\":\"mill\"}", ..ask("cmd") }, S, dice(1).view_of())
+    w.lost(2, 2 * S)
+    ticks(mut w, 2, 40 * S)
+    let raw = ""
+    // `playing` leaves the first two rows in place.
+    for row in w.rows { raw.push(row.text); raw.push("\n") }
+    let a = World.new()
+    assert a.restore(raw, 5 * S)
+    assert a.rooms[0].on && a.rooms[0].hold && a.rooms[0].tick == w.rooms[0].tick && a.rooms[0].lines.len() == w.rooms[0].lines.len()
+    for i in 0..w.rooms[0].lines.len() { assert a.rooms[0].lines[i] == w.rooms[0].lines[i] }
+    assert a.rooms[0].seats[2].bot && a.rooms[0].seats[0].key == w.rooms[0].seats[0].key
+    let b = World.new()
+    assert b.restore(raw[0..raw.len() - 9].clone(), 5 * S)
+    assert b.rooms[0].tick + BEAT >= a.rooms[0].tick
+    let c = World.new()
+    assert !c.restore("", S) && !c.restore("nonsense\n{}", S) && c.rooms.len() == 0
+}
+
+test "after a restart the match waits for the others, but not for long" {
+    let w = playing()
+    let raw = ""
+    for row in w.rows { raw.push(row.text); raw.push("\n") }
+    let a = World.new()
+    assert a.restore(raw, S)
+    let _ = a.hear(4, In { k: "back", v: "v1", room: a.rooms[0].id.clone(), key: a.rooms[0].seats[0].key.clone() }, 2 * S, dice(1).view_of())
+    ticks(mut a, 100, 2 * S)
+    assert a.rooms[0].tick == 0
+    ticks(mut a, 100, 10 * S)
+    assert a.rooms[0].tick == 100
+}
+
+test "empty rooms close, and a seat in a waiting room is freed" {
+    let w = pair()
+    w.lost(2, S)
+    w.tick(30 * S, 30 * S)
+    assert w.rooms[0].seats[2].used
+    w.tick(62 * S, 30 * S)
+    assert !w.rooms[0].seats[2].used && w.rooms[0].live
+    w.lost(1, 70 * S)
+    w.tick(200 * S, 30 * S)
+    assert !w.rooms[0].live
+    let _ = w.hear(5, ask("new"), 201 * S, dice(9).view_of())
+    assert w.rooms.len() == 1 && w.rooms[0].live
+}
+
+test "random messages never trap and never let a stranger in" (seed: u64) {
+    let r = std.rand.seeded(seed)
+    let w = World.new()
+    let kinds: Vec<str> = ["new", "join", "back", "sit", "kin", "len", "go", "out", "cmd", "fp", "end", "hi", "?", ""]
+    let now = S
+    for _ in 0..6000 {
+        now += r.below(400_000_000)
+        let slot = r.below(12)
+        let some = r.below(std.num.max(w.rooms.len(), 1))
+        let real = some < w.rooms.len() && r.below(4) > 0
+        let room = if real { w.rooms[some].id.clone() } else { "ABCDE" }
+        let key = if real && r.below(2) == 0 { w.rooms[some].seats[r.below(4)].key.clone() } else { "00ff" }
+        let msg = In { k: kinds[r.below(kinds.len())].clone(), room: move room, key: move key, v: if r.below(9) == 0 { "" } else { "v1" }, name: if r.below(9) == 0 { "" } else { "Dina" }, people: "night", s: "{}", h: if r.below(40) == 0 { "x" } else { "same" }, n: r.below(40), p: r.below(6), w: r.below(60) }
+        let _ = w.hear(slot, msg, now, dice(r.next()).view_of())
+        if r.below(6) == 0 { w.lost(slot, now) }
+        w.tick(now, 3 * S)
+        w.out.clear()
+        w.rows.clear()
+        for i in 0..w.places.len() {
+            if w.places[i] is .Some(at) { let (a, b) = at; assert w.rooms[a].live && w.rooms[a].seats[b].slot is .Some(q) && q == i }
+        }
+    }
+}

@@ -2,8 +2,12 @@
    The whole match is one plain JSON object (S). It changes only through
    Sim.command(S, playerId, cmd) and Sim.step(S), so four real players can
    later send commands to one host. S.events is a throwaway list for the view. */
-(function (root) {
+(function rules(root) {
   'use strict';
+
+  // Browsers may round Math.hypot and ** differently in the last digit, and online every browser has to work out the very same match.
+  // Square roots, sums and products are exact to the same digit everywhere, so distances and powers use only those.
+  const away = (x, y) => Math.sqrt(x * x + y * y), raise = (n, times) => { let v = 1; for (let i = 0; i < times; i++) v *= n; return v; };
 
   const CFG = {
     DT: 0.05, COLS: 6, ROWS: 7, CELL: 1.3, GRID_Y: 8.5, END_Y: 20.4, HALF_W: 3.9,
@@ -146,7 +150,7 @@
   ];
   const HP_GROW = 1.17, DMG_GROW = 1.12, LATE = 1.06;
 
-  const hpScale = w => HP_GROW ** Math.min(14, w - 1) * LATE ** Math.max(0, w - 15), dmgScale = w => DMG_GROW ** Math.min(14, w - 1) * LATE ** Math.max(0, w - 15);
+  const hpScale = w => raise(HP_GROW, Math.min(14, w - 1)) * raise(LATE, Math.max(0, w - 15)), dmgScale = w => raise(DMG_GROW, Math.min(14, w - 1)) * raise(LATE, Math.max(0, w - 15));
   const plateScale = w => 1 + (w - 1) * 0.16;
   const raidCost = (type, w) => Math.round(RAIDERS[type].cost * (1 + (w - 1) * 0.16) / 5) * 5;
   const millCost = p => CFG.MILL_COST + CFG.MILL_STEP * p.mills;
@@ -336,7 +340,7 @@
   const SWARM = ['runner', 'tick', 'shutter', 'eye', 'stamp'];
   function swarm(S) {
     const size = CFG.SWARM_SIZE + S.swarm++;
-    const scale = CFG.SWARM_GROW ** (S.swarm - 1);
+    const scale = raise(CFG.SWARM_GROW, S.swarm - 1);
     for (const p of S.players) for (let i = 0; i < size; i++) {
       const type = SWARM[i % SWARM.length];
       const u = makeFoe(S, p.id, type, S.wave, null);
@@ -439,7 +443,7 @@
       let other = null, distance = FX.Thunder.range;
       for (const o of S.units) {
         if (o.f || o.dead || o.run || o === t || o.lane !== t.lane) continue;
-        const gap = Math.hypot(o.x - t.x, o.y - t.y);
+        const gap = away(o.x - t.x, o.y - t.y);
         if (gap <= distance) { other = o; distance = gap; }
       }
       if (other) hurt(S, other, base, src, 'jump');
@@ -455,7 +459,7 @@
       const who = PEOPLES[t.people];
       if (who.rage) t.rage = Math.min(who.rageMax, t.rage + who.rage);
       d *= 1 - power(t, 'Rock') * FX.Rock.cut;
-      if (who.shelter) for (const o of S.units) if (o.f && !o.dead && o !== t && o.lane === t.lane && o.type === 'guard' && pathOf(o).shelter && Math.hypot(o.x - t.x, o.y - t.y) <= who.shelter.rad) { d *= 1 - who.shelter.cut; break; }
+      if (who.shelter) for (const o of S.units) if (o.f && !o.dead && o !== t && o.lane === t.lane && o.type === 'guard' && pathOf(o).shelter && away(o.x - t.x, o.y - t.y) <= who.shelter.rad) { d *= 1 - who.shelter.cut; break; }
       const block = Math.min(t.shield, d); t.shield -= block; d -= block;
     } else if (src.f && defOf(t).fly) d *= PEOPLES[src.people]?.flyers || 1;
     t.hp -= d;
@@ -467,7 +471,7 @@
     emit(S, { e: 'hit', id: t.id, by, element: src.element });
     if (t.f && src && !src.f && src.id) {
       const shooter = !!defOf(src).shot;
-      for (const o of S.units) if (o.f && !o.dead && o.lane === t.lane && (FIGHTERS[o.type].shot ? shooter && !FIGHTERS[o.type].heal : Math.min(Math.hypot(o.x - t.x, o.y - t.y), Math.hypot(cellX(o.c) - cellX(t.c), cellY(o.r0) - cellY(t.r0))) <= CFG.HELP)) { o.call = src.id; o.callT = S.battleT + CFG.HELP_TIME; }
+      for (const o of S.units) if (o.f && !o.dead && o.lane === t.lane && (FIGHTERS[o.type].shot ? shooter && !FIGHTERS[o.type].heal : Math.min(away(o.x - t.x, o.y - t.y), away(cellX(o.c) - cellX(t.c), cellY(o.r0) - cellY(t.r0))) <= CFG.HELP)) { o.call = src.id; o.callT = S.battleT + CFG.HELP_TIME; }
     }
     if (t.f && t.type === 'guard' && t.lvl >= 3 && ++t.hits % FIGHTERS.guard.lash.every === 0) {
       emit(S, { e: 'steam', lane: t.lane, x: t.x, y: t.y });
@@ -479,7 +483,7 @@
     for (const u of S.units) {
       if (u.dead || u.lane !== src.lane || u.f === src.f || u.run > 0) continue;
       if (groundOnly && defOf(u).fly) continue;
-      if (Math.hypot(u.x - x, u.y - y) <= rad + u.r) { if (slow) u.slow = FIGHTERS.burst.slow; hurt(S, u, primary && u !== primary ? dmg * (PEOPLES[src.people]?.slam?.mult || CFG.AROUND) : dmg, src, by); }
+      if (away(u.x - x, u.y - y) <= rad + u.r) { if (slow) u.slow = FIGHTERS.burst.slow; hurt(S, u, primary && u !== primary ? dmg * (PEOPLES[src.people]?.slam?.mult || CFG.AROUND) : dmg, src, by); }
     }
   }
   function raiseHelper(S, t, spec) {
@@ -487,7 +491,7 @@
     for (const f of S.units) {
       if (!f.f || f.dead || f.lane !== t.lane) continue;
       if (f.helper) count++;
-      if (f.type === 'burst' && Math.hypot(f.x - t.x, f.y - t.y) <= spec.rad) bell = f;
+      if (f.type === 'burst' && away(f.x - t.x, f.y - t.y) <= spec.rad) bell = f;
     }
     if (!bell) return;
     spec = { ...spec, ...pathOf(bell) };
@@ -532,7 +536,7 @@
     if (d.blast) { emit(S, { e: 'blast', lane: u.lane, x: u.x, y: u.y }); area(S, u, u.x, u.y, d.blast, dmg, false, 'blast'); kill(S, u, null); return; }
     if (d.shot) {
       if (who.beam && u.type === 'gun') {
-        const dx = t.x - u.x, dy = t.y - u.y, len = Math.hypot(dx, dy) || 1, nx = dx / len, ny = dy / len, range = reach(u) + u.r;
+        const dx = t.x - u.x, dy = t.y - u.y, len = away(dx, dy) || 1, nx = dx / len, ny = dy / len, range = reach(u) + u.r;
         let first = null, near = Infinity;
         for (const o of S.units) {
           if (o.f || o.dead || o.run || o.lane !== u.lane) continue;
@@ -559,7 +563,7 @@
       emit(S, { e: 'stun', lane: u.lane, x: t.x, y: t.y });
       const boss = defOf(t).boss;
       t.stun = Math.max(t.stun, boss ? path.bossStun || d.stun.boss : path.stun || d.stun.time);
-      if (u.lvl >= 3) for (const o of S.units) if (!o.f && !o.dead && o.lane === u.lane && !defOf(o).boss && Math.hypot(o.x - t.x, o.y - t.y) < d.stun.rad) o.stun = Math.max(o.stun, path.stun || d.stun.time);
+      if (u.lvl >= 3) for (const o of S.units) if (!o.f && !o.dead && o.lane === u.lane && !defOf(o).boss && away(o.x - t.x, o.y - t.y) < d.stun.rad) o.stun = Math.max(o.stun, path.stun || d.stun.time);
     }
     const slam = u.type === 'breaker' && PEOPLES[u.people].slam;
     if (slam) {
@@ -575,7 +579,7 @@
       if (t.dead || t.lane !== u.lane || t.f === u.f || t.run > 0 || t.id === skip) continue;
       const td = defOf(t);
       if (u.f && td.fly && !d.air) continue;
-      let dist = Math.hypot(t.x - u.x, t.y - u.y) - t.r;
+      let dist = away(t.x - u.x, t.y - u.y) - t.r;
       if (dist > reach) continue;
       if (!u.f && t.type === 'guard') dist -= FIGHTERS.guard.lure;
       if (dist < bd) { bd = dist; best = t; }
@@ -594,8 +598,8 @@
     for (const t of lane) {
       if (t.dead || t.f || t.lane !== u.lane || t.run > 0 || (defOf(t).fly && !d.air)) continue;
       if (t.id === u.call && u.callT > S.battleT) called = t;
-      const now = Math.hypot(t.x - u.x, t.y - u.y) - t.r;
-      if (now < bd && (Math.hypot(t.x - hx, t.y - hy) - t.r <= noticeRange || now <= d.range + u.r + 0.3 || t.y >= hy - CFG.PASS)) { bd = now; best = t; }
+      const now = away(t.x - u.x, t.y - u.y) - t.r;
+      if (now < bd && (away(t.x - hx, t.y - hy) - t.r <= noticeRange || now <= d.range + u.r + 0.3 || t.y >= hy - CFG.PASS)) { bd = now; best = t; }
     }
     return best || called;
   }
@@ -604,7 +608,7 @@
     const who = PEOPLES[u.people], nurse = who.nurse && { ...who.nurse, ...pathOf(u) }, amount = d.heal * CFG.LEVEL[u.lvl - 1];
     let target, lowest = who.shield ? Infinity : 0.97;
     for (const o of lane) {
-      if (!o.f || Math.hypot(o.x - u.x, o.y - u.y) >= reach(u) + 0.6) continue;
+      if (!o.f || away(o.x - u.x, o.y - u.y) >= reach(u) + 0.6) continue;
       if (o.dead) {
         if (nurse && !S.sudden && !o.helper && !o.nursed && u.hp > u.max * nurse.cost) { target = o; break; }
         continue;
@@ -636,7 +640,7 @@
     for (const o of S.units) {
       if (!o.f || o.dead || o.lane !== u.lane || o.type !== 'burst' || !PEOPLES[o.people].aura) continue;
       const spec = PEOPLES[o.people].aura, path = pathOf(o);
-      if (Math.hypot(o.x - u.x, o.y - u.y) <= (path.rad || spec.rad)) aura = Math.max(aura, path.haste || spec.haste);
+      if (away(o.x - u.x, o.y - u.y) <= (path.rad || spec.rad)) aura = Math.max(aura, path.haste || spec.haste);
     }
     return d.cd / ((1 + CFG.MESH * (u.mesh || 0) * (PEOPLES[u.people].crew || 1)) * u.haste * (1 + aura));
   }
@@ -646,7 +650,7 @@
     u.cdT = cooldown(S, u, d);
     emit(S, { e: 'aura', id: u.id, lane: u.lane, x: u.x, y: u.y, rad, element: u.element });
     for (const o of lane) {
-      if (!o.f || o.dead || Math.hypot(o.x - u.x, o.y - u.y) > rad) continue;
+      if (!o.f || o.dead || away(o.x - u.x, o.y - u.y) > rad) continue;
       const leaf = power(u, 'Leaf'), rock = power(u, 'Rock');
       if (leaf) o.hp = Math.min(o.max, o.hp + o.max * FX.Leaf.regen * leaf * d.cd);
       if (rock) o.guard = Math.max(o.guard || 0, d.cd * rock);
@@ -678,7 +682,7 @@
     const byId = new Map(), lanes = S.players.map(() => []);
     for (const u of S.units) { byId.set(u.id, u); lanes[u.lane].push(u); }
     if (S.ground.length) S.ground = S.ground.filter(g => {
-      for (const o of lanes[g.lane]) if (!o.f && !o.dead && !o.run && !defOf(o).fly && Math.hypot(o.x - g.x, o.y - g.y) <= g.rad + o.r)
+      for (const o of lanes[g.lane]) if (!o.f && !o.dead && !o.run && !defOf(o).fly && away(o.x - g.x, o.y - g.y) <= g.rad + o.r)
         tickDamage(S, o, g.dmg * dt * matchup(g.element, o.element));
       g.left -= dt; return g.left > 1e-9;
     });
@@ -710,7 +714,7 @@
       if (u.slow > 0) u.slow -= dt;
       u.cdT -= dt;
       if (u.stun > 0) { u.stun -= dt; u.moving = false; continue; }
-      if (u.ringT > 0) { u.ringT -= dt; if (u.ringT <= 0) { u.ringT = d.ring; emit(S, { e: 'ring', lane: u.lane, x: u.x, y: u.y }); for (const o of S.units) if (o.f && !o.dead && o.lane === u.lane && Math.hypot(o.x - u.x, o.y - u.y) < CFG.RING_RAD) o.stun = CFG.RING_STUN; } }
+      if (u.ringT > 0) { u.ringT -= dt; if (u.ringT <= 0) { u.ringT = d.ring; emit(S, { e: 'ring', lane: u.lane, x: u.x, y: u.y }); for (const o of S.units) if (o.f && !o.dead && o.lane === u.lane && away(o.x - u.x, o.y - u.y) < CFG.RING_RAD) o.stun = CFG.RING_STUN; } }
 
       if (u.f && u.type === 'burst' && PEOPLES[u.people].aura) {
         siren(S, u, d, lanes[u.lane]);
@@ -726,14 +730,14 @@
       let gx = 0, gy = 0;
       u.moving = false;
       if (t) {
-        const dx = t.x - u.x, dy = t.y - u.y, dist = Math.hypot(dx, dy) || 0.01;
+        const dx = t.x - u.x, dy = t.y - u.y, dist = away(dx, dy) || 0.01;
         u.fx = dx / dist; u.fy = dy / dist;
         if (dist - t.r - u.r <= (u.f ? reach(u) : d.range)) {
           if (u.cdT <= 0) { u.cdT = (u.f ? cooldown(S, u, d) : d.cd) * (u.slow > 0 ? CFG.SLOW_CD : 1); strike(S, u, t, d); if (u.dead) continue; }
         } else { gx = u.fx; gy = u.fy; }
-      } else if (!u.f) { gy = 1; gx = u.y > CFG.END_Y - 4 ? -u.x * 0.35 : 0; const l = Math.hypot(gx, gy); gx /= l; gy /= l; u.fx = gx; u.fy = gy; }
+      } else if (!u.f) { gy = 1; gx = u.y > CFG.END_Y - 4 ? -u.x * 0.35 : 0; const l = away(gx, gy); gx /= l; gy /= l; u.fx = gx; u.fy = gy; }
       else {
-        const hx = cellX(u.c) - u.x, hy = cellY(u.r0) - u.y, l = Math.hypot(hx, hy);
+        const hx = cellX(u.c) - u.x, hy = cellY(u.r0) - u.y, l = away(hx, hy);
         if (l > 0.12) { gx = hx / l; gy = hy / l; u.fx = gx; u.fy = gy; } else { u.fx = 0; u.fy = -1; }
       }
       if (gx || gy) { u.x += gx * sp * dt; u.y += gy * sp * dt; u.moving = true; }
@@ -749,7 +753,7 @@
         const b = L[j]; if (b.dead || b.run > 0) continue;
         const dx = b.x - a.x, dy = b.y - a.y, m = (a.r + b.r) * 0.92;
         if (dx > m || dx < -m || dy > m || dy < -m) continue;
-        const q = Math.hypot(dx, dy) || 0.01; if (q >= m) continue;
+        const q = away(dx, dy) || 0.01; if (q >= m) continue;
         const push = (m - q) * 0.35, wa = b.r / (a.r + b.r), nx = q < 0.02 ? (i % 2 ? 1 : -1) : dx / q, ny = dy / q;
         a.x -= nx * push * wa; a.y -= ny * push * wa; b.x += nx * push * (1 - wa); b.y += ny * push * (1 - wa);
       }
@@ -759,7 +763,7 @@
     // Shots fly to their target.
     if (S.shots.length) S.shots = S.shots.filter(s => {
       const t = byId.get(s.tid); if (t && !t.dead && !(t.run > 0)) { s.tx = t.x; s.ty = t.y; }
-      const dx = s.tx - s.x, dy = s.ty - s.y, q = Math.hypot(dx, dy), go = s.sp * dt;
+      const dx = s.tx - s.x, dy = s.ty - s.y, q = away(dx, dy), go = s.sp * dt;
       s.px = s.x; s.py = s.y;
       if (q > go) { s.x += dx / q * go; s.y += dy / q * go; return true; }
       const src = byId.get(s.src) || { f: s.f, lane: s.lane, element: s.element };
@@ -869,6 +873,6 @@
     S.units = S.units.filter(u => u.f); S.units.forEach(u => { u.type = map[u.type] || u.type; u.people = keys[u.lane]; setStats(u); rest(u); }); S.shots = []; S.queue = []; S.v = 2; return upgrade(S);
   }
 
-  root.Sim = { PATHS, reach, FX, cost, bossScale, waveElement, ELEMENTS, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, income, millCost, upCost, raidCost, refund, fightersOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
+  root.Sim = { text: rules.toString(), PATHS, reach, FX, cost, bossScale, waveElement, ELEMENTS, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, income, millCost, upCost, raidCost, refund, fightersOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

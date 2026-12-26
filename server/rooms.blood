@@ -1,0 +1,397 @@
+namespace lampblack
+
+// The rooms, without sockets, files or a clock: a message goes in, and what to send and what to log comes out.
+// The server never knows the game's rules. It checks who sent a move, gives it a time, and passes it on in one order.
+
+/// A move takes effect this many ticks after it arrives, so it reaches every browser before its time.
+pub const LEAD: u64 = 3u64
+/// How often a running match sends its clock, in ticks of 50 ms.
+pub const BEAT: u64 = 5u64
+pub const MAX_ROOMS: u64 = 500u64
+/// How long a room with nobody in it is kept.
+pub const EMPTY_NS: u64 = 120_000_000_000u64
+/// How long a seat in the waiting room is kept for someone whose connection dropped.
+pub const SEAT_NS: u64 = 60_000_000_000u64
+/// After a restart, a match waits this long for the others once the first player is back.
+pub const HOLD_NS: u64 = 8_000_000_000u64
+/// Once one browser has reached the end, how long the others may take.
+pub const LAST_NS: u64 = 20_000_000_000u64
+priv const PRINTS: u64 = 48u64
+priv const LETTERS: str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+/// Everything a browser may send.
+@derive(std.Json)
+pub struct In { k: str, room: str = "", key: str = "", v: str = "", name: str = "", people: str = "", s: str = "", h: str = "", n: u64 = 0, p: u64 = 9, w: u64 = 0 }
+
+/// One line of a match's list. Its place in the list is its number.
+@derive(std.Json)
+pub struct Line { k: str, t: u64 = 0, p: u64 = 9, s: str = "" }
+
+@derive(std.Json)
+pub struct Place { name: str = "", people: str = "", on: bool = false, here: bool = false }
+
+@derive(std.Json)
+pub struct Start { k: str = "start", t: u64 = 0, seed: u64 = 0, waves: u64 = 15, seats: Vec<Place> }
+
+/// What a waiting room looks like to one of its players.
+@derive(std.Json)
+pub struct Card { k: str = "room", id: str, key: str, you: u64, host: u64, waves: u64, on: bool, seats: Vec<Place> }
+
+/// The first row of a match's log: what the server needs to carry on after a restart.
+@derive(std.Json)
+pub struct Kept { k: str = "kept", id: str = "", v: str = "", waves: u64 = 15, keys: Vec<str> }
+
+pub struct Seat { pub used: bool = false, pub name: str = "", pub people: str = "", pub key: str = "", pub slot: Option<u64> = .None, pub left: u64 = 0, pub rank: u64 = 0, pub bot: bool = false, pub done: bool = false }
+
+pub struct Room {
+    pub live: bool = false, pub id: str = "", pub v: str = "", pub waves: u64 = 15, pub on: bool = false, pub seats: Vec<Seat>,
+    pub tick: u64 = 0, pub lines: Vec<str>, pub prints: Vec<str>, pub ranks: u64 = 0,
+    pub hold: bool = false, pub back: u64 = 0, pub last: u64 = 0, pub split: u64 = 0,
+}
+
+pub struct Out { pub slot: u64, pub text: str }
+pub struct Row { pub id: str, pub text: str }
+
+pub struct World {
+    pub rooms: Vec<Room>, pub out: Vec<Out>,
+    /// Rows for the log. They are written before anything in `out` is sent.
+    pub rows: Vec<Row>,
+    /// Logs to delete.
+    pub drop: Vec<str>,
+    /// Logs of matches in which the browsers disagreed, to look into.
+    pub keep: Vec<str>,
+    /// For each connection, its room and seat.
+    pub places: Vec<Option<(u64, u64)>>,
+}
+
+pub fn World.new() -> World { World { rooms: [], out: [], rows: [], drop: [], keep: [], places: [] } }
+
+priv fn four() -> Vec<Seat> { [Seat {}, Seat {}, Seat {}, Seat {}] }
+priv fn fresh() -> Room { Room { seats: four(), lines: [], prints: [] } }
+
+/// Letters and digits only, up to `max`.
+priv fn word(s: str, max: u64) -> bool {
+    if s.len() == 0 || s.len() > max { return false }
+    for b in std.bytes.of_str(s) { if !((b >= 48 && b <= 57) || (b >= 97 && b <= 122) || (b >= 65 && b <= 90)) { return false } }
+    true
+}
+/// A name may be in any script. Browsers strip signs that could mean something in a page; here only its size counts.
+priv fn name_ok(s: str) -> bool { s.len() > 0 && s.len() <= 80 }
+
+priv fn code(dice: [u8]) -> str {
+    let s = ""
+    let from = std.bytes.of_str(LETTERS)
+    for i in 0..5 { s.push_byte(from[dice[i].to_u64() % from.len()]) }
+    move s
+}
+priv fn key(dice: [u8]) -> str {
+    let s = ""
+    let hex = b"0123456789abcdef"
+    for i in 5..21 { let b = dice[i].to_u64(); s.push_byte(hex[b / 16]); s.push_byte(hex[b % 16]) }
+    move s
+}
+priv fn seed(dice: [u8]) -> u64 { (dice[21].to_u64() * 65536 + dice[22].to_u64() * 256 + dice[23].to_u64()) * 127 + 1 }
+
+pub fn World.find(w: World, id: str) -> Option<u64> {
+    for i in 0..w.rooms.len() { if w.rooms[i].live && w.rooms[i].id == id { return .Some(i) } }
+    .None
+}
+pub fn World.place(w: World, slot: u64) -> Option<(u64, u64)> { if slot < w.places.len() { w.places[slot] } else { .None } }
+priv fn set_place(mut w: World, slot: u64, at: Option<(u64, u64)>) {
+    while w.places.len() <= slot { w.places.push(.None) }
+    w.places[slot] = at
+}
+
+priv fn say(mut w: World, slot: u64, text: str) { w.out.push(Out { slot, text: text.clone() }) }
+priv fn no(mut w: World, slot: u64, why: str) { say(mut w, slot, "{\"k\":\"no\",\"why\":\"$why\"}") }
+priv fn all(mut w: World, r: u64, text: str) {
+    for i in 0..4 { if w.rooms[r].seats[i].slot is .Some(slot) { w.out.push(Out { slot, text: text.clone() }) } }
+}
+
+priv fn seats_of(room: Room) -> Vec<Place> {
+    let out: Vec<Place> = []
+    for s in room.seats { out.push(Place { name: s.name.clone(), people: s.people.clone(), on: s.used, here: s.slot is .Some(_) }) }
+    move out
+}
+/// Whoever has been here longest leads the room.
+pub fn Room.host(room: Room) -> u64 {
+    let best = 9u64
+    for i in 0..4 { if room.seats[i].slot is .Some(_) { if best == 9 || room.seats[i].rank < room.seats[best].rank { best = i } } }
+    best
+}
+pub fn Room.here(room: Room) -> u64 { let n = 0u64; for s in room.seats { if s.slot is .Some(_) { n += 1 } }; n }
+
+priv fn card(mut w: World, r: u64, i: u64) {
+    let room = w.rooms[r].clone()
+    let .Some(slot) = room.seats[i].slot else { return }
+    let text = std.json.encode<Card>(Card { id: room.id.clone(), key: room.seats[i].key.clone(), you: i, host: room.host(), waves: room.waves, on: room.on, seats: seats_of(room) })
+    w.out.push(Out { slot, text: move text })
+}
+priv fn cards(mut w: World, r: u64) { for i in 0..4 { card(mut w, r, i) } }
+
+priv fn log(mut w: World, r: u64, text: str) { let id = w.rooms[r].id.clone(); w.rows.push(Row { id: move id, text: text.clone() }) }
+/// Adds a line to the match, for the log first and then for everyone in it.
+priv fn add(mut w: World, r: u64, text: str) {
+    log(mut w, r, text)
+    w.rooms[r].lines.push(text.clone())
+    all(mut w, r, text)
+}
+priv fn mark(mut w: World, r: u64, k: str, p: u64, s: str) {
+    let t = w.rooms[r].tick + LEAD
+    add(mut w, r, std.json.encode<Line>(Line { k: k.clone(), t, p, s: s.clone() }))
+}
+priv fn who(mut w: World, r: u64) {
+    let s = "{\"k\":\"who\",\"here\":["
+    for i in 0..4 { if i > 0 { s.push(",") }; s.push(if w.rooms[r].seats[i].slot is .Some(_) { "true" } else { "false" }) }
+    s.push("]}")
+    all(mut w, r, s)
+}
+
+priv fn sit(mut w: World, r: u64, i: u64, slot: u64, msg: In, dice: [u8]) {
+    let rank = w.rooms[r].ranks
+    w.rooms[r].ranks += 1
+    w.rooms[r].seats[i] = Seat { used: true, name: msg.name.clone(), people: msg.people.clone(), key: key(dice), slot: .Some(slot), rank }
+    set_place(mut w, slot, .Some((r, i)))
+}
+
+/// Closes a room. Its log goes too, unless the browsers disagreed.
+priv fn close(mut w: World, r: u64) {
+    for i in 0..4 { if w.rooms[r].seats[i].slot is .Some(slot) { set_place(mut w, slot, .None) } }
+    if w.rooms[r].on { let id = w.rooms[r].id.clone(); w.drop.push(move id) }
+    w.rooms[r] = fresh()
+}
+
+/// The match is over: back to the waiting room, with everyone who is still here.
+priv fn finish(mut w: World, r: u64, how: str) {
+    all(mut w, r, "{\"k\":\"$how\"}")
+    let id = w.rooms[r].id.clone()
+    if how == "split" { w.keep.push(move id) } else { w.drop.push(move id) }
+    w.rooms[r].on = false
+    w.rooms[r].lines = []
+    w.rooms[r].prints = []
+    w.rooms[r].last = 0
+    for i in 0..4 {
+        if w.rooms[r].seats[i].slot is .Some(_) { w.rooms[r].seats[i].bot = false; w.rooms[r].seats[i].done = false } else { w.rooms[r].seats[i] = Seat {} }
+    }
+    if w.rooms[r].here() == 0 { close(mut w, r) } else { cards(mut w, r) }
+}
+
+priv fn begin(mut w: World, r: u64, dice: [u8]) {
+    for i in 0..4 { if !(w.rooms[r].seats[i].slot is .Some(_)) { w.rooms[r].seats[i] = Seat {} } }
+    w.rooms[r].on = true
+    w.rooms[r].tick = 0
+    w.rooms[r].hold = false
+    w.rooms[r].last = 0
+    w.rooms[r].lines = []
+    w.rooms[r].prints = Vec.filled<str>(PRINTS, "")
+    let keys: Vec<str> = []
+    for s in w.rooms[r].seats { keys.push(s.key.clone()) }
+    let kept = std.json.encode<Kept>(Kept { id: w.rooms[r].id.clone(), v: w.rooms[r].v.clone(), waves: w.rooms[r].waves, keys: move keys })
+    log(mut w, r, kept)
+    let start = std.json.encode<Start>(Start { seed: seed(dice), waves: w.rooms[r].waves, seats: seats_of(w.rooms[r]) })
+    cards(mut w, r)
+    add(mut w, r, start)
+}
+
+/// Compares one browser's fingerprint with the first one for the same wave.
+priv fn compare(mut w: World, r: u64, at: u64, h: str) -> bool {
+    if at >= w.rooms[r].prints.len() || !word(h, 24) { return true }
+    if w.rooms[r].prints[at].len() == 0 { w.rooms[r].prints[at] = h.clone(); return true }
+    if w.rooms[r].prints[at] == h { return true }
+    w.rooms[r].split += 1
+    finish(mut w, r, "split")
+    false
+}
+
+/// Everyone who can still reach the end has: the match is done.
+priv fn settle(mut w: World, r: u64) {
+    let waiting = false
+    let any = false
+    for s in w.rooms[r].seats { if s.slot is .Some(_) { if s.done { any = true } else { waiting = true } } }
+    if any && !waiting { finish(mut w, r, "done") }
+}
+
+/// Someone leaves for good. In a match a computer player takes the seat at once.
+priv fn leave(mut w: World, slot: u64) {
+    let .Some(at) = w.place(slot) else { return }
+    let (r, i) = at
+    set_place(mut w, slot, .None)
+    if w.rooms[r].on {
+        w.rooms[r].seats[i].slot = .None
+        w.rooms[r].seats[i].key = ""
+        if !w.rooms[r].seats[i].bot { w.rooms[r].seats[i].bot = true; mark(mut w, r, "bot", i, "") }
+        if w.rooms[r].here() == 0 { close(mut w, r); return }
+        who(mut w, r)
+        settle(mut w, r)
+    } else {
+        w.rooms[r].seats[i] = Seat {}
+        if w.rooms[r].here() == 0 { close(mut w, r) } else { cards(mut w, r) }
+    }
+}
+
+/// A connection ended. The seat is kept, for a while.
+pub fn World.lost(mut w: World, slot: u64, now: u64) {
+    let .Some(at) = w.place(slot) else { return }
+    let (r, i) = at
+    set_place(mut w, slot, .None)
+    w.rooms[r].seats[i].slot = .None
+    w.rooms[r].seats[i].left = now
+    if w.rooms[r].on { who(mut w, r); settle(mut w, r) } else { cards(mut w, r) }
+}
+
+/// One message from one connection. `dice` is 24 fresh random bytes. False means the connection should be closed.
+pub fn World.hear(mut w: World, slot: u64, msg: In, now: u64, dice: [u8]) -> bool {
+    if msg.k == "hi" { return true }
+    if msg.k == "new" || msg.k == "join" || msg.k == "back" {
+        if w.place(slot) is .Some(_) { return false }
+        if msg.k == "back" { return back(mut w, slot, msg, now) }
+        if !word(msg.v, 24) || !name_ok(msg.name) || !word(msg.people, 12) { return false }
+        if msg.k == "new" {
+            let r = w.rooms.len()
+            for i in 0..w.rooms.len() { if !w.rooms[i].live { r = i } }
+            if r == MAX_ROOMS { no(mut w, slot, "busy"); return true }
+            let id = code(dice)
+            if w.find(id) is .Some(_) { no(mut w, slot, "busy"); return true }
+            if r == w.rooms.len() { w.rooms.push(fresh()) }
+            w.rooms[r].live = true
+            w.rooms[r].id = move id
+            w.rooms[r].v = msg.v.clone()
+            w.rooms[r].waves = if msg.n == 25 { 25 } else { 15 }
+            sit(mut w, r, 0, slot, msg, dice)
+            cards(mut w, r)
+            return true
+        }
+        let .Some(r) = w.find(msg.room) else { no(mut w, slot, "gone"); return true }
+        if w.rooms[r].v != msg.v { no(mut w, slot, "version"); return true }
+        if w.rooms[r].on { no(mut w, slot, "started"); return true }
+        // The second player sits across from the first, so two friends start as rivals. Anyone can move.
+        for i in [0u64, 2u64, 1u64, 3u64] {
+            if !w.rooms[r].seats[i].used { sit(mut w, r, i, slot, msg, dice); cards(mut w, r); return true }
+        }
+        no(mut w, slot, "full")
+        return true
+    }
+    let .Some(at) = w.place(slot) else { return true }
+    let (r, i) = at
+    if msg.k == "out" { leave(mut w, slot); return true }
+    if !w.rooms[r].on {
+        if msg.k == "sit" {
+            if msg.p < 4 && !w.rooms[r].seats[msg.p].used {
+                let mine = std.mem.replace<Seat>(mut w.rooms[r].seats[i], Seat {})
+                w.rooms[r].seats[msg.p] = move mine
+                set_place(mut w, slot, .Some((r, msg.p)))
+                cards(mut w, r)
+            }
+        } else if msg.k == "kin" {
+            if !word(msg.people, 12) { return false }
+            w.rooms[r].seats[i].people = msg.people.clone()
+            cards(mut w, r)
+        } else if msg.k == "len" {
+            if w.rooms[r].host() == i && (msg.n == 15 || msg.n == 25) { w.rooms[r].waves = msg.n; cards(mut w, r) }
+        } else if msg.k == "go" {
+            if w.rooms[r].host() == i && w.rooms[r].here() >= 2 { begin(mut w, r, dice) }
+        }
+        return true
+    }
+    if msg.k == "cmd" {
+        if msg.s.len() > 240 { return false }
+        if !w.rooms[r].seats[i].bot { mark(mut w, r, "cmd", i, msg.s) }
+    } else if msg.k == "fp" {
+        let _ = compare(mut w, r, msg.w, msg.h)
+    } else if msg.k == "end" {
+        if compare(mut w, r, PRINTS - 1, msg.h) {
+            w.rooms[r].seats[i].done = true
+            if w.rooms[r].last == 0 { w.rooms[r].last = now }
+            settle(mut w, r)
+        }
+    }
+    true
+}
+
+/// Someone returns to their seat with its key. They get every line they missed.
+priv fn back(mut w: World, slot: u64, msg: In, now: u64) -> bool {
+    let .Some(r) = w.find(msg.room) else { no(mut w, slot, "gone"); return true }
+    if !word(msg.key, 32) { return false }
+    for i in 0..4 {
+        if !w.rooms[r].seats[i].used || w.rooms[r].seats[i].key != msg.key { continue }
+        if w.rooms[r].v != msg.v { no(mut w, slot, "version"); return true }
+        if w.rooms[r].seats[i].slot is .Some(old) { set_place(mut w, old, .None); no(mut w, old, "elsewhere") }
+        w.rooms[r].seats[i].slot = .Some(slot)
+        set_place(mut w, slot, .Some((r, i)))
+        if !w.rooms[r].on { cards(mut w, r); return true }
+        if w.rooms[r].hold && w.rooms[r].back == 0 { w.rooms[r].back = now }
+        w.rooms[r].seats[i].done = false
+        card(mut w, r, i)
+        for n in msg.n..w.rooms[r].lines.len() { let text = w.rooms[r].lines[n].clone(); say(mut w, slot, text) }
+        if w.rooms[r].seats[i].bot { w.rooms[r].seats[i].bot = false; mark(mut w, r, "back", i, "") }
+        say(mut w, slot, "{\"k\":\"now\",\"t\":${w.rooms[r].tick},\"n\":${w.rooms[r].lines.len()}}")
+        who(mut w, r)
+        return true
+    }
+    no(mut w, slot, "gone")
+    true
+}
+
+/// One tick of 50 ms for every room.
+pub fn World.tick(mut w: World, now: u64, grace: u64) {
+    for r in 0..w.rooms.len() {
+        if !w.rooms[r].live { continue }
+        let here = w.rooms[r].here()
+        if here == 0 {
+            // Nobody is here: the match stands still, and after a while the room closes.
+            let left = 0u64
+            for s in w.rooms[r].seats { if s.left > left { left = s.left } }
+            if now > left && now - left > EMPTY_NS { close(mut w, r) }
+            continue
+        }
+        if !w.rooms[r].on {
+            let freed = false
+            for i in 0..4 {
+                let s = w.rooms[r].seats[i].clone()
+                if s.used && s.slot is .None && now > s.left && now - s.left > SEAT_NS { w.rooms[r].seats[i] = Seat {}; freed = true }
+            }
+            if freed { cards(mut w, r) }
+            continue
+        }
+        if w.rooms[r].hold {
+            let missing = false
+            for s in w.rooms[r].seats { if s.used && !s.bot && s.slot is .None { missing = true } }
+            if missing && now < w.rooms[r].back + HOLD_NS { continue }
+            w.rooms[r].hold = false
+        }
+        w.rooms[r].tick += 1
+        for i in 0..4 {
+            let s = w.rooms[r].seats[i].clone()
+            if s.used && !s.bot && s.slot is .None && now > s.left && now - s.left > grace { w.rooms[r].seats[i].bot = true; mark(mut w, r, "bot", i, "") }
+        }
+        if w.rooms[r].tick % BEAT == 0 {
+            let text = "{\"k\":\"t\",\"t\":${w.rooms[r].tick}}"
+            log(mut w, r, text)
+            all(mut w, r, text)
+        }
+        if w.rooms[r].last > 0 && now - w.rooms[r].last > LAST_NS { finish(mut w, r, "done") }
+    }
+}
+
+/// Rebuilds a running match from its log, as after a crash. False when the log is of no use.
+pub fn World.restore(mut w: World, raw: str, now: u64) -> bool {
+    let rows = raw.split("\n")
+    if rows.len() < 2 { return false }
+    let kept = std.json.decode<Kept>(rows[0]) catch { std.json.Bad { .. } => return false }
+    let start = std.json.decode<Start>(rows[1]) catch { std.json.Bad { .. } => return false }
+    if kept.k != "kept" || start.k != "start" || kept.keys.len() != 4 || start.seats.len() != 4 { return false }
+    let room = Room { live: true, id: kept.id.clone(), v: kept.v.clone(), waves: kept.waves, on: true, seats: four(), lines: [], prints: Vec.filled<str>(PRINTS, ""), hold: true, ranks: 4 }
+    for i in 0..4 {
+        if start.seats[i].on { room.seats[i] = Seat { used: true, name: start.seats[i].name.clone(), people: start.seats[i].people.clone(), key: kept.keys[i].clone(), left: now, rank: i } }
+    }
+    room.lines.push(rows[1].clone())
+    for n in 2..rows.len() {
+        let line = std.json.decode<Line>(rows[n]) catch { std.json.Bad { .. } => continue }
+        if line.k == "t" { if line.t > room.tick { room.tick = line.t }; continue }
+        if line.t >= LEAD && line.t - LEAD > room.tick { room.tick = line.t - LEAD }
+        if line.p < 4 { if line.k == "bot" { room.seats[line.p].bot = true } else if line.k == "back" { room.seats[line.p].bot = false } }
+        room.lines.push(rows[n].clone())
+    }
+    w.rooms.push(move room)
+    true
+}

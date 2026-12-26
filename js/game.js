@@ -13,6 +13,7 @@ window.startLampblack = ready => {
   drawPortraits();
 
   let S = Sim.solo(7, 'normal'), playing = false, paused = false, acc = 0, lastT = 0, tab = 'fight', type = null, picked = null, target = 2, hover = null, cursor = null, last = 0, demo = true, saveT = 0, hinted = store.get('springhold-hinted');
+  let net = null; // set during an online match: S is then your own view of the shared one, and moves go through it (js/online.js)
   Sound.on = pref.sound;
 
   /* ---- portraits: each creature photographed once by the same renderer ---- */
@@ -59,12 +60,12 @@ window.startLampblack = ready => {
 
   /* ---- commands ---- */
   function send(cmd, quiet) {
-    const r = Sim.command(S, ME, cmd);
+    const r = net ? net.send(cmd) : Sim.command(S, ME, cmd); if (net) S = net.view;
     if (!r.ok) { if (!quiet) { toast(r.why, 'bad'); Sound.play('no'); if (/oil/.test(r.why)) bump($('purse'), 'short'); } }
     else { Sound.play({ build: 'build', up: 'up', sell: 'sell', mill: 'mill', raid: 'raid', ready: 'tap', boss: 'tap', shard: 'up', path: 'up' }[cmd.k]); if (S.phase === 'build') save(); }
     drain(); refresh(); return r;
   }
-  function save() { clearTimeout(saveT); saveT = setTimeout(() => { if (playing && S.phase === 'build') store.set(SAVE, { S: pack(), mode: pref.mode }); }, 250); }
+  function save() { if (net) return; clearTimeout(saveT); saveT = setTimeout(() => { if (playing && S.phase === 'build') store.set(SAVE, { S: pack(), mode: pref.mode }); }, 250); }
   const pack = () => { const { events, ...rest } = S; return JSON.parse(JSON.stringify(rest)); };
   const unpack = o => Object.assign(Sim.upgrade(o), { events: [] });
 
@@ -103,7 +104,7 @@ window.startLampblack = ready => {
         case 'die': if (e.lane === ME && !demo) Sound.play(e.boss ? 'bossdie' : 'die'); break;
         case 'rise': if (e.lane === ME && !demo) Sound.play('rise'); break;
         case 'blast': if (e.lane === ME) Sound.play('blast'); break;
-        case 'wave': if (demo) break; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1]; const bosses = w.u.flatMap(q => FOES[q[0]].boss ? Array(q[1]).fill(q[0]) : []); if (pref.scenes && !S.sudden && bosses.length) { watch(bosses, bosses.length < 2 && !pref.brief[bosses[0]]); } else { Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); Sound.tense = 1; toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } } last = 0; picked = null; type = null; hover = cursor = null; panel(); break;
+        case 'wave': if (demo) break; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1]; const bosses = w.u.flatMap(q => FOES[q[0]].boss ? Array(q[1]).fill(q[0]) : []); if (pref.scenes && !net && !S.sudden && bosses.length) { watch(bosses, bosses.length < 2 && !pref.brief[bosses[0]]); } else { Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); Sound.tense = 1; toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } } last = 0; picked = null; type = null; hover = cursor = null; panel(); break;
         case 'leak': if (e.lane === ME && !demo) { Sound.play('leak'); toast((FOES[e.type] || RAIDERS[e.type]).name + ' got past you', 'bad'); } break;
         case 'bite': if (!demo) { bump(document.querySelector(e.team ? '.them' : '.us'), 'bump'); if (!e.team) Sound.play('bite'); } break;
         case 'raid': if (!demo && S.players[e.from].team === 1 && e.to === ME) toast(S.players[e.from].name + ' sent a ' + RAIDERS[e.type].name + ' at you', 'bad'); break;
@@ -112,7 +113,7 @@ window.startLampblack = ready => {
         case 'pay': if (e.lane === ME && !demo) { toast('Wave pay: +' + e.got + ' oil', 'good'); Sound.play('pay'); } break;
         case 'bolt': if (!demo) toast('Time is up. What is left runs for the lamp.'); break;
         case 'build-phase': Sound.tense = 0; $('dockBody').scrollTop = 0; if (!demo) { if (S.sudden) toast('Last build. Sudden death starts next: finish upgrades and bind your saved shards.', 'bad'); save(); panel(); } break;
-        case 'over': if (!demo) { store.set(SAVE, null); setTimeout(finish, 900); } break;
+        case 'over': if (!demo) { if (!net) store.set(SAVE, null); setTimeout(finish, 900); } break;
       }
     }
     S.events.length = 0;
@@ -257,6 +258,7 @@ window.startLampblack = ready => {
     type = type === k ? null : k; last = 0; picked = null; cursor = null; hover = null; if (view.spot !== 'mine') look('mine'); panel();
   }
   const LOOKS = [['mine', 'You'], ['ally', 'Juno'], ['core', 'Lamp'], ['rival1', 'Orrin'], ['rival2', 'Vesper']];
+  function label() { for (const [k, i] of [['ally', 1], ['rival1', 2], ['rival2', 3]]) { const n = S.players[i].name.replace(' (away)', ''), b = $('views').querySelector(`[data-v=${k}]`); LOOKS.find(q => q[0] === k)[1] = n; if (b.textContent !== n) b.textContent = n; } }
   function look(v) { view.focus(v); document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('viewB').textContent = 'View: ' + (LOOKS.find(q => q[0] === v) || LOOKS[2])[1]; }
   $('viewB').onclick = () => { Sound.play('tap'); look(LOOKS[(LOOKS.findIndex(q => q[0] === view.spot) + 1) % LOOKS.length][0]); };
 
@@ -313,7 +315,7 @@ window.startLampblack = ready => {
     const dx = e.clientX - t.x, dy = e.clientY - t.y; moved += Math.hypot(dx, dy); t.x = e.clientX; t.y = e.clientY;
     if (touches.size === 2) { const g = gap(); if (pinch > 0 && g > 0) view.zoom(pinch / g); pinch = g; view.drag(dx / 2, dy / 2); } else if (moved > 9) view.drag(dx, dy);
   });
-  const lift = e => { const t = touches.get(e.pointerId); touches.delete(e.pointerId); if (t && !touches.size && moved <= 9 && e.type === 'pointerup' && playing && !paused && S.phase !== 'over') { if (view.spot === 'mine') tapCell(cellAt(e)); } };
+  const lift = e => { const t = touches.get(e.pointerId); touches.delete(e.pointerId); if (t && !touches.size && moved <= 9 && e.type === 'pointerup' && playing && $('paused').hidden && $('guide').hidden && S.phase !== 'over') { if (view.spot === 'mine') tapCell(cellAt(e)); } };
   stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
   stage.addEventListener('wheel', e => { if (!playing) return; e.preventDefault(); view.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   for (const g of ['gesturestart', 'dblclick']) document.addEventListener(g, e => e.preventDefault());
@@ -354,7 +356,7 @@ window.startLampblack = ready => {
 
   function pause(v) {
     if (!playing || S.phase === 'over') return; paused = v; $('paused').hidden = !v; if (!v) { stage.focus && document.activeElement && document.activeElement.blur(); return; }
-    $('pauseCard').innerHTML = `<h2>Paused</h2><ul>
+    $('pauseCard').innerHTML = `<h2>${net ? 'How to play' : 'Paused'}</h2>${net ? '<p>The match goes on while you read.</p>' : ''}<ul>
       <li><b>Your people:</b> ${PEOPLES[S.players[ME].people].name}, ${PEOPLES[S.players[ME].people].kin.toLowerCase()}. ${Info.edge(S.players[ME].people)}</li>
       <li><b>Front to back:</b> ${unit('guard')} near the gate, ${unit('blade')} and ${unit('breaker')} behind, then ${unit('gun')}, ${unit('burst')} and ${unit('mender')}.</li>
       <li><b>Paths:</b> special fighters choose one permanent path at level 3, included in upgrade price. Older level 3+ fighters choose free during build time.</li>
@@ -365,19 +367,19 @@ window.startLampblack = ready => {
       <li><b>Selling:</b> full price in the wave you bought it, ${Info.pct(CFG.SELL)} later.</li>
       <li><b>Winning:</b> the first lamp to go out loses. After wave ${S.waves} comes one last build, then swarms for up to ${CFG.LIMIT / 60} minutes. At the limit the brighter lamp wins. Ties use fewer sudden-death leaks, then match kills and oil earned. Equal scores draw.</li>
       <li><b>Moving around:</b> drag to look, pinch or scroll to zoom.</li></ul>
-      <div class="acts">${btn('class="big" id="goOn"', 'Keep playing')}${btn('class="plain" id="units"', 'Unit details')}${btn('class="plain" id="soundRow"', 'Sound: ' + (pref.sound ? 'on' : 'off'))}${btn('class="plain" id="scenes"', 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'))}${btn('class="plain" id="quit"', 'Main menu')}</div>`; $('soundRow').onclick = () => { $('sound').onclick(); $('soundRow').textContent = 'Sound: ' + (pref.sound ? 'on' : 'off'); }; $('scenes').onclick = () => { pref.scenes = !pref.scenes; prefs(); $('scenes').textContent = 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'); }; $('units').onclick = () => guide('fight', 'guard', S.players[ME].people);
-    $('goOn').onclick = () => pause(false); $('quit').onclick = () => { if (S.phase === 'build') store.set(SAVE, { S: pack(), mode: pref.mode }); paused = false; $('paused').hidden = true; home(); }; $('goOn').focus();
+      <div class="acts">${btn('class="big" id="goOn"', 'Keep playing')}${btn('class="plain" id="units"', 'Unit details')}${btn('class="plain" id="soundRow"', 'Sound: ' + (pref.sound ? 'on' : 'off'))}${net ? '' : btn('class="plain" id="scenes"', 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'))}${btn('class="plain" id="quit"', net ? 'Leave the match' : 'Main menu')}</div>`; $('soundRow').onclick = () => { $('sound').onclick(); $('soundRow').textContent = 'Sound: ' + (pref.sound ? 'on' : 'off'); }; if (!net) $('scenes').onclick = () => { pref.scenes = !pref.scenes; prefs(); $('scenes').textContent = 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'); }; $('units').onclick = () => guide('fight', 'guard', S.players[ME].people);
+    $('goOn').onclick = () => pause(false); $('quit').onclick = () => { if (net) return net.quit(); if (S.phase === 'build') store.set(SAVE, { S: pack(), mode: pref.mode }); paused = false; $('paused').hidden = true; home(); }; $('goOn').focus();
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); if (playing && S.phase !== 'over') pause(true); Sound.hush(true); } else Sound.hush(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); if (playing && !net && S.phase !== 'over') pause(true); Sound.hush(true); } else Sound.hush(false); });
 
   /* ---- start, end ---- */
-  function begin(state) {
-    end(); S = state; wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
+  function begin(state, line) {
+    end(); net = line || null; document.body.classList.toggle('online', !!net); S = state; wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
     $('menu').hidden = true; $('over').hidden = true; $('paused').hidden = true; document.body.classList.remove('menu'); $('toasts').textContent = '';
-    Sound.start(); Sound.tense = S.phase === 'battle'; Sound.menu = false; remeasure(); layout(); look('mine'); prefs();
+    Sound.start(); Sound.tense = S.phase === 'battle'; Sound.menu = false; label(); remeasure(); layout(); look('mine'); prefs();
   }
   function home() {
-    end(); playing = false; demo = true; Sound.menu = true; S = Sim.solo(crypto.getRandomValues(new Int32Array(1))[0], 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
+    end(); net = null; document.body.classList.remove('online'); paused = false; $('paused').hidden = $('guide').hidden = true; playing = false; demo = true; Sound.menu = true; S = Sim.solo(crypto.getRandomValues(new Int32Array(1))[0], 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
     const s = store.get(SAVE), ok = s && s.S && (s.S.v >= 1 && s.S.v <= 5) && s.S.phase === 'build'; $('resume').hidden = !ok; if (ok) $('resume').textContent = s.S.sudden ? 'Continue last build' : 'Continue ' + (s.S.waves === 15 ? 'Quick' : 'Full') + ' · wave ' + s.S.wave;
     layout();
   }
@@ -387,6 +389,7 @@ window.startLampblack = ready => {
     const head = r.win === 0 ? 'Your team wins' : r.win === 1 ? 'The rivals win' : 'A draw';
     const why = r.by === 'draw' ? 'Both teams finished equal on lamp health, leaks, kills, and oil earned.' : r.by === 'core' ? `Lamp health decided the match. Yours: ${a.core}; rivals: ${b.core}.` : ({ leaks: 'Lamp health tied. Fewer leaks decided the match.', kills: 'Lamp health and leaks tied. More kills decided the match.', earned: 'Lamp health, leaks, and kills tied. More oil earned decided the match.' }[r.by]);
     $('over').innerHTML = `<h2>${head}</h2><p>${why}</p><table><thead><tr><th>Player</th><th>Beaten</th><th>Let through</th><th>Raiders</th><th>Plunder</th></tr></thead><tbody>${S.players.map(p => `<tr><td class="${p.team ? 'them' : 'us'}">${p.name}, ${PEOPLES[p.people].kin.toLowerCase()}</td><td>${p.stats.kills}</td><td>${p.stats.leaks}</td><td>${p.stats.raids}</td><td>${p.stats.plunder}</td></tr>`).join('')}</tbody></table><div class="acts">${btn('class="big" id="again"', 'Play again')}${btn('class="plain" id="toMenu"', 'Main menu')}</div>`;
+    if (net) return net.over($('over'), () => { paused = false; $('paused').hidden = $('guide').hidden = true; $('over').hidden = false; look('core'); }); // the match went on behind an open sheet
     $('over').hidden = false; look('core'); $('again').onclick = () => fresh(); $('toMenu').onclick = home;
   }
   const fresh = () => { store.set(SAVE, null); begin(Sim.solo(crypto.getRandomValues(new Int32Array(1))[0], pref.mode, pref.people, pref.waves)); };
@@ -409,7 +412,8 @@ window.startLampblack = ready => {
   }
   function tick(dt) {
     if (reel && roll(dt)) return;
-    if (!paused && !reel) {
+    if (net) { S = net.run(dt); acc = net.alpha * CFG.DT; if (S.events.length) drain(); }
+    else if (!paused && !reel) {
       acc += dt * (demo ? 1 : pref.speed); let n = 0;
       while (acc >= CFG.DT && n++ < 9 && !reel) { acc -= CFG.DT; Sim.step(S, AI.drive); if (S.events.length) drain(); }
       if (acc > CFG.DT) acc = 0;
@@ -425,7 +429,7 @@ window.startLampblack = ready => {
         const at = hover || (!placed && [row, 1, 2, 3, 4, 5, 6, 0].flatMap(r => [2, 3, 1, 4, 0, 5].map(c => ({ c, r }))).find(q => !used.has(q.c + ',' + q.r)));
         if (placed) ui.picked = last; else if (at) ui.ghost = { type, cell: at }; }
     }
-    view.draw(S, paused ? 0 : dt, acc / CFG.DT, ui);
+    view.draw(S, paused && !net ? 0 : dt, acc / CFG.DT, ui);
   }
   let booted = false;
   function boot(data) {
@@ -438,5 +442,5 @@ window.startLampblack = ready => {
   const hot = window.claude && window.claude.hot; // keeps a match alive when the page itself is updated
   if (hot && hot.snapshot) hot.snapshot(() => playing && S.phase !== 'over' ? { S: pack(), mode: pref.mode } : {});
   if (hot && hot.ready) { hot.ready(boot); setTimeout(boot, 2500); } else boot(hot && hot.data);
-  window.Lampblack = { get S() { return S; }, view, tick, begin, send, pause, look, govern, watch, get reel() { return reel; } }; // handy in the console and in tests
+  window.Lampblack = { get S() { return S; }, get playing() { return playing; }, home, toast, panel, refresh, pref, pic, paintAll, label, renamed(from, to) { if (last === from) last = to; if (picked === from) picked = to; if (view.look.has(from)) { view.look.set(to, view.look.get(from)); view.look.delete(from); } }, view, tick, begin, send, pause, look, govern, watch, get reel() { return reel; } }; // handy in the console and in tests
 };

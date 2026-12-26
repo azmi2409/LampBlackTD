@@ -1,0 +1,46 @@
+namespace lampblack
+
+priv const KEY: [u8; 4] = [1u8, 2u8, 3u8, 4u8]
+
+priv fn client(fin: bool, op: u8, body: str) -> std.bytes.Bytes { http.ws_encode_frame(fin, op, std.bytes.of_str(body), .Some(KEY)) }
+
+test "a message split in three with a ping between arrives whole" {
+    let p = WsPeer.new()
+    let rx = std.bytes.Bytes.new()
+    let tx = std.bytes.Bytes.new()
+    let out: Vec<str> = []
+    rx.push_bytes(client(false, http.WS_OPCODE_TEXT, "he").view_of())
+    rx.push_bytes(client(true, http.WS_OPCODE_PING, "x").view_of())
+    rx.push_bytes(client(false, http.WS_OPCODE_CONTINUATION, "ll").view_of())
+    let last = client(true, http.WS_OPCODE_CONTINUATION, "o")
+    for b in last.view_of() { rx.push_byte(b); p.feed(mut rx, mut tx, mut out) }
+    assert out.len() == 1 && out[0] == "hello"
+    assert tx.len() == 3 && !p.closing
+}
+
+test "bad frames close the connection and never trap" {
+    for k in 0..5 {
+        let p = WsPeer.new()
+        let tx = std.bytes.Bytes.new()
+        let out: Vec<str> = []
+        let rx = if k == 0 { http.ws_encode_frame(true, http.WS_OPCODE_TEXT, std.bytes.of_str("unmasked"), .None) }
+            else if k == 1 { client(true, http.WS_OPCODE_CONTINUATION, "no start") }
+            else if k == 2 { http.ws_encode_frame(true, http.WS_OPCODE_TEXT, Vec.filled<u8>(5000, 65u8), .Some(KEY)) }
+            else if k == 3 { http.ws_encode_frame(true, http.WS_OPCODE_TEXT, [255u8, 254u8], .Some(KEY)) }
+            else { client(true, http.WS_OPCODE_BINARY, "raw") }
+        p.feed(mut rx, mut tx, mut out)
+        assert p.closing && out.len() == 0
+    }
+}
+
+test "random bytes never trap" (seed: u64) {
+    let r = std.rand.seeded(seed)
+    for _ in 0..4000 {
+        let p = WsPeer.new()
+        let rx = std.bytes.Bytes.new()
+        let tx = std.bytes.Bytes.new()
+        let out: Vec<str> = []
+        for _ in 0..r.below(40) { rx.push_byte(r.below(256).to_u8()) }
+        p.feed(mut rx, mut tx, mut out)
+    }
+}
