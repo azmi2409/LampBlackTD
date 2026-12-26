@@ -176,7 +176,7 @@
           vec3 F = mix(vec3(sF), diffuseColor.rgb * 1.5, sM); F += (1. - F) * f5 * (1. - sR * .7);
           vec3 back = mix(vec3(.16,.21,.30), vec3(.95,.44,.20), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz))));
           outgoingLight += forge(normal, v, sR) * F * mix(.35, 1., ao) + back * rim * .5 * mix(.5, 1., ao);
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * 1.1), vGl.x); outgoingLight = mix(outgoingLight * (1. + vGl.y * 1.1), vec3(1.,.97,.9), vGl.y * .1); // a hit lights the metal up without hiding it
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * 1.1), vGl.x); outgoingLight = mix(outgoingLight * (1. + vGl.y * .3), vec3(1.,.97,.9), vGl.y * .07); // a hit lights the metal up without hiding it
           outgoingLight = mix(vec3(.09,.02,.02), outgoingLight, smoothstep(-.7, .5, vGl.w)); // they come out of the dark behind the tollgate\n#include <output_fragment>`);
     };
     return m;
