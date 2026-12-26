@@ -284,6 +284,8 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
   #shardPanel .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } #shardPanel .card { grid-template-columns: 1fr; justify-items: center; text-align: center; } #shardPanel .card .name { display: none; } #shardPanel .card .job { display: block; } #shardPanel .shard-top > .gem { width: 33px; height: 40px; } #shardPanel .shard-top h3 { font-size: 20px; }
   .bind { position: sticky; bottom: 0; } #confirmShard { min-width: 120px; padding: 0 8px; } .talk { flex-wrap: wrap; } .talk p { flex: 1 0 100%; } .raid .talk .seg { flex: 1; }
 }
+#watch { margin-top: 10px; } #guide { z-index: 3; }
+#pauseCard .acts { flex-wrap: wrap; } #pauseCard .acts > * { flex: 1 1 28%; } #pauseCard #goOn { flex: 1 0 100%; }
 /* A boss's scene: the match's boxes step aside, two dark bars, the boss's name and its line below, Skip on top. */
 #reel { position: absolute; inset: 0; z-index: 4; --bar: clamp(64px, 13vh, 150px); cursor: pointer; }
 #reel .bar { position: absolute; left: 0; right: 0; height: var(--bar); background: #0b0809; } #reel:not(.on) .bar { visibility: hidden; } #reel .bar:first-of-type { top: 0; }
@@ -297,5 +299,5 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
 #reelDark, #veil { position: absolute; inset: 0; background: #0b0809; opacity: 0; pointer-events: none; } #veil { z-index: 4; animation: lift .4s both; }
 @keyframes lift { from { opacity: 1; } to { opacity: 0; } }
 .reel #top, .reel #info, .reel #wavePreview, .reel #roofShards, .reel #toasts, .reel #views, .reel #dock, .reel #menu, .reel #paused, .reel #guide, .reel #hear { visibility: hidden; }
-@media (max-height: 520px) { #reel { --bar: 54px; } #reelSkip { bottom: 5px; } #reelName { bottom: 8px; left: 24px; right: 50%; text-align: left; font-size: 34px; } #reelKick { top: auto; bottom: calc(var(--bar) + 4px); left: 24px; } #reelSay { bottom: 12px; left: 50%; right: 12px; text-align: right; padding: 0; } }
+@media (max-height: 520px) { #reel { --bar: 54px; } #reelSkip { bottom: 5px; } #reelName { bottom: 10px; left: 24px; right: auto; white-space: nowrap; font-size: min(34px, 4.6vw); } #reelKick { top: auto; bottom: calc(var(--bar) + 6px); left: 24px; color: var(--ink); text-shadow: 0 1px 6px #000, 0 0 2px #000; } #reelSay { bottom: 12px; left: 50%; right: 12px; text-align: right; padding: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

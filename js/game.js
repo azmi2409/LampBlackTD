@@ -80,7 +80,8 @@ window.startLampblack = ready => {
   }
   function roll(dt) { // one picture of the scene
     const r = reel, p = r.p, heard = Sound.showed; r.t += dt; if (heard != null && Math.abs(p.from + heard - r.t) > 0.12) r.t = p.from + heard; // the picture follows the sound
-    if (r.t >= p.from && !r.on) { r.on = true; r.t = p.from; document.body.classList.add('reel'); $('reel').classList.add('on'); r.heard = Sound.showing(p.types[0], p.full); if (!r.heard) Sound.play('boss'); }
+    if (r.t >= p.from && !r.on) { r.t = p.from; if (!r.set) { r.set = true; $('reelDark').style.opacity = 1; view.draw(S, dt, 1, { reel: Reel.pose(p, p.from, still, view.w < view.h), still, title: !playing }); return true; } // the first picture is made in the dark, so a slow one doesn't hold up the sound
+      r.on = true; document.body.classList.add('reel'); $('reel').classList.add('on'); r.heard = Sound.showing(p.types[0], p.full); if (!r.heard) Sound.play('boss'); }
     if (r.t >= p.len) { end(); return false; }
     const t = r.t, dark = !r.on ? 1 + (t - p.from) / DIP : Math.max(1 - (t - p.from) / 0.4, 1 - (p.len - t) / 0.25); $('reelDark').style.opacity = Math.max(0, Math.min(1, dark)).toFixed(3); if (!r.on) return false;
     $('reelText').className = 'bar ' + (t >= p.hero + (p.full ? 0.35 : 0.1) ? 'name ' : '') + (p.says && t >= p.at[0] && t < p.at[1] ? 'say' : '');

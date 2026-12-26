@@ -283,7 +283,7 @@
     // The camera of a scene. fov is for the short side of the screen, so an upright phone sees as much of the boss as a wide one.
     film_(reel, t) {
       const cam = this.cam, wide = this.w / this.h, k = Math.tan(reel.fov * Math.PI / 360), p = W.toWorld(0, reel.eye[0], reel.eye[2]), q = W.toWorld(0, reel.look[0], reel.look[2]), z = reel.shake * 0.06; this.reeled = true;
-      cam.clearViewOffset(); cam.aspect = wide; cam.fov = Math.min(80, Math.atan(wide < 1 ? k / Math.pow(wide, 0.93) : k) * 360 / Math.PI); cam.updateProjectionMatrix();
+      cam.clearViewOffset(); cam.aspect = wide; cam.fov = Math.min(80, Math.atan(wide < 1 ? k / Math.pow(wide, 0.93) : k * 1.2) * 360 / Math.PI); cam.updateProjectionMatrix();
       cam.position.set(p.x + Math.sin(t * 61) * z, reel.eye[1] + Math.sin(t * 47) * z, p.z); cam.up.set(0, 1, 0); cam.lookAt(q.x, reel.look[1] + Math.cos(t * 53) * z * 0.6, q.z); if (reel.roll) cam.rotateZ(reel.roll);
       this.sparks.material.uniforms.k.value = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360));
     }
