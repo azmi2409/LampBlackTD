@@ -121,9 +121,9 @@
       const c = color.isColor ? color : new T.Color(color);
       for (let i = 0; i < n; i++) { const s = this.sp[this.sI = (this.sI + 1) % DROPS], a = Math.random() * 6.283, v = out * (0.35 + Math.random() * 0.65); s.x = p.x + Math.cos(a) * 0.1; s.y = p.y; s.z = p.z + Math.sin(a) * 0.1; s.vx = Math.cos(a) * v; s.vz = Math.sin(a) * v; s.vy = up * (0.45 + Math.random() * 0.75); s.l = 1.4; s.s = size * (0.55 + Math.random() * 0.8); s.r = c.r; s.g = c.g; s.b = c.b; }
     }
-    ring(x, z, size, dur) { if (this.rings.length < RINGS) this.rings.push({ x, z, size, dur, t: 0 }); }
+    pulse(x, z, size, dur) { if (this.rings.length < RINGS) this.rings.push({ x, z, size, dur, t: 0 }); }
     // A step in the water. A big one throws more.
-    splash(p, big, hard) { if (this.busy > 9) return; this.busy++; this.ring(p.x, p.z, 0.55 + big * 0.75, 0.75 + big * 0.2); this.toss({ x: p.x, y: 0.12, z: p.z }, WATER, Math.min(16, Math.round(3 + big * 3.5 * (hard || 1))), 0.7 + big * 0.5, 1.7 + big * 0.55 * (hard || 1), 0.075 + big * 0.02); }
+    splash(p, big, hard) { if (this.busy > 9) return; this.busy++; this.pulse(p.x, p.z, 0.55 + big * 0.75, 0.75 + big * 0.2); this.toss({ x: p.x, y: 0.12, z: p.z }, WATER, Math.min(16, Math.round(3 + big * 3.5 * (hard || 1))), 0.7 + big * 0.5, 1.7 + big * 0.55 * (hard || 1), 0.075 + big * 0.02); }
     // Something was hit: a few drops, and now and then a spot on the ground.
     hurt(p, fluid) { if (this.busy > 9) return; this.busy++; this.toss({ x: p.x, y: p.y + 0.5, z: p.z }, INK[fluid], 3, 1.5, 2.0, 0.10); if (Math.random() < 0.16) this.blot(p, fluid, 0.34 + Math.random() * 0.2); }
     // Something fell: a burst and a blot under it.
