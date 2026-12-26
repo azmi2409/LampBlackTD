@@ -89,6 +89,7 @@ button:disabled { cursor: default; opacity: .5; }
 #go.wait { background: var(--cream2); color: var(--soft); opacity: 1; }
 #say { min-height: 38px; margin: 0 0 0 4px; font-size: 14px; line-height: 1.35; }
 .talk { display: flex; gap: 8px; align-items: center; margin-top: 8px; } .talk p { flex: 1; } .talk button { background: var(--cream2); padding: 0 12px; }
+.card i { font-style: normal; } .card .job { display: none; }
 .card em { font-style: normal; font-weight: 500; font-size: 13px; }
 #say em { font-style: normal; color: var(--soft); }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -235,10 +236,23 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
 }
 @media (max-width: 640px) {
   .battle #panel.fight .cards { display: none; } /* nobody can be placed during a fight, so the roof gets the room */
-  .battle #panel.fight { min-height: 0; }
-  #nextUp { left: 8px; top: 112px; width: 38%; padding: 0 8px; border-radius: 12px 4px 4px 12px; } #nextUp .tx b { font-size: 11px; line-height: 13px; -webkit-line-clamp: 3; }
-  #wavePreview, .sudden:not(.menu) #wavePreview { left: calc(38% + 11px); right: 8px; top: 112px; border-radius: 4px 12px 12px 4px; }
+  #top { top: 6px; gap: 6px; } #clock, #cores { height: 42px; padding-top: 3px; padding-bottom: 3px; } #tools button { min-height: 42px; }
+  #purse { top: 54px; height: 42px; padding: 3px 12px; }
+  #nextUp { left: 8px; top: 102px; width: 38%; height: 38px; padding: 0 8px; border-radius: 12px 4px 4px 12px; } #nextUp .tx b { font-size: 11px; line-height: 12px; -webkit-line-clamp: 3; }
+  #wavePreview, .sudden:not(.menu) #wavePreview { left: calc(38% + 11px); right: 8px; top: 102px; height: 38px; padding: 3px 8px; border-radius: 4px 12px 12px 4px; }
   #toasts { top: auto; bottom: calc(var(--dock, 230px) + 10px); }
+  /* A low panel, so the tiles stay big enough for a finger: six fighters in one row, named by their job. */
+  #dock { padding-top: 4px; } #tabs { top: -4px; margin-bottom: 4px; padding-top: 0; } #panel.fight, #panel.pick { min-height: 0; }
+  .fight .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .fight .card { grid-template-columns: 1fr; justify-items: center; align-content: start; gap: 1px; min-height: 82px; padding: 3px 1px; text-align: center; } .fight .card canvas { width: 36px; height: 36px; }
+  .card .name, .fight .card em { display: none; } .raids .card .name { display: inline; } .card .job { display: block; font-size: 11px; }
+  .fight .card b { margin: 0; } .fight .card small { margin: 0; min-height: 14px; white-space: nowrap; } .fight .card small .element { font-size: 0; } .fight .card small .element > span, .fight .card small strong { font-size: 12px; }
+  .talk { margin-top: 4px; } #say { min-height: 32px; font-size: 12px; } .talk button { min-height: 36px; font-size: 13px; }
+  #bossCountdown:not(.soon) { display: none; }
+  #bossPanel { padding: 0 0 6px; margin-bottom: 6px; } #bossPanel h3 { font-size: 13px; margin: 0 0 4px; }
+  .boss-options .boss-figure, .boss-picked { display: none !important; } .boss-options button { padding: 6px; gap: 3px; min-height: 66px; } .boss-options small { line-height: 1.2; }
+  #shardPanel { padding: 0 0 8px; margin-bottom: 6px; } #shardPanel p { margin: 2px 0 6px; }
+  .pick .one { grid-template-columns: 1fr; min-height: 0; } .pick .one canvas, .pick .job-elements { display: none; } .pick .one h2 { font-size: 16px; } .pick .one p { margin-top: 2px; font-size: 12px; }
 }
 @media (max-height: 520px) and (min-width: 560px) {
   #nextUp { left: 8px; top: 112px; width: 150px; border-radius: 12px 4px 4px 12px; }

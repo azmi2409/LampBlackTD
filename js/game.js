@@ -33,7 +33,7 @@ window.startLampblack = ready => {
   const paintAll = box => box.querySelectorAll('canvas[data-pic]').forEach(c => paint(c, c.dataset.pic));
 
   /* ---- layout ---- */
-  let dockAt = { top: 0, w: 0, h: 0 };
+  let dockAt = { top: 0, w: 0, h: 0 }, base = dockAt;
   function layout() {
     const w = innerWidth, h = innerHeight; if (!w || !h) return;
     let R = { x: 0, y: 0, w, h };
@@ -43,6 +43,8 @@ window.startLampblack = ready => {
       // Small changes of the panel's height do not move the camera.
       let dt = d.top; if (Math.abs(dt - dockAt.top) < 46 && dockAt.w === w && dockAt.h === h) dt = dockAt.top; else dockAt = { top: d.top, w, h };
       const bar = !side && w > 640 && w < 1250 ? 56 : 0;
+      // While you build on a phone, the roof keeps its size: panels taller than the fighter cards cover the back rows for a moment.
+      if (!side && w <= 640 && S.phase === 'build' && (tab !== 'fight' || picked) && base.w === w && base.h === h) dt = base.top; else if (S.phase === 'build') base = { top: dt, w, h };
       // On phones and tablets the boxes reach over the roof. The roof starts below them, so nothing covers the front row.
       const phone = side || w < 1100, box = $(side || w <= 640 ? 'wavePreview' : 'nextUp').getBoundingClientRect(), roofTop = 4 + (phone ? Math.max(top, box.bottom) : top);
       R = side ? { x: 0, y: roofTop, w: d.left, h: h - 6 - roofTop } : { x: 0, y: roofTop, w, h: dt - roofTop - 8 - bar };
@@ -117,6 +119,7 @@ window.startLampblack = ready => {
     paintAll($('bossPanel'));
     $('bossPanel').querySelectorAll('[data-boss]').forEach(b => b.onclick = () => { send({ k: 'boss', element: b.dataset.boss }); panel(); });
     $('bossCountdown').hidden = S.sudden || !build;
+    $('bossCountdown').classList.toggle('soon', next - S.wave === 1);
     $('bossCountdown').innerHTML = next && !S.sudden ? `<b>${next === S.wave ? 'Boss now' : `Boss in ${next - S.wave} ${next - S.wave === 1 ? 'wave' : 'waves'}`}</b> · ${S.offers[next].map(badge).join(' / ')}` : '';
     $('shardPanel').hidden = !build || !p.shards.length;
     if (!p.shards.includes(shardPick)) shardPick = null;
@@ -149,7 +152,7 @@ window.startLampblack = ready => {
       $('upB').onclick = () => { if (needsPath) { $('pathChoices').scrollIntoView({ block: 'nearest' }); $('pathChoices').querySelector('button').focus(); } else { send({ k: 'up', id: f.id }); panel(); } }; $('sellB').onclick = () => { send({ k: 'sell', id: f.id }); last = 0; picked = null; panel(); }; $('backB').onclick = () => { last = 0; picked = null; panel(); };
     } else if (tab === 'fight') {
       box.className = 'fight'; const fighting = S.phase === 'battle';
-      box.innerHTML = `<div class="cards">${Object.entries(FIGHTERS).map(([k, d]) => btn(`class="card${type === k ? ' on' : ''}" data-f="${k}" data-cost="${Sim.cost(k, p.people)}" aria-pressed="${type === k}"`, `${pic(p.people + '_' + k)}<span>${unit(k)}<b>${Sim.cost(k, p.people)} <em>${Info.fighter(k, p.people, 1).kind}</em></b><small>${cardElement(p.jobs[k])}</small></span>`)).join('')}</div>
+      box.innerHTML = `<div class="cards">${Object.entries(FIGHTERS).map(([k, d]) => btn(`class="card${type === k ? ' on' : ''}" data-f="${k}" data-cost="${Sim.cost(k, p.people)}" aria-pressed="${type === k}"`, `${pic(p.people + '_' + k)}<span><i class="name">${unit(k)}</i><i class="job">${d.job}</i><b>${Sim.cost(k, p.people)} <em>${Info.fighter(k, p.people, 1).kind}</em></b><small>${cardElement(p.jobs[k])}</small></span>`)).join('')}</div>
         <div class="talk"><p id="say">${type ? brief(Info.fighter(type, p.people, 1)) : fighting ? (S.sudden ? 'Sudden death: no building, pumps, or Overdue rising. Send raiders immediately; swarms keep coming.' : 'Your fighters are busy. You can still build pumps and send raiders.') : p.stats.built ? `Pick a fighter to place, or tap one on your deck. Neighbors spur each other on: +${Info.pct(CFG.MESH * (PEOPLES[p.people].crew || 1))} speed each.` : `Pick a fighter, then tap a glowing tile. Start with ${/^[AEIOU]/.test(unit('guard')) ? 'an' : 'a'} ${unit('guard')} in the front row.`}</p>${btn('id="moreB" aria-haspopup="dialog"', 'Details')}</div>`;
       $('moreB').onclick = () => guide('fight', type || 'guard', p.people);
       box.querySelectorAll('[data-f]').forEach(b => b.onclick = () => choose(b.dataset.f));

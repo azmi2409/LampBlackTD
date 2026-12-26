@@ -76,7 +76,7 @@
   const raider = (type, wave) => Object.assign(common(RAIDERS[type], wave), { wave, back: pct(CFG.PLUNDER) });
   // How far a unit notices enemies, and what makes a melee fighter move sooner.
   const aggroSays = v => v.stands ? `<b>Aggro range:</b> ${v.aggro} around its tile. It goes farther only for a machine that gets past the row in front of it, or one that hits it or a fighter within ${tiles(CFG.HELP)}.`
-    : `<b>Aggro range:</b> ${v.aggro}. Nearer than that, it goes for its target.`;
+    : `<b>Aggro range:</b> ${v.aggro}. Nearer than that, it goes for its target.${v.kind === 'Ranged' ? ' When a shooter hits anyone on the roof, it walks up until it can shoot back.' : ''}`;
   const cantFly = people => jobs(d => !d.air).map(k => `${PEOPLES[people].units[k]} (${FIGHTERS[k].job})`).join(' and ');
   const plateSays = `Plate takes that much off every hit, but at least ${pct(CFG.PLATE_MIN)} always gets through.`;
 
