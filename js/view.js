@@ -1,9 +1,9 @@
 /* Lampblack: draws a match. Reads the state, never changes it. */
 (function (root) {
   'use strict';
-  const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, B = root.Robots, W = root.World;
+  const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, B = root.Robots, FG = root.Figures, W = root.World;
   const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78', '#b9dce5', '#dcc0ff'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
-  const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
+  const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], TALL = 1.12, ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
   const FLY = { eye: 0.75, bat: 0.7 }, OILY = new Set(['wrecker']), FOE = new T.Color('#ff3b30'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), BEAM = new T.Color('#e8ffb8'), CAP = 120;
 
   class View {
@@ -27,12 +27,12 @@
     }
     kind(name) {
       if (this.kinds[name]) return this.kinds[name];
-      const bot = B.has(name), g = (bot ? B : M).model(name).clone(), anim = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), tint = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), depth = bot ? this.metalDepth : this.matDepth;
+      const bot = B.has(name), live = FG.has(name), g = (bot ? B : live ? FG : M).model(name, 1).clone(), anim = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), tint = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), skin = live && FG.skin(name), depth = bot ? this.metalDepth : live ? skin.depth : this.matDepth;
       anim.setUsage(T.DynamicDrawUsage); tint.setUsage(T.DynamicDrawUsage); g.setAttribute('iAnim', anim); g.setAttribute('iTint', tint);
-      const a = new T.InstancedMesh(g, bot ? this.metal : this.mat, CAP), b = bot ? null : new T.InstancedMesh(g, this.ink, CAP); a.instanceMatrix.setUsage(T.DynamicDrawUsage); // robots go without the drawn outline
+      const a = new T.InstancedMesh(g, bot ? this.metal : live ? skin.mat : this.mat, CAP), b = bot || live ? null : new T.InstancedMesh(g, this.ink, CAP); a.instanceMatrix.setUsage(T.DynamicDrawUsage); // robots and people go without the drawn outline
       a.frustumCulled = false; a.castShadow = a.receiveShadow = true; a.customDepthMaterial = depth; a.layers.enable(1); a.layers.enable(2); this.world.solids.push([a, depth]); this.scene.add(a);
       if (b) { b.instanceMatrix = a.instanceMatrix; b.frustumCulled = false; b.renderOrder = -1; this.scene.add(b); }
-      return (this.kinds[name] = { a, b, anim, tint, n: 0 });
+      return (this.kinds[name] = { a, b, anim, tint, live, n: 0 });
     }
     initExtras() {
       const inst = (g, mat, n) => { const m = new T.InstancedMesh(g, mat, n); m.frustumCulled = false; m.count = 0; this.scene.add(m); return m; }, tinted = (...a) => { const m = inst(...a); m.setColorAt(0, STUN); return m; }; // the colors have to be there before the first frame, or the shader is built without them
@@ -181,9 +181,9 @@
       const battle = S.phase === 'battle'; this.world.tick(t, ui && ui.reel || battle && S.queue.length ? 1 : 0);
       for (const k in this.kinds) this.kinds[k].n = 0;
       let sh = 0, hp = 0, pad = 0, arrows = 0, shields = 0; const seen = new Set(), laneElements = [S_.waveElement(S, 0), S_.waveElement(S, 1), S_.waveElement(S, 2), S_.waveElement(S, 3)];
-      const add = (name, p, yaw, s, anim, tint, lv) => {
-        const K = this.kind(name); if (K.n >= CAP) return; const i = K.n++;
-        q.setFromAxisAngle(up, yaw); m4.compose(p, q, sc.set(s, s, s)); m4.toArray(K.a.instanceMatrix.array, i * 16); K.anim.array.set(anim, i * 4); K.tint.array.set([tint.r, tint.g, tint.b, lv], i * 4);
+      const add = (name, p, yaw, s, anim, tint, lv, clock) => {
+        const K = this.kind(name); if (K.n >= CAP) return; const i = K.n++; if (K.live && name.includes('_')) s *= TALL;
+        q.setFromAxisAngle(up, yaw); m4.compose(p, q, sc.set(s, s, s)); m4.toArray(K.a.instanceMatrix.array, i * 16); K.anim.array.set(anim, i * 4); K.tint.array.set([tint.r, tint.g, tint.b, K.live ? clock || 0 : lv], i * 4); if (K.live) K.anim.array[i * 4 + 3] = lv * 2 + Math.min(0.999, anim[3]);
       };
       const shade = (x, z, r) => { if (sh < 420) { m4.makeScale(r, 1, r).setPosition(x, 0.115, z); this.shadow.setMatrixAt(sh++, m4); } };
       // The other pair of islands is out of sight unless the camera looks that way.
@@ -198,31 +198,31 @@
         if (u.run > 0) { W.bridge(u.lane, u.run, u.rx || 0, v); W.bridge(u.lane, Math.min(1, u.run + 0.03), u.rx || 0, l.p2 || (l.p2 = new T.Vector3())); fx = l.p2.x - v.x; fy = l.p2.z - v.z; if (team) { fx = -fx; fy = -fy; } moving = true; }
         else W.toWorld(u.lane, u.px + (u.x - u.px) * k, u.py + (u.y - u.py) * k, v);
         let yaw = Math.atan2(fx, fy) + (team ? Math.PI : 0); if (l.yaw == null) l.yaw = yaw; let dy = (yaw - l.yaw) % 6.283; if (dy > 3.1416) dy -= 6.283; if (dy < -3.1416) dy += 6.283; l.yaw += dy * Math.min(1, dt * 11);
-        l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); const bot = !u.f && B.has(u.type); if (!bot) l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); else { const go = l.at ? Math.hypot(v.x - l.at.x, v.z - l.at.z) : 0; if (go < 1) l.ph += go * B.pace[u.type]; (l.at || (l.at = new T.Vector3())).copy(v); if (still) l.clock = (l.clock == null ? u.id * 0.73 : l.clock) + dt; } // robots walk by the ground they cover, so no foot slides l.atk = Math.max(0, l.atk - dt * (d.boss ? 2.6 : 5)); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
+        l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); const bot = B.has(name) || FG.has(name); if (!bot) l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); else { const go = l.at ? Math.hypot(v.x - l.at.x, v.z - l.at.z) : 0; if (go < 1) l.ph += go * (l.paceAt === u.lvl ? l.pace : (l.paceAt = u.lvl, l.pace = (B.has(name) ? B.paceOf(name) : FG.pace(name)) / (u.f ? SIZE[u.lvl - 1] * TALL / (u.helper ? 1 / 0.65 : 1) : B.has(name) ? 1 : 1.14))); (l.at || (l.at = new T.Vector3())).copy(v); if (still) l.clock = (l.clock == null ? u.id * 0.73 : l.clock) + dt; } // robots walk by the ground they cover, so no foot slides l.atk = Math.max(0, l.atk - dt * (d.boss ? 2.6 : 5)); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
         const lift = FLY[u.type] || 0, foot = Math.floor(l.ph / Math.PI); l.wade = lift || u.run > 0 ? 0 : this.world.water.depth(u.lane, u.x, u.y);
         if (foot !== l.foot) { l.foot = foot; if (moving && l.wade > 0.3 && dt) this.wet.splash(v, d.r * (d.boss ? 1.7 : 1.2)); }
         const pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
-        l.s = (u.f ? SIZE[u.lvl - 1] : 1.14) * pop * (u.helper ? 0.65 : 1); l.lv = u.f ? u.lvl : bot ? l.clock || 0 : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0];
+        l.s = (u.f ? SIZE[u.lvl - 1] : 1.14) * pop * (u.helper ? 0.65 : 1); l.lv = u.f ? u.lvl : B.has(name) ? l.clock || 0 : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0];
         l.p.set(v.x, v.y + 0.08 - 0.075 * l.wade + lift + (lift ? Math.sin(bot ? l.clock * 1.6 : l.ph * 0.6) * 0.08 : bot ? 0 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);
-        l.name = name; add(name, l.p, l.yaw + (u.stun > 0 ? Math.sin(t * 40) * 0.08 : 0), l.s, [still ? l.ph : l.ph0 || l.ph, l.walk, Math.sin(l.atk * Math.PI), Math.min(1, l.flash)], l.tint, l.lv);
+        l.name = name; add(name, l.p, l.yaw + (u.stun > 0 ? Math.sin(t * 40) * 0.08 : 0), l.s, [still ? l.ph : l.ph0 || l.ph, l.walk, Math.sin(l.atk * Math.PI), Math.min(1, l.flash)], l.tint, l.lv, l.clock);
         if (u.shield > 0 && shields < 420) { const r = Math.max(d.r * 1.5, 0.55) * l.s; m4.makeScale(r, l.s, r).setPosition(v.x, l.p.y + l.s * 0.65, v.z); this.shields.setMatrixAt(shields++, m4); }
         const waveElement = laneElements[u.lane];
         if (u.f && waveElement && arrows < 420) {
           const matchup = S_.matchup(u.element, waveElement);
-          if (matchup !== 1) this.arrowA.array.set([v.x, l.p.y + (u.path ? 2.2 : 1.62) * l.s, v.z, matchup > 1 ? 1 : -1], arrows++ * 4);
+          if (matchup !== 1) this.arrowA.array.set([v.x, l.p.y + (u.path ? 2.3 : 1.85) * l.s, v.z, matchup > 1 ? 1 : -1], arrows++ * 4);
         }
         shade(v.x, v.z, d.r * (lift > 0.3 ? 0.8 : 1.12) * l.s);
         if (pad < 420) { const q_ = d.r * 1.3 * l.s; m4.makeScale(q_, 1, q_).setPosition(v.x, v.y + 0.125, v.z); this.pads.setMatrixAt(pad, m4); this.pads.setColorAt(pad++, u.f ? u.stun > 0 ? STUN : TEAM[team] : u.from >= 0 ? HIRE : FOE); }
-        if ((u.hp < u.max - 0.5 || d.boss) && battle && hp < 420) { this.hpA.array.set([v.x, l.p.y + (d.boss ? 3.7 : u.path ? 2.05 : lift > 0.3 ? 1.15 : 1.5) * l.s, v.z, Math.max(0, u.hp / u.max)], hp * 4); this.hpB.array.set([d.boss ? 2.6 : 0.85, u.f ? 1 : 0], hp * 2); hp++; }
+        if ((u.hp < u.max - 0.5 || d.boss) && battle && hp < 420) { this.hpA.array.set([v.x, l.p.y + (d.boss ? 3.7 : u.path ? 2.15 : lift > 0.3 ? 1.15 : u.f ? 1.68 : 1.5) * l.s, v.z, Math.max(0, u.hp / u.max)], hp * 4); this.hpB.array.set([d.boss ? 2.6 : 0.85, u.f ? 1 : 0], hp * 2); hp++; }
       }
       if (reel) {
         pad = hp = arrows = 0;
-        for (const c of reel.cast) { W.toWorld(0, c.x, c.y, v); const s = 1.14, wade = this.world.water.depth(0, c.x, c.y); v.y = 0.08 - 0.075 * wade + Math.abs(c.tilt); add(c.name, v, c.yaw, s, [c.ph, c.walk, c.atk, 0], TRIM[0], c.clock == null ? t : c.clock); shade(v.x, v.z, (S_.FOES[c.name] || S_.RAIDERS[c.name]).r * 1.12 * s); }
+        for (const c of reel.cast) { W.toWorld(0, c.x, c.y, v); const s = 1.14, wade = this.world.water.depth(0, c.x, c.y); v.y = 0.08 - 0.075 * wade + Math.abs(c.tilt); add(c.name, v, c.yaw, s, [c.ph, c.walk, c.atk, 0], TRIM[(c.lv || 1) - 1], FG.has(c.name) ? c.lv || 1 : c.clock == null ? t : c.clock, c.clock == null ? t : c.clock); shade(v.x, v.z, (S_.FOES[c.name] || S_.RAIDERS[c.name] || { r: 0.4 }).r * 1.12 * s); }
       }
       for (const id of look.keys()) if (!seen.has(id)) look.delete(id);
       this.ghosts = this.ghosts.filter(g => { g.t += dt * 3.2; if (g.t >= 1) return false; const s = g.s * (1 - g.t * g.t); g.p.y += dt * 1.2; if (g.name) add(g.name, g.p, g.yaw + g.t * 4, s, [0, 0, 0, 1 - g.t], g.tint, g.lv); return true; });
       for (const p of S.players) if (all || p.team === side) for (let i = 0; i < p.mills; i++) { W.millSpot(p.id, i, v); v.y = 0.02; add('mill', v, p.team ? Math.PI : 0, 1.25, [t * 3 + i, 0, 0, 0], TEAM[p.team], 1); shade(v.x, v.z, 0.6); }
-      if (ui && ui.ghost && ui.ghost.cell) { W.toWorld(0, S_.cellX(ui.ghost.cell.c), S_.cellY(ui.ghost.cell.r), v); v.y = 0.15 + Math.abs(Math.sin(t * 4)) * 0.1; add(S.players[0].people + '_' + ui.ghost.type, v, Math.PI, 1.02, [t * 3, 0, 0, 0.35], TRIM[0], 1); }
+      if (ui && ui.ghost && ui.ghost.cell) { W.toWorld(0, S_.cellX(ui.ghost.cell.c), S_.cellY(ui.ghost.cell.r), v); v.y = 0.15 + Math.abs(Math.sin(t * 4)) * 0.1; add(S.players[0].people + '_' + ui.ghost.type, v, Math.PI, 1.02, [0, 0, 0, 0.35], TRIM[0], 1, t); }
       for (const k in this.kinds) { const K = this.kinds[k]; K.a.count = K.n; K.a.visible = K.n > 0; if (K.b) { K.b.count = K.n; K.b.visible = K.n > 0; } if (K.n) { K.a.instanceMatrix.needsUpdate = K.anim.needsUpdate = K.tint.needsUpdate = true; } }
       this.pads.count = pad; this.pads.instanceMatrix.needsUpdate = true; if (this.pads.instanceColor) this.pads.instanceColor.needsUpdate = true; this.shadow.count = sh; this.shadow.instanceMatrix.needsUpdate = true;
       this.shields.count = shields; this.shields.instanceMatrix.needsUpdate = shields > 0;

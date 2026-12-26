@@ -138,6 +138,13 @@
     };
     return m;
   }
+  const FORGE = `
+          // What the metal sees: black roofs below, a band of fire along the horizon, cold smoke above, and the low sun.
+          vec3 forge(vec3 n, vec3 v, float r) {
+            vec3 d = (vec4(reflect(-v, n), 0.) * viewMatrix).xyz; float w = .04 + r * .55, up = d.y;
+            vec3 c = mix(vec3(.05,.045,.055), vec3(.34,.33,.40), smoothstep(-w, w, up)); c = mix(c, vec3(.17,.18,.25), smoothstep(.25 - w, .95 + w, up));
+            c += vec3(1.05,.50,.20) * exp(-pow((up - .06) / (.10 + r * .34), 2.)) * (.45 + .55 * smoothstep(-.5, .8, -d.z)) * (1. - r * .45);
+            return c + vec3(1.5,1.1,.75) * pow(max(0., dot(d, normalize(vec3(8.,11.,6.5)))), mix(90., 5., sqrt(r))) * (1. - r * .8); }`;
   // The robots: hard metal and paint. aMt.x says what a part is made of (0 rubber, 1 paint, 2 bare steel, 3 polished), plus .4 on cut edges, where the paint chips off first.
   function robot(RIG) {
     const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
@@ -151,13 +158,7 @@
           #endif
           vRx = normalMatrix * ex; vRy = normalMatrix * ey; vGl.w = abs((modelMatrix * instanceMatrix * vec4(rigP, 1.)).z + 26.) - 15.; // how far out of the tollgate`)
         .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec4(aK.w, iAnim.w, aMt.x, 0.);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGl; varying vec3 vRx, vRy; float sM;' + PARS + `
-          // What the metal sees: black roofs below, a band of fire along the horizon, cold smoke above, and the low sun.
-          vec3 forge(vec3 n, vec3 v, float r) {
-            vec3 d = (vec4(reflect(-v, n), 0.) * viewMatrix).xyz; float w = .04 + r * .55, up = d.y;
-            vec3 c = mix(vec3(.05,.045,.055), vec3(.34,.33,.40), smoothstep(-w, w, up)); c = mix(c, vec3(.17,.18,.25), smoothstep(.25 - w, .95 + w, up));
-            c += vec3(1.05,.50,.20) * exp(-pow((up - .06) / (.10 + r * .34), 2.)) * (.45 + .55 * smoothstep(-.5, .8, -d.z)) * (1. - r * .45);
-            return c + vec3(1.5,1.1,.75) * pow(max(0., dot(d, normalize(vec3(8.,11.,6.5)))), mix(90., 5., sqrt(r))) * (1. - r * .8); }`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGl; varying vec3 vRx, vRy; float sM;' + PARS + `` + FORGE)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal), no = vec3(dot(n0, rx), dot(n0, ry), dot(n0, rz)); vec2 q = facet(no);
           float kind = floor(vGl.z + .05), cut = step(.2, vGl.z - kind), paint = step(abs(kind - 1.), .5), steel = step(abs(kind - 2.), .5), slick = step(2.5, kind), lum = dot(diffuseColor.rgb, vec3(.33));
@@ -180,6 +181,47 @@
           outgoingLight = mix(vec3(.09,.02,.02), outgoingLight, smoothstep(-.7, .5, vGl.w)); // they come out of the dark behind the tollgate\n#include <output_fragment>`);
     };
     return m;
+  }
+
+  // The living: skin that light sinks into, woven cloth, leather, worn metal, glass, wax and wood, one class for each point (aM.x, plus .4 on cut edges).
+  function living(RIG, bones) {
+    const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, uniforms(), { uS: bones });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + RIG + '\nvarying vec4 vM; varying vec3 vPo, vNo, vRx, vRy;')
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal, rigP = position; mat3 rigR; rig(rigP, objectNormal, rigR);')
+        .replace('#include <begin_vertex>', `vec3 transformed = rigP; vPo = position; vNo = normal; vec3 ex = rigR[0], ey = rigR[1];
+          #ifdef USE_INSTANCING
+            mat3 im = mat3(instanceMatrix); ex = im * ex; ey = im * ey;
+          #endif
+          vRx = normalMatrix * ex; vRy = normalMatrix * ey;`)
+        .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(color.rgb, iTint.rgb * color.rgb, aM.z); vM = vec4(aM.x, aM.y, iAnim.w - 2. * floor(iAnim.w * .5), 0.);');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vM; varying vec3 vNo, vRx, vRy; float sM, sS, sW;' + PARS + FORGE)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal), no = normalize(vNo); vec2 q = facet(no); float near = smoothstep(1.7, .9, vViewPosition.z);
+          float kind = floor(vM.x + .05), cut = step(.2, vM.x - kind), skin = step(kind, .5), cloth = step(abs(kind - 1.), .5), hide = step(abs(kind - 2.), .5), metal = step(abs(kind - 3.), .5), glass = step(abs(kind - 4.), .5), wax = step(abs(kind - 5.), .5), wood = step(5.5, kind);
+          vec4 h = texture2D(tHide, q * 2.6), g = texture2D(tGrit, q * 1.7), fine = texture2D(tGrit, q * 5.3 + .13), st = texture2D(tStreak, mix(q.yx, q, wood) * vec2(3.1, 1.5)); vec2 th = q * 330.;
+          float weave = (sin(th.x) * sin(th.y)) * near * cloth, low = smoothstep(.34, .0, vPo.y), dirt = clamp(low * smoothstep(.75, .3, g.a) * .6 + smoothstep(.5, .3, g.a) * .22 * (cloth + hide + wood), 0., .8) * (1. - glass) * (1. - vM.y);
+          float chip = metal * smoothstep(0., .04, g.a * .45 + fine.a * .55 - mix(.78, .56, cut));
+          diffuseColor.rgb *= mix(1., .95 + (h.a - .5) * (skin * .22 + hide * .7 + cloth * .10 + wax * .2 + wood * .3) + (g.a - .5) * .34 * cloth + (st.a - .5) * (metal * .35 + wood * .9) + (fine.a - .5) * .16 + weave * .07, 1. - vM.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.60,.58,.56), chip * .7);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13,.095,.075), dirt); sM = metal * (1. - dirt * .7); sS = (skin + wax * 1.25 + cloth * .22) * (1. - vM.y);
+          sN = (h.xy * 2. - 1.) * (skin * .07 + hide * .42 + wax * .06) + (g.xy * 2. - 1.) * cloth * .28 + (fine.xy * 2. - 1.) * (.10 + metal * .12) * (1. - glass) + (st.xy * 2. - 1.).yx * (metal * .16 + wood * .6) + vec2(cos(th.x), cos(th.y)) * .22 * near * cloth;
+          sR = clamp(skin * .50 + cloth * .92 + hide * .42 + metal * .34 + glass * .08 + wax * .36 + wood * .7 + (fine.b - .7) * .3 * (1. - glass) + dirt * .4, .06, 1.); sF = mix(.04, .72, sM) + glass * .10; sW = glass;`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sM * .7;')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(rx, ry, rz) * (sT * sN.x + sB * sN.y));')
+        .replace('#include <aomap_fragment>', SHADE.replace('float ao = mix(1.,', 'float ao = .2 + .8 * mix(1.,') + SINK('sS', 'vec3(1.35,.62,.45)', 'n0'))
+        .replace('#include <output_fragment>', `vec3 v = normalize(vViewPosition); float gz = 1. - max(0., dot(v, normal)), f5 = gz * gz * gz * gz * gz, rim = pow(1. - abs(dot(v, n0)), 2.8);
+          vec3 F = mix(vec3(sF), diffuseColor.rgb * 1.5, sM); F += (1. - F) * f5 * (1. - sR * .8);
+          vec3 back = mix(vec3(.18,.23,.32), vec3(1.05,.50,.24), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz))));
+          outgoingLight += forge(normal, v, sR) * F * mix(.35, 1., ao) + (diffuseColor.rgb * .5 + back * .42) * rim * mix(.5, 1., ao) * (1. - sM * .5) + diffuseColor.rgb * sW * .22;
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * .75 * smoothstep(.7, 1., vM.y)), vM.y); outgoingLight = mix(outgoingLight * (1.14 + vM.z * .35), vec3(1.,.97,.9), vM.z * .16);\n#include <output_fragment>`);
+    };
+    m.customProgramCacheKey = () => rigKey(RIG);
+    return m;
+  }
+  const rigKey = RIG => 'rig' + RIG.length; // two rigs share this code, so three.js has to tell their programs apart
+  function livingDepth(RIG, bones) {
+    const m = plainDepth(); m.onBeforeCompile = s => { s.uniforms.uS = bones; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + RIG).replace('#include <begin_vertex>', 'vec3 transformed = position, rigN = vec3(0.,1.,0.); mat3 rigR; rig(transformed, rigN, rigR);'); }; m.customProgramCacheKey = () => rigKey(RIG); return m;
   }
   // The canal's surface: clear when you look down into it, a mirror when you look along it.
   function water() {
@@ -249,5 +291,5 @@
     off() { uniforms().aoOn.value = 0; }
   }
 
-  root.Surface = { maps, city, water, fire, figure, robot, figureDepth, plainDepth, Occlusion, uniforms };
+  root.Surface = { maps, city, water, fire, figure, robot, living, livingDepth, figureDepth, plainDepth, Occlusion, uniforms };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -266,5 +266,5 @@
     }`;
 
   const cache = {}, model = name => cache[name] || (cache[name] = BOTS[name]().geo());
-  root.Robots = { model, pace, names: Object.keys(BOTS), has: n => Object.prototype.hasOwnProperty.call(BOTS, n), material: () => root.Surface.robot(RIG), depth: () => root.Surface.figureDepth(RIG), RIG };
+  root.Robots = { paceOf: n => (model(n), pace[n]), kit: { Shape, cbox, slab, plate, turn, drum, ring, hose, X, Z }, model, pace, names: Object.keys(BOTS), has: n => Object.prototype.hasOwnProperty.call(BOTS, n), material: () => root.Surface.robot(RIG), depth: () => root.Surface.figureDepth(RIG), RIG };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
