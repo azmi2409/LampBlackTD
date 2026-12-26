@@ -55,7 +55,7 @@ First lamp out loses. If both go out together, fewer sudden-death leaks wins, th
 
 | People | Who they are | Their edge |
 | --- | --- | --- |
-| **Kiln Union**, orcs | Foundry workers with furnaces on their backs | Fire Gunner and Breaker. Cost 30% more, 36% more health. Rage, burning ground, slams and shields; weak against flyers. |
+| **Kiln Union**, orcs | Foundry workers with furnaces on their backs | Fire Gunner and Breaker. Cost 28% more, 36% more health. Quick matches pay them 18% more per wave. Rage, burning ground, slams and shields; weak against flyers. |
 | **Vitrine**, elves | Glassmakers dressed in what is left of the windows | Leaf Gunner and Guard. Longer ranged reach. Full health gives 20% more damage. Everyone but the guards is fragile; piercing beams, reflected hits. |
 | **Night Shift**, humans | Tram crews and medics nobody has paid in years | Thunder Burster and Breaker. Double neighbor speed bonus, lost as neighbors fall. Sirens speed up nearby allies. Drills ignore plate. |
 | **The Overdue**, undead | The dead who still owed money, and quit | Rock Burster and Mender. Cheap, fragile fighters rise once per regular wave at 12% health. Nearby kills raise helpers; Nurses spend health to revive allies. |
@@ -128,7 +128,7 @@ Sound is on by default. Browsers keep a page silent until someone presses someth
 
 ### Aggro
 
-`CFG.AGGRO` says how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground. They go farther only for a machine that gets past the row in front of them (`PASS`), or one that hits them or a fighter close by (`HELP`).
+`CFG.AGGRO` says how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground. They go farther only for a machine that gets past the row in front of them (`PASS`), or one that hits them or a fighter close by (`HELP`). Ranged fighters answer shooters: when one hits anybody on their roof, Gunners and Bursters with nothing in range walk up until they can shoot back. Menders stay with the wounded.
 
 ### Four real players later
 
