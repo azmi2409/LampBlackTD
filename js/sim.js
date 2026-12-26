@@ -61,16 +61,16 @@
       stun: { every: 3, time: 0.9, boss: 0.3, rad: 1.9 } }
   };
 
-  // Home slots and combat rules for each people.
+  // Home slots and combat rules for each people. quick: wave pay in a Quick match, where dear fighters have less time to pay off.
   const PEOPLES = {
-    kiln: { name: 'Kiln Union', kin: 'Orcs', home: 'Fire', jobs: ['gun', 'breaker'], cost: 1.30, hp: 1.36,
+    kiln: { name: 'Kiln Union', kin: 'Orcs', home: 'Fire', jobs: ['gun', 'breaker'], cost: 1.28, hp: 1.36, quick: 1.18,
       rage: 0.04, rageMax: 0.4, flyers: 0.65, ground: { rad: 1.6, time: 3, mult: 0.15 }, slam: { rad: 1.8, mult: 0.6 }, shield: 1.5, story: 'Foundry orcs who walked off the job and took their furnaces with them.',
       units: { guard: 'Grate Guard', blade: 'Rivet Hook', gun: 'Slag Slinger', burst: 'Bellows Hand', mender: 'Tea Boiler', breaker: 'Hammer Boss' } },
-    glass: { name: 'Vitrine', kin: 'Elves', home: 'Leaf', jobs: ['gun', 'guard'], hp: 0.70, guardHp: 0.90, precision: 0.20, cost: 1.12, dmg: 0.67, reach: 0.65, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
+    glass: { name: 'Vitrine', kin: 'Elves', home: 'Leaf', jobs: ['gun', 'guard'], hp: 0.70, guardHp: 0.90, precision: 0.20, cost: 1.12, dmg: 0.70, reach: 0.65, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
       units: { guard: 'Pane Bearer', blade: 'Shard Dancer', gun: 'Lens Shot', burst: 'Bowl Singer', mender: 'Stem Grafter', breaker: 'Long Cutter' } },
-    night: { name: 'Night Shift', kin: 'Humans', home: 'Thunder', jobs: ['burst', 'breaker'], hp: 1.02, dmg: 1.14, crew: 2, aura: { rad: 4.9, haste: 0.40 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
+    night: { name: 'Night Shift', kin: 'Humans', home: 'Thunder', jobs: ['burst', 'breaker'], hp: 1.02, dmg: 1.06, crew: 2, aura: { rad: 4.9, haste: 0.40 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
       units: { guard: 'Door Warden', blade: 'Track Runner', gun: 'Flare Gunner', burst: 'Siren Crank', mender: 'Shift Medic', breaker: 'Drill Hand' } },
-    due: { name: 'The Overdue', kin: 'Undead', home: 'Rock', jobs: ['burst', 'mender'], cost: 0.75, hp: 0.75, dmg: 1.04,
+    due: { name: 'The Overdue', kin: 'Undead', home: 'Rock', jobs: ['burst', 'mender'], cost: 0.75, hp: 0.75, dmg: 1.12, quick: 0.97,
       helper: { rad: 4, time: 6, cap: 4, power: 0.35 }, nurse: { cost: 0.2, hp: 0.35 }, rise: 0.12, story: 'The dead who still owed money. They were dug up to work it off, and quit.',
       units: { guard: 'Lid Porter', blade: 'Page Cutter', gun: 'Nail Clerk', burst: 'Toll Ringer', mender: 'Wax Nurse', breaker: 'Spade Hand' } }
   };
@@ -124,22 +124,22 @@
     { u: [['shutter', 6]], trait: 'Plated', tip: 'Small hits bounce off. Heavy hits don\'t.' },
     { u: [['bailiff', 1], ['tick', 6]], trait: 'Boss', tip: 'One huge machine with a sweeping hit.' },
     { u: [['runner', 9], ['tick', 5]], trait: 'Quick', tip: 'A fast rush from the tollgate.' },
-    { u: [['stamp', 8]], trait: 'Shooters', tip: 'They stop and shoot from range.' },
+    { u: [['stamp', 10]], trait: 'Shooters', tip: 'They stop and shoot from range.' },
     { u: [['tick', 20]], trait: 'Swarm', tip: 'Bursters shine here.' },
     { u: [['eye', 11], ['shutter', 2]], trait: 'Flyers', tip: 'Guards and Breakers can\'t reach flyers.' },
     { u: [['eviction', 1], ['runner', 6]], trait: 'Boss', tip: 'A wide, heavy swing. Spread out a little.' },
-    { u: [['shutter', 8], ['stamp', 3]], trait: 'Plated', tip: 'Small hits bounce off the plate.' },
+    { u: [['shutter', 8], ['stamp', 4]], trait: 'Plated', tip: 'Small hits bounce off the plate.' },
     { u: [['tick', 16], ['eye', 6]], trait: 'Swarm', tip: 'Ground and air together.' },
-    { u: [['stamp', 7], ['runner', 5]], trait: 'Shooters', tip: 'Runners in front, shooters behind.' },
+    { u: [['stamp', 10], ['runner', 6]], trait: 'Shooters', tip: 'Runners in front, shooters behind.' },
     { u: [['shutter', 6], ['eye', 6]], trait: 'Plated', tip: 'Plate on the ground, flyers above.' },
     { u: [['auditor', 1], ['tick', 9], ['shutter', 1]], trait: 'Boss', tip: 'Its alarm stuns every fighter near it.' },
-    { u: [['runner', 13], ['stamp', 6]], trait: 'Quick', tip: 'Watch the second line.' },
+    { u: [['runner', 13], ['stamp', 8]], trait: 'Quick', tip: 'Watch the second line.' },
     { u: [['eye', 12], ['shutter', 5]], trait: 'Flyers', tip: 'Keep shooters behind your guards.' },
-    { u: [['tick', 16], ['runner', 9], ['stamp', 7]], trait: 'Swarm', tip: 'A crowd in front, shooters behind.' },
-    { u: [['stamp', 8], ['shutter', 4]], trait: 'Shooters', tip: 'Plate shields their guns.' },
+    { u: [['tick', 16], ['runner', 9], ['stamp', 9]], trait: 'Swarm', tip: 'A crowd in front, shooters behind.' },
+    { u: [['stamp', 11], ['shutter', 5]], trait: 'Shooters', tip: 'Plate shields their guns.' },
     { u: [['bailiff', 2], ['eye', 8]], trait: 'Boss', tip: 'Two Bailiffs with flying escorts.' },
-    { u: [['runner', 14], ['eye', 9], ['stamp', 4]], trait: 'Quick', tip: 'A rush on the ground and in the air.' },
-    { u: [['shutter', 9], ['stamp', 5]], trait: 'Plated', tip: 'Punch through with heavy hits.' },
+    { u: [['runner', 14], ['eye', 9], ['stamp', 5]], trait: 'Quick', tip: 'A rush on the ground and in the air.' },
+    { u: [['shutter', 10], ['stamp', 6]], trait: 'Plated', tip: 'Punch through with heavy hits.' },
     { u: [['eye', 14], ['stamp', 5]], trait: 'Flyers', tip: 'Cover the sky and the guns.' },
     { u: [['tick', 21], ['shutter', 8], ['stamp', 4]], trait: 'Swarm', tip: 'Save room for splash damage.' },
     { u: [['auditor', 1], ['eviction', 1], ['runner', 5], ['stamp', 2]], trait: 'Boss', tip: 'Spread out before the alarm.' }
@@ -198,7 +198,7 @@
       v: 5, seed, waves, ground: [], offers: offers(seed, waves), elements: schedule(seed, waves), sudden: false, swarm: 0, rng: seed | 0, tick: 0, phase: 'build', wave: 1, clock: CFG.FIRST_BUILD, battleT: 0, nextId: 1,
       teams: [0, 1].map(() => ({ core: CFG.CORE, max: CFG.CORE, leaks: 0, zap: 0 })),
       players: players.map((p, i) => ({
-        id: i, team: i >> 1, name: p.name, people: p.people || Object.keys(PEOPLES)[i], ai: p.ai || null, boost: p.boost || 1, brass: CFG.START, mills: 0, ready: false,
+        id: i, team: i >> 1, name: p.name, people: p.people || Object.keys(PEOPLES)[i], ai: p.ai || null, boost: (p.boost || 1) * (waves === CFG.QUICK && PEOPLES[p.people || Object.keys(PEOPLES)[i]].quick || 1), brass: CFG.START, mills: 0, ready: false,
         incoming: [], stats: { built: 0, kills: 0, leaks: 0, raids: 0, plunder: 0, earned: 0 }
       })),
       units: [], shots: [], queue: [], result: null, events: []
