@@ -36,9 +36,9 @@
   function plan(types, full) { const s = SCENES[types[0]]; return s && { types, full, from: full ? 0 : s.hero, len: s.len, hero: s.hero, says: full ? s.says : '', at: s.at, beats: s.beats.filter(b => full || b[0] >= s.hero) }; }
   function pose(p, t, still, tall) { // tall: an upright screen, where a second boss stands behind the first and not beside it
     const s = SCENES[p.types[0]]; if (still) t = Math.max(s.hero + 1.3, t); const q = s.pose(t), end = still && s.pose(s.len), two = p.types.length > 1, cast = [];
-    p.types.forEach((name, i) => { const side = two ? s.gap * (tall ? i ? 0.98 : -0.6 : i ? 0.72 : -0.72) : 0, late = i ? 0.35 : 0; cast.push({ name, x: side, y: q.y - late * (tall ? 3.6 : 1.6) - (two && tall ? 0.5 : 0), ph: q.ph + i * 1.3, walk: q.walk || 0, atk: q.atk || 0, yaw: two ? -side * (tall ? 0.18 : 0.06) : 0, tilt: q.tilt || 0 }); });
+    p.types.forEach((name, i) => { const side = two ? s.gap * (tall ? i ? 1.02 : -0.5 : i ? 0.72 : -0.72) : 0, late = i ? 0.35 : 0; cast.push({ name, x: side, y: q.y - late * (tall ? 3.6 : 1.6) - (two && tall ? 0.5 : 0), ph: q.ph + i * 1.3, walk: q.walk || 0, atk: q.atk || 0, yaw: two ? -side * (tall ? 0.18 : 0.06) : 0, tilt: q.tilt || 0 }); });
     if (still) q.eye = end.eye; let shake = 0; if (!still) for (const [at, what, k] of s.beats) if (t >= at) shake += HARD[what] * k * Math.exp((at - t) * 7);
-    return { cast, eye: two ? [q.eye[0], q.eye[1] + 0.1, q.eye[2] + 0.9] : q.eye, look: q.look, fov: q.fov + (two ? tall ? 14 : 8 : 0), roll: q.roll || 0, shake };
+    return { cast, eye: two ? [q.eye[0], q.eye[1] + 0.1, q.eye[2] + 0.9] : q.eye, look: q.look, fov: q.fov + (two ? tall ? 17 : 8 : 0), roll: q.roll || 0, shake };
   }
   root.Reel = { SCENES, plan, pose };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

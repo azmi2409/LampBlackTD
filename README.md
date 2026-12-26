@@ -4,7 +4,7 @@
 
 [![The Lampblack title screen: four peoples to choose from, and rooftops with tollgates under a red sky](docs/title.jpg)](https://lampblacktd.azmi.web.id/)
 
-An original 3D lane defense game, built with Three.js. The Tally bought the sun and switched it off. Now its machines come through the tollgates for the last lamps in the city.
+An original 3D lane defense game, built with Three.js. The Tally, the network that ran the city, woke up and switched off the sun. Now orcs, elves, humans and undead are at war with its robots, which come through the tollgates for the last lamps.
 
 You lead one of four peoples and hold a rooftop for **Full** (25 waves, about 30 minutes) or **Quick** (15 waves, about 17–20 minutes). Your last choice is remembered. A computer ally holds the roof beside yours, and two computer rivals try to outlast you both. Allow about half an hour at normal speed on Fair, or play at 2× or 3×.
 
@@ -47,7 +47,7 @@ Skills unlock at level 3 and stay active at levels 4 and 5. Level 5 doubles leve
 
 ## Sudden death
 
-After one last build, both lamps refill. Swarms keep your last boss element (wave 15 or 25) and arrive every 15 seconds, each one machine larger per roof and 10% stronger. No building, pump income, free healing or revivals, even for the Overdue. Wax Nurses still heal living allies, Tea Boilers still shield, and Toll Ringers still raise temporary helpers. Spend oil on raiders: they arrive immediately during the fight.
+After one last build, both lamps refill. Swarms keep your last boss element (wave 15 or 25) and arrive every 15 seconds, each one robot larger per roof and 10% stronger. No building, pump income, free healing or revivals, even for the Overdue. Wax Nurses still heal living allies, Tea Boilers still shield, and Toll Ringers still raise temporary helpers. Spend oil on raiders: they arrive immediately during the fight.
 
 First lamp out loses. If both go out together, fewer sudden-death leaks wins, then more kills over the match, then more oil earned. An exact tie is a draw. If neither goes out in five minutes of swarms, the brighter lamp wins, with the same tie-breaks.
 
@@ -94,6 +94,7 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/sim.js` rules. One JSON state, changed only by `Sim.command(S, playerId, cmd)` and `Sim.step(S)` (20 ticks a second). The same seed gives the same match. Numbers sit at the top: `CFG`, `FIGHTERS`, `PEOPLES`, `FOES`, `RAIDERS`, `WAVES`, `MODES`.
 - `js/info.js` unit descriptions. Every number comes from `sim.js`, so change it there and the text follows.
 - `js/ai.js` computer players. They send the same commands as a person.
+- `js/robots.js` the robots: the parts they are built from, their joints and how they walk.
 - `js/models.js`, `js/world.js`, `js/view.js` drawing. They read the state and never change it.
 - `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
 - `js/wet.js` the weather: shallow water, rain, splashes, oil and blood. It reads the match and never changes it.
@@ -113,9 +114,10 @@ One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion dark
 - **Fresnel light:** edges of figures catch the burning sky or the cold smoke, and water turns into a mirror at low angles.
 - **Planar reflection:** the scene is drawn once more from below the roofs (`Mirror`), and the puddles and the canal look into it.
 - **Caustics:** two drifting copies of a net of light, bright where they agree, on the canal floor and in the deeper puddles.
+- **Robots:** bevelled plates, pistons, hoses and lenses, made of chipped paint, bare steel, polished rods or rubber (`robot` in `surface.js`). Legs bend at real knees and are driven by the ground covered, so feet stay where they are put down (`RIG` in `robots.js`).
 - **Ground:** each people has its own tiles, road and litter (`GROUND` in `world.js`): brick, mossy pavers, steel plates or old flagstones.
 - **Shallow water:** a stream crosses every road and a few pools lie between the tiles (`POOLS` in `wet.js`). One small depth map tells the shader where the water is and the feet when to splash. It is only for looks: nobody walks slower.
-- **Rain and spills:** the graphics chip moves every raindrop. Machines leak oil, fighters bleed in their people's color, and the rain washes the stains away after the fight.
+- **Rain and spills:** the graphics chip moves every raindrop. Robots leak oil, fighters bleed in their people's color, and the rain washes the stains away after the fight.
 - **Volumetric fog:** each ray is walked in 18 steps, asking the shadow map where the sun gets in and adding the nearest eight lamps and fires (`Fog`).
 - **Glow and tone:** fire and lamps are drawn brighter than white, bleed into their surroundings, and the ACES film curve brings it all back to the screen (`Film`).
 
@@ -131,7 +133,7 @@ The music of a match is in a third file, `sounds/lampblack-music-calm-and-battle
 
 ### Boss scenes
 
-A boss wave opens with a short scene made from the game's own figures, camera and light (`js/reel.js`), and the match waits while it plays. A lone boss gets the whole scene, about 7 seconds in three shots. Two bosses together, and any boss whose scene you skipped before, get the last shot only, under 3 seconds. A tap, Skip, Esc, Space or Enter ends it. **Boss scenes** in the pause menu turns them off, and each boss under Machines in the unit details has a button to watch its scene.
+A boss wave opens with a short scene made from the game's own figures, camera and light (`js/reel.js`), and the match waits while it plays. A lone boss gets the whole scene, about 7 seconds in three shots. Two bosses together, and any boss whose scene you skipped before, get the last shot only, under 3 seconds. A tap, Skip, Esc, Space or Enter ends it. **Boss scenes** in the pause menu turns them off, and each boss under Robots in the unit details has a button to watch its scene.
 
 Their sound is one file, `sounds/lampblack-boss-scenes.mp3`, made with ElevenLabs and mixed to fit the pictures. `FILMS` in `audio.js` says where each scene starts. If the file isn't there, the scenes use sounds from the match.
 
@@ -139,7 +141,7 @@ Sound is on by default. Browsers keep a page silent until someone presses someth
 
 ### Aggro
 
-`CFG.AGGRO` says how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground. They go farther only for a machine that gets past the row in front of them (`PASS`), or one that hits them or a fighter close by (`HELP`). Ranged fighters answer shooters: when one hits anybody on their roof, Gunners and Bursters with nothing in range walk up until they can shoot back. Menders stay with the wounded.
+`CFG.AGGRO` says how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground. They go farther only for a robot that gets past the row in front of them (`PASS`), or one that hits them or a fighter close by (`HELP`). Ranged fighters answer shooters: when one hits anybody on their roof, Gunners and Bursters with nothing in range walk up until they can shoot back. Menders stay with the wounded.
 
 ### Four real players later
 
