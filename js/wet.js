@@ -69,6 +69,7 @@
   }
 
   /* ---- everything that falls, splashes and stains ---- */
+  const send = (a, n) => { if (n) { a.updateRange.count = n * a.itemSize; a.needsUpdate = true; } }; // only the part in use goes to the graphics chip
   const DROPS = 640, RINGS = 90, STAINS = 110, RAIN = 520, TAPS = 170;
   class Spill {
     constructor(scene) {
@@ -134,9 +135,9 @@
     draw(dt, t, at, k, o) { // o: calm (nothing fights, so the rain rinses faster), still (reduced motion), level
       this.busy = 0; this.focus.set(at.x, 0, at.z); this.air.t.value = t; this.air.wide.value = at.wide; this.rain.visible = this.taps.visible = !o.still; shared.rain.value = o.still || o.level < 1 ? 0 : 1;
       this.rain.geometry.instanceCount = o.level < 2 ? RAIN >> 1 : RAIN; this.taps.geometry.instanceCount = o.level < 2 ? TAPS >> 2 : TAPS; this.drops.material.uniforms.k.value = k;
-      let n = 0; this.stains = this.stains.filter(s => { s.t += dt / s.dur * (o.calm ? 4 : 1); if (s.t >= 1) return false; this.stA.array.set([s.x, s.z, s.size * (0.55 + 0.45 * Math.min(1, s.t * s.dur * 4)) * (1 + s.t * 0.12), s.t], n * 4); this.stC.array.set([s.c.r, s.c.g, s.c.b, s.seed], n++ * 4); return true; }); this.stain.geometry.instanceCount = n; this.stain.visible = n > 0; this.stA.needsUpdate = this.stC.needsUpdate = true;
-      n = 0; this.rings = this.rings.filter(s => { s.t += dt / s.dur; if (s.t >= 1) return false; this.riA.array.set([s.x, s.z, s.size, s.t], n++ * 4); return true; }); this.ring.geometry.instanceCount = n; this.ring.visible = n > 0; this.riA.needsUpdate = true;
-      let live = 0; for (let i = 0; i < DROPS; i++) { const s = this.sp[i]; if (s.l > 0) { s.l -= dt; s.vy -= 11 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; if (s.y < 0.1) s.l = 0; } if (s.l > 0) { this.dP.setXYZ(live, s.x, s.y, s.z); this.dC.setXYZW(live++, s.r, s.g, s.b, s.s); } } this.drops.geometry.setDrawRange(0, live); this.drops.visible = live > 0; this.dP.needsUpdate = this.dC.needsUpdate = true;
+      let n = 0; this.stains = this.stains.filter(s => { s.t += dt / s.dur * (o.calm ? 4 : 1); if (s.t >= 1) return false; this.stA.array.set([s.x, s.z, s.size * (0.55 + 0.45 * Math.min(1, s.t * s.dur * 4)) * (1 + s.t * 0.12), s.t], n * 4); this.stC.array.set([s.c.r, s.c.g, s.c.b, s.seed], n++ * 4); return true; }); this.stain.geometry.instanceCount = n; this.stain.visible = n > 0; send(this.stA, n); send(this.stC, n);
+      n = 0; this.rings = this.rings.filter(s => { s.t += dt / s.dur; if (s.t >= 1) return false; this.riA.array.set([s.x, s.z, s.size, s.t], n++ * 4); return true; }); this.ring.geometry.instanceCount = n; this.ring.visible = n > 0; send(this.riA, n);
+      let live = 0; for (let i = 0; i < DROPS; i++) { const s = this.sp[i]; if (s.l > 0) { s.l -= dt; s.vy -= 11 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; if (s.y < 0.1) s.l = 0; } if (s.l > 0) { this.dP.setXYZ(live, s.x, s.y, s.z); this.dC.setXYZW(live++, s.r, s.g, s.b, s.s); } } this.drops.geometry.setDrawRange(0, live); this.drops.visible = live > 0; send(this.dP, live); send(this.dC, live);
     }
   }
   const INK = {}; for (const k in FLUID) INK[k] = new T.Color(FLUID[k]); const WATER = INK.water;
