@@ -33,7 +33,7 @@ window.startLampblack = ready => {
   const paintAll = box => box.querySelectorAll('canvas[data-pic]').forEach(c => paint(c, c.dataset.pic));
 
   /* ---- layout ---- */
-  let dockAt = { top: 0, w: 0, h: 0 }, base = dockAt;
+  let dockAt = { top: 0, w: 0, h: 0 }, base = dockAt, fray = dockAt;
   function layout() {
     const w = innerWidth, h = innerHeight; if (!w || !h) return;
     let R = { x: 0, y: 0, w, h };
@@ -43,12 +43,14 @@ window.startLampblack = ready => {
       // Small changes of the panel's height do not move the camera.
       let dt = d.top; if (Math.abs(dt - dockAt.top) < (w <= 640 ? 14 : 46) && dockAt.w === w && dockAt.h === h) dt = dockAt.top; else dockAt = { top: d.top, w, h };
       const bar = !side && w > 640 && w < 1250 ? 56 : 0;
-      // While you build on a phone, the roof keeps its size: panels taller than the fighter cards cover the back rows for a moment.
-      if (!side && w <= 640 && S.phase === 'build' && (tab !== 'fight' || picked || shardPick) && base.w === w && base.h === h) dt = base.top; else if (S.phase === 'build') base = { top: dt, w, h };
+      // While you build, the roof keeps its size: panels taller than the fighter cards cover the back rows for a moment.
+      // In a fight the roof keeps its size too, whichever tab is open.
+      const own = tab === 'fight' && !picked && !shardPick, kept = S.phase === 'build' ? base : fray;
+      if (!side && !own && kept.w === w && kept.h === h) dt = kept.top; else if (S.phase === 'build') base = { top: dt, w, h }; else fray = { top: dt, w, h };
       // On phones and tablets the boxes reach over the roof. The roof starts below them, so nothing covers the front row.
-      const phone = side || w < 1100, box = $(side || w <= 640 ? 'wavePreview' : 'nextUp').getBoundingClientRect(), roofTop = 4 + (phone ? Math.max(top, box.bottom) : top);
+      const phone = side || w <= 1240, box = $('info').getBoundingClientRect(), roofTop = 4 + (phone ? Math.max(top, box.bottom) : top);
       R = side ? { x: 0, y: roofTop, w: d.left, h: h - 6 - roofTop } : { x: 0, y: roofTop, w, h: dt - roofTop - 8 - bar };
-      if (side && w >= 780) { const y = $('cores').getBoundingClientRect().bottom + 4, x = box.right + 4; R = { x, y, w: $('tools').getBoundingClientRect().left - 4 - x, h: h - 6 - y }; } // wide enough for a column of boxes on each side
+      if (side && w >= 780) { const y = $('cores').getBoundingClientRect().bottom + 4, x = box.right + 4; R = { x, y, w: d.left - 4 - x, h: h - 6 - y }; } // wide enough for a box beside the roof
       R.phone = phone; R.battle = S.phase !== 'build';
     }
     view.resize(w, h, R, Math.max(1, Math.min(devicePixelRatio || 1, dprCap, Math.sqrt(3.2e6 / (w * h))))); // a very large screen gets fewer pixels, not less light
@@ -125,11 +127,12 @@ window.startLampblack = ready => {
   const badge = e => Array.isArray(e) ? (e.length ? e.map(badge).join(' + ') : '<span class="element">No element</span>') : e ? `<span class="element" style="--element:${elements[e][1]}"><span aria-hidden="true">${elements[e][0]}</span> ${e}</span>` : '<span class="element">Neutral</span>';
   const beats = e => Sim.ELEMENTS[(Sim.ELEMENTS.indexOf(e) + 1) % Sim.ELEMENTS.length];
   const matchup = e => Array.isArray(e) ? (e.length ? e.map(matchup).join('<br>') : badge(null)) : e ? `${badge(e)} <span class="advantage" aria-label="strong against">↑</span> ${badge(beats(e))} <span class="disadvantage" aria-label="weak against">↓</span> ${badge(Sim.counter(e))}` : badge(null);
-  function cardElement(e) {
-    const m = Sim.matchup(e, Sim.waveElement(S, ME));
-    return badge(e) + (m > 1 ? ' <strong class="advantage" aria-label="strong against this wave">↑</strong>' : m < 1 ? ' <strong class="disadvantage" aria-label="weak against this wave">↓</strong>' : '');
-  }
-  const advice = e => e ? `Use ${badge(Sim.counter(e))}; avoid ${badge(beats(e))}.` : 'Use any element.';
+  const advice = e => e ? `${badge(e)} wave: use ${badge(Sim.counter(e))}, avoid ${badge(beats(e))}` : 'No element, so any fighter will do';
+  const glyph = e => `<i class="glyph" style="--element:${elements[e][1]}" title="${e}"><span aria-hidden="true">${elements[e][0]}</span><span class="unseen">${e}</span></i>`;
+  const drop = '<svg class="drop" viewBox="0 0 10 13" aria-hidden="true"><path d="M5 0c1 3 5 5 5 8.3a5 4.7 0 0 1-10 0C0 5 4 3 5 0z"/></svg>', price = n => `${drop}${n}`;
+  const boxy = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 0h2v3h5v10H2V3h5zM4.5 6v3h2.5V6zM9 6v3h2.5V6zM5 11h6v-1H5z"/></svg>';
+  // What a card says about elements: its signs in one corner, and an arrow in the other when they matter against this wave. The same arrows stand over the fighters on the roof.
+  const signs = e => { const m = Sim.matchup(e, Sim.waveElement(S, ME)), all = [].concat(e || []); return `<small class="signs">${all.map(glyph).join('')}</small>${m > 1 ? '<strong class="fit advantage" title="Strong against this wave" aria-label="strong against this wave">↑</strong>' : m < 1 ? '<strong class="fit disadvantage" title="Weak against this wave" aria-label="weak against this wave">↓</strong>' : ''}`; };
 
   let shardPick = null, shardJob = null, wonShard = null, justWon = false; // justWon: the shard has just been won, so it arrives with a flash
   const gem = '<svg class="gem" viewBox="0 0 40 48" aria-hidden="true"><path d="M21 1 35 15 30 43 15 47 5 19Z"/><path class="hi" d="M21 1 35 15 20 21Z"/><path class="lo" d="M35 15 30 43 20 21Z"/><path class="lo2" d="M30 43 15 47 20 21Z"/><path class="lo3" d="M15 47 5 19 20 21Z"/></svg>';
@@ -137,14 +140,12 @@ window.startLampblack = ready => {
     const p = S.players[ME], build = S.phase === 'build', offers = S.offers[S.wave] || [], next = WAVES.findIndex((w, i) => i < S.waves && i + 1 >= S.wave && w.trait === 'Boss') + 1;
     $('bossPanel').hidden = !build || S.sudden || !offers.length;
     const bosses = WAVES[S.wave - 1].u.filter(([k]) => FOES[k].boss);
-    const boss = bosses[0]?.[0];
     const health = scale => bosses.reduce((total, [k, n]) => total + n * num(Sim.foeStats(FOES[k], S.wave).hp * scale), 0);
-    $('bossPanel').innerHTML = `<h3>Challenge a boss. Claim its shard.</h3><div class="boss-options">${offers.map(e => { const selected = (p.pick || offers[0]) === e, scale = Sim.bossScale(p, e); return btn(`data-boss="${e}" aria-pressed="${selected}" style="--element:${elements[e][1]}"`, `<span class="boss-figure">${boss ? pic(boss, 132) : ''}<span class="boss-sigil" aria-hidden="true">${elements[e][0]}</span></span>${badge(e)}<small>${Info.effect(e)}</small><b>${health(scale)} HP${S.wave >= 20 ? '<em> total</em>' : ''}${scale > 1 ? ' · +' + Info.pct(scale - 1) + '<em> tougher</em>' : ''}</b><span class="boss-picked">${selected ? '✓ Picked' : 'Choose boss'}</span>`); }).join('')}</div><p class="boss-effect">${type ? hint() : offers.length ? `${badge(p.pick || offers[0])} shard: ${Info.effect(p.pick || offers[0])}` : ''}</p>`;
-    paintAll($('bossPanel'));
+    $('bossPanel').innerHTML = `<h3>Choose the boss's element. Beat it to win that shard.</h3><div class="boss-options">${offers.map(e => { const selected = (p.pick || offers[0]) === e, scale = Sim.bossScale(p, e); return btn(`data-boss="${e}" aria-pressed="${selected}" style="--element:${elements[e][1]}"`, `<i class="sigil" aria-hidden="true">${elements[e][0]}</i><span><b>${e}</b><small>${Info.effect(e)}</small><em>${health(scale)} health${scale > 1 ? ', ' + Info.pct(scale - 1) + ' tougher' : ''}</em></span>`); }).join('')}</div><p class="boss-effect">${type ? hint() : offers.length ? `${badge(p.pick || offers[0])} shard: ${Info.effect(p.pick || offers[0])}` : ''}</p>`;
+    
     $('bossPanel').querySelectorAll('[data-boss]').forEach(b => b.onclick = () => { send({ k: 'boss', element: b.dataset.boss }); panel(); });
-    $('bossCountdown').hidden = S.sudden || !build;
-    $('bossCountdown').classList.toggle('soon', next - S.wave === 1);
-    $('bossCountdown').innerHTML = next && !S.sudden ? `<b>${next === S.wave ? 'Boss now' : `Boss in ${next - S.wave} ${next - S.wave === 1 ? 'wave' : 'waves'}`}</b> · ${S.offers[next].map(badge).join(' / ')}` : '';
+    $('bossCountdown').hidden = S.sudden || !build || next - S.wave !== 1;
+    $('bossCountdown').innerHTML = next && !S.sudden ? `<b>Boss after this wave.</b> You'll choose from ${S.offers[next].map(badge).join(', ')}.` : '';
     if (!build || !p.shards.includes(shardPick)) shardPick = shardJob = null;
     const kinds = [...new Set(p.shards)], count = e => p.shards.filter(q => q === e).length, box = $('shardPanel'), name = k => PEOPLES[p.people].units[k];
     // One shard at a time, over the tabs' own cards: what it does, the six jobs with their two sockets, and the choice.
@@ -169,7 +170,7 @@ window.startLampblack = ready => {
   }
   // On wide screens the panel keeps the height of its tallest view, so the tabs and Start wave stay under the pointer.
   const wide = matchMedia('(min-width: 641px) and (min-height: 521px)'); let tall = 0;
-  function steady(box) { box.style.minHeight = ''; if (box.classList.contains('pick') || !wide.matches) return; tall = Math.max(tall, box.offsetHeight); box.style.minHeight = tall + 'px'; }
+  function steady(box) { box.style.minHeight = ''; if (box.classList.contains('pick') || !wide.matches || S.phase === 'battle') return; tall = Math.max(tall, box.offsetHeight); box.style.minHeight = tall + 'px'; }
   function remeasure() { tall = 0; if (!playing) return; const was = [tab, picked]; picked = null; for (tab of ['raid', 'mill', 'fight']) panel(); [tab, picked] = was; panel(); }
   function panel() {
     bossAndShards();
@@ -178,28 +179,28 @@ window.startLampblack = ready => {
     if (f && tab === 'fight') {
       const up = Sim.upCost(f), L = f.lvl;
       const v = Info.fighter(f.type, p.people, L, f.path), nx = L < CFG.LEVEL.length && Info.fighter(f.type, p.people, L + 1, f.path), paths = Sim.PATHS[p.people]?.[f.type], needsPath = paths && !f.path && L >= 2;
-      box.className = 'pick'; box.innerHTML = `<div class="one">${pic(p.people + '_' + f.type, 168)}<div><h2>${v.name}, level ${L}${f.path ? ' · ' + paths[f.path - 1].name : ''}</h2><p><b>${v.kind}</b>, reach ${v.reach}, aggro ${v.aggro}.<br>${numbers(v)}</p><p>${nx ? `<b>Level ${L + 1}:</b> ${nx.hp} health, ${nx.shield ? nx.shield + ' shield' : nx.heal ? nx.heal + ' healing' : nx.dmg + (nx.kind === 'Support' ? ' pulse strength' : ' damage')}${L === 2 ? ' and unlocks its skill' : ''}.` : `<b>Skill:</b> ${v.skill}`}</p></div></div>
-        <div class="row">${btn(`class="main" id="upB" data-cost="${needsPath && L >= 3 ? '' : L < CFG.LEVEL.length ? up : ''}" ${!needsPath && L >= CFG.LEVEL.length ? 'disabled' : ''}`, needsPath ? 'Choose path' : L < CFG.LEVEL.length ? `Upgrade for ${up}` : 'Top level')}${btn('id="sellB"', `Sell for ${Sim.refund(S, f)}`)}${btn('id="moreB" aria-haspopup="dialog"', 'Details')}${btn('id="backB"', 'Done')}</div>`;
-      box.insertAdjacentHTML('beforeend', `<p class="job-elements">${cardElement(f.element)} · Job slots are permanent. Bind earned shards above.</p>${f.path ? `<p class="path-summary">${paths[f.path - 1].desc}</p>` : ''}`);
+      const stat = (k, now, then) => `<div><dt>${k}</dt><dd>${now}${then && then !== now ? ` <ins>${then}</ins>` : ''}</dd></div>`, power = q => q.shield ? ['Shields', q.shield] : q.heal ? ['Heals', q.heal] : [q.kind === 'Support' ? 'Pulse' : 'Damage', q.dmg];
+      const stats = `<dl class="stats">${stat('Health', v.hp, nx && nx.hp)}${stat(power(v)[0], power(v)[1], nx && power(nx)[1])}${stat('Every', v.every)}${stat(`${v.kind}, reach`, v.reach.replace(/ tiles?/, ''))}</dl>`;
+      box.className = 'pick'; box.innerHTML = `<div class="one">${pic(p.people + '_' + f.type, 168)}<div><h2>${PEOPLES[p.people].units[f.type]} <span class="pips" role="img" aria-label="level ${L} of ${CFG.LEVEL.length}">${CFG.LEVEL.map((_, i) => `<i class="${i < L ? 'on' : ''}"></i>`).join('')}</span></h2><p class="who">${d_(f.type)}${f.path ? ', ' + paths[f.path - 1].name : ''} ${[].concat(f.element || []).map(badge).join(' ')}</p>${stats}</div></div>
+        <p class="skill">${L === 1 ? `Level 3 adds a skill. ${v.skill}` : L === 2 ? `Next: ${v.skill}` : v.skill}</p>
+        ${needsPath ? `<fieldset class="path-options" id="pathChoices"><legend>${L === 2 ? 'Level 3: choose a path for good' : 'Choose a path for good. It\'s free'}</legend>${paths.map((q, i) => btn(`data-path="${i + 1}" data-cost="${L === 2 ? up : 0}"`, `<b>${q.name}</b><small>${q.desc}</small>${L === 2 ? `<em>${price(up)}</em>` : ''}`)).join('')}</fieldset>` : ''}
+        <div class="row">${needsPath ? '' : btn(`class="main" id="upB" data-cost="${L < CFG.LEVEL.length ? up : ''}" ${L >= CFG.LEVEL.length ? 'disabled' : ''}`, L < CFG.LEVEL.length ? `Upgrade ${price(up)}` : 'Top level')}${btn('id="sellB"', `Sell ${price(Sim.refund(S, f))}`)}${btn('id="moreB" aria-haspopup="dialog"', 'Details')}${btn('id="backB"', 'Done')}</div>`;
       $('moreB').onclick = () => guide('fight', f.type, p.people);
-      if (needsPath) {
-        box.insertAdjacentHTML('beforeend', `<fieldset class="path-options" id="pathChoices"><legend>${L === 2 ? `${v.name} · ${up} oil` : 'Choose your free path'} · permanent</legend>${paths.map((q, i) => btn(`data-path="${i + 1}" ${S.phase !== 'build' ? 'disabled' : ''}`, `<b>${q.name}</b><small>${q.desc}</small>`)).join('')}</fieldset>`);
-        box.querySelectorAll('[data-path]').forEach(b => b.onclick = () => { if (send({ k: L === 2 ? 'up' : 'path', id: f.id, path: +b.dataset.path }).ok) panel(); });
-      }
-      $('upB').onclick = () => { if (needsPath) { $('pathChoices').scrollIntoView({ block: 'nearest' }); $('pathChoices').querySelector('button').focus(); } else { send({ k: 'up', id: f.id }); panel(); } }; $('sellB').onclick = () => { send({ k: 'sell', id: f.id }); last = 0; picked = null; panel(); }; $('backB').onclick = () => { last = 0; picked = null; panel(); };
+      box.querySelectorAll('[data-path]').forEach(b => b.onclick = () => { if (send({ k: L === 2 ? 'up' : 'path', id: f.id, path: +b.dataset.path }).ok) panel(); });
+      if (!needsPath) $('upB').onclick = () => { send({ k: 'up', id: f.id }); panel(); }; $('sellB').onclick = () => { send({ k: 'sell', id: f.id }); last = 0; picked = null; panel(); }; $('backB').onclick = () => { last = 0; picked = null; panel(); };
     } else if (tab === 'fight') {
       box.className = 'fight'; const fighting = S.phase === 'battle';
-      box.innerHTML = `<div class="cards">${Object.entries(FIGHTERS).map(([k, d]) => btn(`class="card${type === k ? ' on' : ''}" data-f="${k}" data-cost="${Sim.cost(k, p.people)}" aria-pressed="${type === k}"`, `${pic(p.people + '_' + k)}<span><i class="name">${unit(k)}</i><i class="job">${d.job}</i><b>${Sim.cost(k, p.people)} <em>${Info.fighter(k, p.people, 1).kind}</em></b><small>${cardElement(p.jobs[k])}</small></span>`)).join('')}</div>
-        <div class="talk"><p id="say">${type ? brief(Info.fighter(type, p.people, 1)) : fighting ? (S.sudden ? 'Sudden death: no building, pumps, or Overdue rising. Send raiders immediately; swarms keep coming.' : 'Your fighters are busy. You can still build pumps and send raiders.') : p.stats.built ? `Pick a fighter to place, or tap one on your deck. Neighbors spur each other on: +${Info.pct(CFG.MESH * (PEOPLES[p.people].crew || 1))} speed each.` : `Pick a fighter, then tap a glowing tile. Start with ${/^[AEIOU]/.test(unit('guard')) ? 'an' : 'a'} ${unit('guard')} in the front row.`}</p>${btn('id="moreB" aria-haspopup="dialog"', 'Details')}</div>`;
+      box.innerHTML = `<div class="cards">${Object.entries(FIGHTERS).map(([k, d]) => btn(`class="card${type === k ? ' on' : ''}" data-f="${k}" data-cost="${Sim.cost(k, p.people)}" aria-pressed="${type === k}"`, `${pic(p.people + '_' + k)}<span><i class="name">${PEOPLES[p.people].units[k]}</i><i class="job">${d.job}<em>, ${Info.fighter(k, p.people, 1).kind.toLowerCase()}</em></i><b>${price(Sim.cost(k, p.people))}</b></span>${signs(p.jobs[k])}`)).join('')}</div>
+        <div class="talk"><p id="say">${type ? brief(Info.fighter(type, p.people, 1)) : fighting ? (S.sudden ? 'Sudden death: no building, pumps, or Overdue rising. Send raiders immediately; swarms keep coming.' : 'Your fighters are busy. You can still build pumps and send raiders.') : p.stats.built ? `Pick a fighter to place, or tap one on your roof. Neighbors spur each other on: +${Info.pct(CFG.MESH * (PEOPLES[p.people].crew || 1))} speed each.` : `Pick a fighter, then tap a glowing tile. Start with ${/^[AEIOU]/.test(unit('guard')) ? 'an' : 'a'} ${unit('guard')} in the front row.`}</p>${btn('id="moreB" aria-haspopup="dialog"', 'Details')}</div>`;
       $('moreB').onclick = () => guide('fight', type || 'guard', p.people);
       box.querySelectorAll('[data-f]').forEach(b => b.onclick = () => choose(b.dataset.f));
     } else if (tab === 'mill') {
       const c = Sim.millCost(p), full = p.mills >= CFG.MILL_MAX || S.sudden, left = S.waves - S.wave + 1, back = Math.ceil(c / CFG.MILL_GAIN);
-      box.className = 'mill'; box.innerHTML = `<div class="one">${pic('mill', 168)}<div><h2>${p.mills} of ${CFG.MILL_MAX} pumps</h2><p>Each one adds ${CFG.MILL_GAIN} oil to every wave's pay.</p><p>${S.sudden ? 'Pumps are closed during sudden death.' : full ? 'Every spot is taken.' : back <= left ? `The next one pays for itself in ${back} waves. ${left} ${left === 1 ? 'is' : 'are'} left.` : `Only ${left} ${left === 1 ? 'wave is' : 'waves are'} left, too few to earn this back.`}</p></div></div><div class="row">${btn(`class="main" id="millB" data-cost="${full ? '' : c}" ${full ? 'disabled' : ''}`, S.sudden ? 'Closed' : full ? 'All built' : `Build a pump for ${c}`)}</div>`;
+      box.className = 'mill'; box.innerHTML = `<div class="one">${pic('mill', 168)}<div><h2>${p.mills} of ${CFG.MILL_MAX} pumps</h2><p>Each one adds ${CFG.MILL_GAIN} oil to every wave's pay.</p><p>${S.sudden ? 'Pumps are closed during sudden death.' : full ? 'Every spot is taken.' : back <= left ? `The next one pays for itself in ${back} waves. ${left} ${left === 1 ? 'is' : 'are'} left.` : `Only ${left} ${left === 1 ? 'wave is' : 'waves are'} left, too few to earn this back.`}</p></div></div><div class="row">${btn(`class="main" id="millB" data-cost="${full ? '' : c}" ${full ? 'disabled' : ''}`, S.sudden ? 'Closed' : full ? 'All built' : `Build a pump ${price(c)}`)}</div>`;
       $('millB').onclick = () => { send({ k: 'mill' }); panel(); };
     } else {
       const lands = S.phase === 'build' ? S.wave : S.wave + 1, shut = lands < 2;
-      box.className = 'raid'; box.innerHTML = `<div class="cards raids">${Object.entries(RAIDERS).map(([k, d]) => btn(`class="card" data-r="${k}" data-cost="${Sim.raidCost(k, S.wave)}" ${shut ? 'disabled' : ''}`, `${pic(k)}<span><i class="name">${d.name}</i><b>${Sim.raidCost(k, S.wave)} <em>${Info.raider(k, S.wave).kind}</em></b><small>${badge(Sim.DEFAULT[k])}</small></span>`)).join('')}</div>
+      box.className = 'raid'; box.innerHTML = `<div class="cards raids">${Object.entries(RAIDERS).map(([k, d]) => btn(`class="card" data-r="${k}" data-cost="${Sim.raidCost(k, S.wave)}" ${shut ? 'disabled' : ''}`, `${pic(k)}<span><i class="name">${d.name}</i><i class="job"><em>${Info.raider(k, S.wave).kind}${d.fly ? ', flies' : ''}</em></i><b>${price(Sim.raidCost(k, S.wave))}</b></span><small class="signs">${glyph(Sim.DEFAULT[k])}</small>`)).join('')}</div>
         <div class="talk"><p id="say">${shut ? 'Raids open after the first wave.' : `${S.sudden && S.phase === 'battle' ? 'They enter immediately.' : lands > S.waves || S.sudden ? 'They queue for the first sudden-death swarm.' : `They join ${S.players[target].name}'s wave ${lands}.`} You get ${Info.pct(CFG.PLUNDER)} back if they reach the lamp.`}</p><div class="seg who" role="group" aria-label="Send to">${[2, 3].map(i => btn(`data-to="${i}" aria-pressed="${target === i}"`, `${S.players[i].name}${S.players[i].incoming.length ? ` · ${S.players[i].incoming.length}` : ''}`)).join('')}</div>${btn('id="moreB" aria-haspopup="dialog"', 'Details')}</div>`;
       $('moreB').onclick = () => guide('raid', sentLast);
       box.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { target = +b.dataset.to; panel(); });
@@ -207,6 +208,7 @@ window.startLampblack = ready => {
     }
     paintAll(box); refresh(); steady(box);
   }
+  const d_ = k => FIGHTERS[k].job;
   const numbers = v => v.kind === 'Support' ? `${v.hp} health. Crew aura; never attacks.` : `${v.hp} health, ${v.shield ? `shields ${v.shield}` : v.heal ? `heals ${v.heal}` : `${v.dmg} damage`} every ${v.every}.${v.hits === 'Ground only' ? ' No flyers.' : ''}`;
   const hint = () => { const v = Info.fighter(type, S.players[ME].people, 1); return `<b>${v.kind}</b>, reach ${v.reach}. ${numbers(v)}`; };
   const brief = v => `<b>${v.kind}</b>, reach ${v.reach}, aggro ${v.aggro}. <br>${numbers(v)}`;
@@ -260,15 +262,16 @@ window.startLampblack = ready => {
 
   let shown = {};
   const put = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } };
+  let most = 0; // the most robots seen in this fight, for the bar behind "In battle"
   function refresh() { // cheap: runs a few times a second
     const p = S.players[ME], b = S.phase === 'build', sec = Math.max(0, Math.ceil(S.clock)), w = WAVES[Math.min(S.wave, S.waves) - 1];
-    put('waveNo', S.sudden ? (b ? 'Last build' : `Swarm ${S.swarm}`) : `Wave ${S.wave} of ${S.waves}`); put('oil', String(Math.floor(p.brass))); put('income', S.sudden ? 'No wave pay' : `+${Math.round(Sim.income(p) * p.boost)} a wave`);
+    put('waveNo', S.sudden ? (b ? 'Last build' : `Swarm ${S.swarm}`) : `Wave ${S.wave}/${S.waves}`); put('oil', String(Math.floor(p.brass))); put('income', S.sudden ? 'No wave pay' : `+${Math.round(Sim.income(p) * p.boost)} a wave`);
     const mine = S.units.filter(u => !u.f && u.lane === ME).length + S.queue.filter(q => q.lane === ME).length;
-    put('phase', b ? `Build time 0:${String(sec).padStart(2, '0')}` : S.phase === 'over' ? 'Match over' : mine ? `${mine} left to beat` : 'Lane clear');
+    put('phase', b ? `Build 0:${String(sec).padStart(2, '0')}` : S.phase === 'over' ? 'Match over' : mine ? `${mine} left` : 'Roof clear');
     $('clock').classList.toggle('hurry', b && sec <= 5);
-    S.teams.forEach((t, i) => { const k = i ? 'coreB' : 'coreA'; put(k + 'n', String(t.core)); const wd = t.core / t.max * 100 + '%'; if (shown[k] !== wd) { shown[k] = wd; $(k).style.width = wd; } });
-    const list = w.u.map(([t, n]) => FOES[t].boss ? (n > 1 ? n + ' × ' : '') + FOES[t].name : `${n} ${FOES[t].name}s`).join(', '), inc = p.incoming.length;
-    put('nextName', S.sudden ? (b ? 'Final preparations' : 'Endless swarms') : `${b ? 'Next' : 'Now'}: ${list}`); put('nextTip', S.sudden ? `Swarms every ${CFG.INTERVAL} seconds. Raids ${b ? 'queue for first swarm' : 'enter immediately'}.` : `${w.trait}. ${w.tip}` + (inc && b ? ` Plus ${inc} ${inc === 1 ? 'raider' : 'raiders'}.` : ''));
+    S.teams.forEach((t, i) => { const k = i ? 'coreB' : 'coreA'; put(k + 'n', String(t.core)); const wd = t.core / t.max * 100 + '%'; if (shown[k] !== wd) { shown[k] = wd; $(k).style.width = wd; $(k).closest('.core').classList.toggle('low', t.core < t.max * 0.3); } });
+    const list = w.u.map(([t, n]) => FOES[t].boss ? (n > 1 ? n + ' × ' : '') + FOES[t].name : `${n} ${FOES[t].name}${n === 1 ? '' : 's'}`).join(', '), inc = p.incoming.length;
+    put('nextWhen', S.sudden ? 'Sudden death' : b ? 'Next wave' : 'This wave'); put('nextName', S.sudden ? (b ? 'Swarms come next' : 'Endless swarms') : list); put('nextTip', S.sudden ? `${b && CFG.EQUALIZE ? 'Both lamps refill. ' : ''}A swarm every ${CFG.INTERVAL} seconds, no revivals. Raiders ${b ? 'join the first one' : 'land at once'}.` : `${w.tip}` + (inc && b ? ` Plus ${inc} ${inc === 1 ? 'raider' : 'raiders'}.` : ''));
     if (shown.pic !== w.u[0][0]) { shown.pic = w.u[0][0]; paint($('nextPic'), shown.pic); }
     const lane = { mine: 0, ally: 1, rival1: 2, rival2: 3 }[view.spot] ?? ME, roof = S.players[lane];
     $('roofShards').hidden = lane === ME;
@@ -277,14 +280,16 @@ window.startLampblack = ready => {
     const key = `${S.wave}:${S.sudden}:${b}:${lane}:${roof.pick}`;
     if (shown.preview !== key) {
       shown.preview = key;
-      $('wavePreview').innerHTML = S.sudden ? `<b>Sudden death · ${badge(Sim.waveElement(S, lane))}</b> ${b && CFG.EQUALIZE ? 'Both lamps refill. ' : ''}Swarms every ${CFG.INTERVAL}s. No revivals. ${b ? '<span class="roof-of">Last build!</span>' : 'Raids land now.'}` : `<b><span class="roof-of">${roof.name} · </span>${badge(Sim.waveElement(S, lane))}</b> ${advice(Sim.waveElement(S, lane))}<small>${WAVES.slice(S.wave, Math.min(S.waves, S.wave + 3)).map((w, i) => { const n = S.wave + i + 1; return `${n} · ${S.offers[n] ? 'Boss' : badge(Sim.waveElement(S, lane, n))}`; }).join(' &nbsp; ')}</small>`;
+      const e = Sim.waveElement(S, lane); $('advice').innerHTML = (lane === ME ? '' : `<span class="roof-of">${roof.name}'s roof. </span>`) + advice(e); $('wavePreview').hidden = !!S.sudden || S.wave >= S.waves;
+      $('wavePreview').innerHTML = WAVES.slice(S.wave, Math.min(S.waves, S.wave + 5)).map((w, i) => { const n = S.wave + i + 1, q = Sim.waveElement(S, lane, n); return S.offers[n] ? `<li class="boss" title="Wave ${n}: boss"><b>${n}</b>${boxy}<span class="unseen">boss</span></li>` : `<li title="Wave ${n}: ${q || 'no element'}"><b>${n}</b>${q ? glyph(q) : '<i class="glyph">–</i>'}</li>`; }).join('');
     }
 
     document.body.classList.toggle('sudden', !!S.sudden);
     if (shown.battle !== !b) { shown.battle = !b; document.body.classList.toggle('battle', !b); layout(); }
-    const go = b ? (p.ready ? 'Starting…' : S.sudden ? 'Start swarms' : 'Start wave') : 'In battle'; put('go', go); $('go').classList.toggle('wait', !b || p.ready); $('go').disabled = !b || p.ready;
+    const go = b ? (p.ready ? 'Starting…' : S.sudden ? 'Start swarms' : 'Start wave') : 'In battle'; put('go', go); $('go').classList.toggle('wait', !b || p.ready);
+    if (b) most = 0; else most = Math.max(most, mine); const beaten = b || !most ? 0 : 1 - mine / most; if (shown.beaten !== beaten) { shown.beaten = beaten; $('go').style.setProperty('--beaten', beaten); } $('go').disabled = !b || p.ready;
     // Fighters can only be placed between waves, so their cards are dim in battle.
-    document.querySelectorAll('#panel [data-cost]').forEach(el => { if (el.dataset.cost) { const poor = p.brass < +el.dataset.cost; el.classList.toggle('poor', poor || (!!el.dataset.f && !b)); if (el.classList.contains('main')) el.disabled = poor || (el.id === 'upB' && !b) || (el.id === 'millB' && S.sudden && !b); } });
+    document.querySelectorAll('#panel [data-cost]').forEach(el => { if (el.dataset.cost) { const poor = p.brass < +el.dataset.cost; el.classList.toggle('poor', poor || (!!el.dataset.f && !b)); if (el.classList.contains('main')) el.disabled = poor || (el.id === 'upB' && !b) || (el.id === 'millB' && S.sudden && !b); if (el.dataset.path) el.disabled = poor || !b; } });
     const sb = $('sellB'); if (sb) sb.disabled = !b;
   }
 
@@ -322,7 +327,7 @@ window.startLampblack = ready => {
     if (paused) return;
     if (k >= '1' && k <= '6') { tab = 'fight'; type = null; return choose(Object.keys(FIGHTERS)[k - 1]); }
     if (k === 'p' || (k === ' ' && !onBtn)) { e.preventDefault(); return pause(true); }
-    if (k === 'u' && picked) { const b = $('upB'); if (b && !b.disabled) b.click(); return; }
+    if (k === 'u' && picked) { const b = $('upB'); if (b && !b.disabled) b.click(); else if ($('pathChoices')) $('pathChoices').querySelector('button').focus(); return; }
     if (/^Arrow/.test(k) && !onBtn || /^Arrow/.test(k) && type) { e.preventDefault(); const c = cursor || { c: 2, r: 1 }; cursor = !cursor ? c : { c: Math.max(0, Math.min(5, c.c + (k === 'ArrowRight') - (k === 'ArrowLeft'))), r: Math.max(0, Math.min(6, c.r + (k === 'ArrowDown') - (k === 'ArrowUp'))) }; hover = cursor; return; }
     if (k === 'Enter' && cursor && !onBtn) { e.preventDefault(); return tapCell(cursor); }
   });
@@ -360,7 +365,7 @@ window.startLampblack = ready => {
       <li><b>Selling:</b> full price in the wave you bought it, ${Info.pct(CFG.SELL)} later.</li>
       <li><b>Winning:</b> the first lamp to go out loses. After wave ${S.waves} comes one last build, then swarms for up to ${CFG.LIMIT / 60} minutes. At the limit the brighter lamp wins. Ties use fewer sudden-death leaks, then match kills and oil earned. Equal scores draw.</li>
       <li><b>Moving around:</b> drag to look, pinch or scroll to zoom.</li></ul>
-      <div class="acts">${btn('class="big" id="goOn"', 'Keep playing')}${btn('class="plain" id="units"', 'Unit details')}${btn('class="plain" id="scenes"', 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'))}${btn('class="plain" id="quit"', 'Main menu')}</div>`; $('scenes').onclick = () => { pref.scenes = !pref.scenes; prefs(); $('scenes').textContent = 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'); }; $('units').onclick = () => guide('fight', 'guard', S.players[ME].people);
+      <div class="acts">${btn('class="big" id="goOn"', 'Keep playing')}${btn('class="plain" id="units"', 'Unit details')}${btn('class="plain" id="soundRow"', 'Sound: ' + (pref.sound ? 'on' : 'off'))}${btn('class="plain" id="scenes"', 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'))}${btn('class="plain" id="quit"', 'Main menu')}</div>`; $('soundRow').onclick = () => { $('sound').onclick(); $('soundRow').textContent = 'Sound: ' + (pref.sound ? 'on' : 'off'); }; $('scenes').onclick = () => { pref.scenes = !pref.scenes; prefs(); $('scenes').textContent = 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'); }; $('units').onclick = () => guide('fight', 'guard', S.players[ME].people);
     $('goOn').onclick = () => pause(false); $('quit').onclick = () => { if (S.phase === 'build') store.set(SAVE, { S: pack(), mode: pref.mode }); paused = false; $('paused').hidden = true; home(); }; $('goOn').focus();
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); if (playing && S.phase !== 'over') pause(true); Sound.hush(true); } else Sound.hush(false); });
