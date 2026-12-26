@@ -1,8 +1,8 @@
-// node tests/online.js [server] [matches] [at once] [seed] [waves]
+// node tests/online.js [server] [matches] [at once] [seed] [waves] [how readily people leave, 1 is seldom]
 // Without a server: checks the rules' math and the shared match in one process, with a small stand-in that only orders and times the moves.
 // With one (ws://localhost:8123/ws): plays whole matches through it. Two to four people each, who lose the line, reload the page or leave at random.
 const assert = require('assert'), Sim = require('../js/sim.js'), AI = require('../js/ai.js'), Match = require('../js/match.js'), Net = require('../js/net.js');
-const [, , url, count = 10, wide = 4, seed0 = 1, waves = 15] = process.argv, KIN = Object.keys(Sim.PEOPLES);
+const [, , url, count = 10, wide = 4, seed0 = 1, waves = 15, leavers = 1] = process.argv, KIN = Object.keys(Sim.PEOPLES);
 const dice = seed => { const s = { rng: seed | 0 }; return n => Math.floor(Sim.rnd(s) * n); };
 // A stand-in person: looks at their own view, as the page does, and plays what a computer player would.
 function think(match, roll) {
@@ -46,13 +46,13 @@ function alone() {
 }
 
 async function played() {
-  const out = { matches: 0, people: 0, checks: 0, unequal: 0, moves: 0, refused: 0, drops: 0, reloads: 0, leaves: 0, away: 0, stopped: 0, wins: [0, 0, 0] }, t0 = Date.now(); let next = 0;
+  const out = { matches: 0, people: 0, checks: 0, unequal: 0, moves: 0, refused: 0, drops: 0, reloads: 0, leaves: 0, away: 0, stopped: 0, unfinished: 0, wins: [0, 0, 0] }, t0 = Date.now(); let next = 0;
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const play = async n => {
     const roll = dice(n * 7919 + +seed0), size = 2 + roll(3), prints = {}, crew = []; let code = null, left = size, finish; const over = new Promise(r => { finish = r; });
     const person = i => {
       const q = { i, store: null, ended: false }, keep = { get: () => q.store && JSON.parse(q.store), set: v => { q.store = v && JSON.stringify(v); } }, done = () => { if (!q.ended) { q.ended = true; clearInterval(q.beat); q.net.gone || q.net.leave(); if (!--left) finish(); } };
-      const on = { card: c => { code = c.id; q.card = c; }, no: why => { q.why = why; if (why !== 'gone') console.log('turned away:', why); done(); }, refused: () => { out.refused++; }, begin: m => {
+      const on = { card: c => { code = c.id; q.card = c; }, no: why => { q.why = why; if (why !== 'ended') console.log('turned away:', why); done(); }, refused: () => { out.refused++; }, begin: m => {
         if (m.watched) return; m.watched = true; const { print, end } = m.out, see = (k, h) => { (prints[k] = prints[k] || new Set()).add(h); out.checks++; if (prints[k].size > 1) out.unequal++; };
         m.out.print = (w, h) => { see(w, h); print(w, h); }; m.out.end = (h, win) => { see('end', h); if (!prints.won) { prints.won = 1; out.wins[win + 1]++; } end(h); };
         const line = m.line.bind(m); m.line = l => { if (l.k === 'bot' && q.i === 0) out.away++; line(l); };
@@ -65,15 +65,15 @@ async function played() {
         const luck = roll(5200);
         if (luck < 6) { out.drops++; q.net.ws.close(); }
         else if (luck < 10) { out.reloads++; const n = q.net; n.gone = true; clearInterval(n.pulse); clearTimeout(n.timer); const ws = n.ws; n.ws = null; ws && ws.close(); q.net = { live: false, gone: true, match: null, leave() { } }; setTimeout(() => { if (!q.ended) { q.join(); q.net.resume(); } }, roll(3000)); }
-        else if (luck === 10 && i && roll(3) === 0) { out.leaves++; done(); }
+        else if (luck >= 10 && luck < 10 + +leavers && i && roll(3) === 0) { out.leaves++; done(); }
       }, 8);
       return q;
     };
     crew.push(person(0)); crew[0].net.make({ name: 'P0', people: KIN[roll(4)], n: +waves }); while (!code) await wait(5);
     for (let i = 1; i < size; i++) { const q = person(i); crew.push(q); q.net.join(code, { name: 'P' + i, people: KIN[roll(4)] }); while (!q.card) await wait(5); }
-    crew[0].net.say({ k: 'go' }); await over; out.matches++; out.people += size;
+    crew[0].net.say({ k: 'go' }); await over; out.matches++; if (!prints.won) out.unfinished++; out.people += size;
   };
   const lane = async () => { while (next < +count) { await play(next++); if (out.matches % 10 === 0) console.error(JSON.stringify(out)); } };
-  await Promise.all(Array.from({ length: +wide }, lane)); out.minutes = +((Date.now() - t0) / 6e4).toFixed(1); console.log(JSON.stringify(out)); process.exit(out.unequal || out.stopped ? 1 : 0);
+  await Promise.all(Array.from({ length: +wide }, lane)); out.minutes = +((Date.now() - t0) / 6e4).toFixed(1); console.log(JSON.stringify(out)); process.exit(out.unequal || out.stopped || out.unfinished ? 1 : 0);
 }
 if (url) played(); else alone();

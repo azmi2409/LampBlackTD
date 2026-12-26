@@ -58,7 +58,7 @@
         case 'now': if (this.match) { this.match.clock(m.t); const lost = this.match.settle(); if (this.last) this.say({ k: 'end', h: this.last }); up(); this.begin(); if (lost) this.tell('refused', 'Your last move didn\'t get through.'); } break;
         case 'who': this.here = m.here; break;
         case 'done': case 'split': this.over = this.match; this.tell('end', m.k); break;
-        case 'no': { const why = m.why; this.leave(); this.tell('no', why); break; }
+        case 'no': { const why = m.why === 'gone' && !this.first ? 'ended' : m.why; this.leave(); this.tell('no', why); break; }
       }
     }
     // A move of yours. While the line is down nothing is sent, so nothing is shown either.

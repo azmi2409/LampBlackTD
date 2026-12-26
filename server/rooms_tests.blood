@@ -97,6 +97,21 @@ test "someone who leaves is replaced at once and can't come back" {
     assert w.place(6) is .None
 }
 
+test "a room outlives someone leaving while the other is reconnecting" {
+    for start in [false, true] {
+        let w = if start { playing() } else { pair() }
+        let id = w.rooms[0].id.clone()
+        let key = w.rooms[0].seats[2].key.clone()
+        w.lost(2, 2 * S)
+        let _ = w.hear(1, ask("out"), 2 * S, dice(1).view_of())
+        assert w.rooms[0].live
+        let _ = w.hear(5, In { k: "back", v: "v1", room: move id, key: move key }, 3 * S, dice(1).view_of())
+        assert w.place(5) is .Some(_) && w.rooms[0].on == start
+        let _ = w.hear(5, ask("out"), 4 * S, dice(1).view_of())
+        assert !w.rooms[0].live
+    }
+}
+
 test "equal ends finish the match, and different fingerprints stop it and keep its log" {
     let w = playing()
     let _ = w.hear(1, In { h: "abc", w: 3, ..ask("fp") }, S, dice(1).view_of())

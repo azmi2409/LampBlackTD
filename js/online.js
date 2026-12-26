@@ -10,7 +10,7 @@
 
   const $ = id => document.getElementById(id), KEEP = 'lampblack-seat', NAME = 'lampblack-name', KIN = Sim.PEOPLES;
   const get = (k, at = 'localStorage') => { try { return JSON.parse(window[at].getItem(k)); } catch (e) { return null; } }, set = (k, v, at = 'localStorage') => { try { v == null ? window[at].removeItem(k) : window[at].setItem(k, JSON.stringify(v)); } catch (e) { } }, TAB = 'sessionStorage'; // the seat belongs to this tab: it outlives a reload, and a second tab is a second player
-  const WHY = { gone: 'No room has that code. Check it with your friend.', full: 'That room is full.', started: 'That match has already started.', version: 'The game has been updated. Reload the page, then try again.', busy: 'The server is full right now. Try again in a few minutes.', away: 'The match server isn\'t answering. Try again in a moment.', elsewhere: 'This match is open in another tab.' };
+  const WHY = { gone: 'No room has that code. Check it with your friend.', ended: 'That match is over, or its room has closed.', full: 'That room is full.', started: 'That match has already started.', version: 'The game has been updated. Reload the page, then try again.', busy: 'The server is full right now. Try again in a few minutes.', away: 'The match server isn\'t answering. Try again in a moment.', elsewhere: 'This match is open in another tab.' };
   const letters = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5), link = id => location.origin + location.pathname + '?room=' + id;
   let G, net, box, note = '', busy = false, code = '';
 
