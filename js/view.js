@@ -38,7 +38,7 @@
       const flatRing = (a, b) => new T.RingGeometry(a, b, 36).rotateX(-Math.PI / 2);
       this.shadow = inst(new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#0b090c', transparent: true, opacity: 0.2, depthWrite: false }), 420); // contact only: the sun and ambient occlusion do the rest
       this.tiles = inst(new T.PlaneGeometry(1.14, 1.14).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#c8f07a', transparent: true, opacity: 0.42, depthWrite: false }), 42);
-      this.scorch = tinted(new T.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.48, depthWrite: false }), 420);
+      this.scorch = tinted(new T.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.36, depthWrite: false }), 420);
       this.shields = inst(new T.SphereGeometry(1, 12, 8), new T.MeshBasicMaterial({ color: '#a8dfea', transparent: true, opacity: 0.22, wireframe: true, depthWrite: false }), 420);
       this.scorchColor = new T.Color();
       // Every fighter and machine stands on a ring in its side's color, so both read at a glance in the dark
@@ -198,7 +198,7 @@
         let yaw = Math.atan2(fx, fy) + (team ? Math.PI : 0); if (l.yaw == null) l.yaw = yaw; let dy = (yaw - l.yaw) % 6.283; if (dy > 3.1416) dy -= 6.283; if (dy < -3.1416) dy += 6.283; l.yaw += dy * Math.min(1, dt * 11);
         l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); l.atk = Math.max(0, l.atk - dt * 5); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
         const lift = FLY[u.type] || 0, foot = Math.floor(l.ph / Math.PI); l.wade = lift || u.run > 0 ? 0 : this.world.water.depth(u.lane, u.x, u.y);
-        if (foot !== l.foot) { l.foot = foot; if (moving && l.wade > 0.3 && dt) this.wet.splash(v, d.r * (d.boss ? 1.7 : 1.1), 1); }
+        if (foot !== l.foot) { l.foot = foot; if (moving && l.wade > 0.3 && dt) this.wet.splash(v, d.r * (d.boss ? 1.7 : 1.2)); }
         const pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
         l.s = (u.f ? SIZE[u.lvl - 1] : 1.14) * pop * (u.helper ? 0.65 : 1); l.lv = u.f ? u.lvl : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0];
         l.p.set(v.x, v.y + 0.08 - 0.075 * l.wade + lift + (lift ? Math.sin(l.ph * 0.6) * 0.08 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);

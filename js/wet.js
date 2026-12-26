@@ -13,7 +13,7 @@
     due: { stream: [7.1, 1.3, 0.6], pools: [[0.2, 13.1, 1.7, 1.8], [3.7, 10.4, 1.0, 0.9], [-3.6, 16.9, 1.4, 0.9]], tint: [0.075, 0.06, 0.12] }
   };
   // What runs out of whom: oil from the machines, blood from the living, sap from the elves of the greenhouse and a violet damp from the undead.
-  const FLUID = { oil: '#0b090d', blood: '#7c1218', kiln: '#6b1a10', night: '#7c1218', glass: '#6d8f2e', due: '#4c2b66', water: '#a9c0c6' };
+  const FLUID = { oil: '#0b090d', blood: '#7c1218', kiln: '#6b1a10', night: '#7c1218', glass: '#45601c', due: '#4c2b66', water: '#a9c0c6' };
 
   const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
   function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g), p = hash(i, j), q = hash(i + 1, j), r = hash(i, j + 1), s = hash(i + 1, j + 1); return (p + (q - p) * a) * (1 - b) + (r + (s - r) * a) * b; }
@@ -92,8 +92,8 @@
       this.ring = show(g, { uniforms: { tPool: shared.tPool },
         vertexShader: 'attribute vec4 iA; varying float age;' + LAY.replace('HIGH', '.119').replace('GO', 'age = iA.w'),
         fragmentShader: POOL + `varying vec2 q, w; varying float age; void main() {
-            float r = length(q), k = r - .12 - age * .74, d = smoothstep(.08, .35, pool(w)); if (d <= 0. || r > 1.) discard; float wave = sin(k * 24.) * smoothstep(.26, 0., abs(k)), s = wave * (.55 + .45 * dot(q / max(r, .01), vec2(.77, .63)));
-            gl_FragColor = vec4(mix(vec3(.03, .035, .04), vec3(.92, .88, .80), step(0., s)), abs(s) * (1. - age) * d * .85); }` }, -1);
+            float r = length(q), k = r - .12 - age * .74, d = smoothstep(.08, .35, pool(w)), foam = smoothstep(.52, .1, r) * pow(max(0., 1. - age * 2.6), 2.); if (d <= 0. || r > 1.) discard; float wave = sin(k * 24.) * smoothstep(.26, 0., abs(k)), s = wave * (.55 + .45 * dot(q / max(r, .01), vec2(.77, .63)));
+            gl_FragColor = vec4(mix(vec3(.03, .035, .04), vec3(.92, .90, .84), max(step(0., s), step(.05, foam))), max(abs(s) * (1. - age), foam * .8) * d * .9); }` }, -1);
       // Drops in the air: small lit beads.
       this.sp = Array.from({ length: DROPS }, () => ({ l: 0 })); const pg = new T.BufferGeometry(); this.dP = new T.BufferAttribute(new Float32Array(DROPS * 3), 3).setUsage(T.DynamicDrawUsage); this.dC = new T.BufferAttribute(new Float32Array(DROPS * 4), 4).setUsage(T.DynamicDrawUsage); pg.setAttribute('position', this.dP); pg.setAttribute('aC', this.dC);
       this.drops = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 600 } },
@@ -123,7 +123,7 @@
     }
     pulse(x, z, size, dur) { if (this.rings.length < RINGS) this.rings.push({ x, z, size, dur, t: 0 }); }
     // A step in the water. A big one throws more.
-    splash(p, big, hard) { if (this.busy > 9) return; this.busy++; this.pulse(p.x, p.z, 0.55 + big * 0.75, 0.75 + big * 0.2); this.toss({ x: p.x, y: 0.12, z: p.z }, WATER, Math.min(16, Math.round(3 + big * 3.5 * (hard || 1))), 0.7 + big * 0.5, 1.7 + big * 0.55 * (hard || 1), 0.075 + big * 0.02); }
+    splash(p, big) { if (this.busy > 9) return; this.busy++; this.pulse(p.x, p.z, 0.55 + big * 0.75, 0.75 + big * 0.2); this.toss({ x: p.x, y: 0.12, z: p.z }, WATER, Math.min(18, Math.round(5 + big * 5)), 0.9 + big * 0.6, 2.3 + big * 0.7, 0.10 + big * 0.025); }
     // Something was hit: a few drops, and now and then a spot on the ground.
     hurt(p, fluid) { if (this.busy > 9) return; this.busy++; this.toss({ x: p.x, y: p.y + 0.5, z: p.z }, INK[fluid], 3, 1.5, 2.0, 0.10); if (Math.random() < 0.16) this.blot(p, fluid, 0.34 + Math.random() * 0.2); }
     // Something fell: a burst and a blot under it.
