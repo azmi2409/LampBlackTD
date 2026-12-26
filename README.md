@@ -96,6 +96,7 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/ai.js` computer players. They send the same commands as a person.
 - `js/models.js`, `js/world.js`, `js/view.js` drawing. They read the state and never change it.
 - `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
+- `js/wet.js` the weather: shallow water, rain, splashes, oil and blood. It reads the match and never changes it.
 - `js/light.js` how the picture is finished: reflections, fog, glow and the film curve.
 - `js/game.js` taps, panels, saving and the loop. `js/audio.js` plays the effects and makes the music. `js/boot.js` runs the loading screen: the library, the files in order, then the sounds.
 
@@ -111,6 +112,9 @@ One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion dark
 - **Fresnel light:** edges of figures catch the burning sky or the cold smoke, and water turns into a mirror at low angles.
 - **Planar reflection:** the scene is drawn once more from below the roofs (`Mirror`), and the puddles and the canal look into it.
 - **Caustics:** two drifting copies of a net of light, bright where they agree, on the canal floor and in the deeper puddles.
+- **Ground:** each people has its own tiles, road and litter (`GROUND` in `world.js`): brick, mossy pavers, steel plates or old flagstones.
+- **Shallow water:** a stream crosses every road and a few pools lie between the tiles (`POOLS` in `wet.js`). One small depth map tells the shader where the water is and the feet when to splash. It is only for looks: nobody walks slower.
+- **Rain and spills:** the graphics chip moves every raindrop. Machines leak oil, fighters bleed in their people's color, and the rain washes the stains away after the fight.
 - **Volumetric fog:** each ray is walked in 18 steps, asking the shadow map where the sun gets in and adding the nearest eight lamps and fires (`Fog`).
 - **Glow and tone:** fire and lamps are drawn brighter than white, bleed into their surroundings, and the ACES film curve brings it all back to the screen (`Film`).
 

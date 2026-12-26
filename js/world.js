@@ -21,11 +21,12 @@
 
   const METAL = new Set(['#2c282c', '#26232a', '#3d3a40', '#4f6358', '#6b5a4a', '#5c4c40', '#8c3a33', '#efb73a', '#b8324a', '#3a3438', '#5f564e', '#6d6358']); // drawn with the streaked map: iron, painted steel and planks
   const SCATTER = new Set(['#efe3c8', '#a9c95a', '#5f8f5a']); // wax and leaves let light sink in
+  const CALM = new Set(); // the tiles, filled in from GROUND: a calm floor under the fighters
   const bag = () => ({ pos: [], col: [], mat: [] });
   function put(b, g, color, p, r, s, v, glow) { // add a primitive to a static bag, flat shaded; glow keeps its color in the dark
     g = g.index ? g.toNonIndexed() : g.clone();
     g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(...p), new T.Quaternion().setFromEuler(new T.Euler(...(r || [0, 0, 0]))), s ? new T.Vector3(...(typeof s === 'number' ? [s, s, s] : s)) : new T.Vector3(1, 1, 1)));
-    const P = g.attributes.position, c = new T.Color(color), soft = SCATTER.has(color) ? 1 : 0, metal = METAL.has(color) ? 1 : color === PAL.tileA || color === PAL.tileB ? -1 : 0;
+    const P = g.attributes.position, c = new T.Color(color), soft = SCATTER.has(color) ? 1 : 0, metal = METAL.has(color) ? 1 : CALM.has(color) ? -1 : 0;
     for (let i = 0; i < P.count; i++) { const f = v ? 1 + (Math.sin(Math.floor(i / 6) * 12.9) * 0.5) * v : 1; b.pos.push(P.getX(i), P.getY(i), P.getZ(i)); b.col.push(c.r * f, c.g * f, c.b * f); b.mat.push(glow || 0, metal, soft); }
   }
   function meshOf(b, mat) {
@@ -38,7 +39,7 @@
     for (let i = 0; i < b.pos.length / 9; i++) { const to = Math.max(b.pos[i * 9 + 1], b.pos[i * 9 + 4], b.pos[i * 9 + 7]) > 0.14 ? high : low; for (let k = 0; k < 9; k++) { to.pos.push(b.pos[i * 9 + k]); to.col.push(b.col[i * 9 + k]); } for (let k = 0; k < 9; k++) to.mat.push(b.mat[i * 9 + k]); }
     return [low, high];
   }
-  const PAL = { deck: '#5a5250', deck2: '#4b4544', lip: '#6d6461', wall: '#453d3f', wall2: '#393236', root: '#241f24', tileA: '#a59b8c', tileB: '#8f8679', path: '#393437', path2: '#423c3e', team: ['#4fb3a1', '#c05a83'], win: '#d98a3c' };
+  const PAL = { deck: '#5a5250', deck2: '#4b4544', lip: '#6d6461', wall: '#453d3f', wall2: '#393236', root: '#241f24', team: ['#4fb3a1', '#c05a83'], win: '#d98a3c' };
 
   // A tower block with a flat roof at y = 0, some windows still lit
   function block(b, cx, cz, hw, hl, deep, r, roof) {
@@ -66,8 +67,42 @@
       for (let i = 0; i < 10; i++) put(b, M.box(0.3, 0.012, 0.4), '#d9cdb4', at((i % 2 ? 1 : -1) * (4.6 + (i * 0.37) % 1.2), 0.03, 1 + (i * 2.3) % 6), [0, i, 0]); }
   };
 
+  // The ground of each people: the tiles, the road in front of them and what lies about. wet(x, y) is how deep the water stands there, and tiles under water sit lower.
+  // Tiles keep their size and a clear joint, and nothing on them is higher than a finger, so a free place is easy to see.
+  const GROUND = {
+    kiln: { tile: ['#98867c', '#7d6d66'], road: ['#3b3130', '#493c39'], dirt: ['#5e4a42', '#463b39'], // firebrick laid like a parquet floor, with embers still alive in the joints
+      slab(b, at, x, y, z, k, c, r) { for (let i = -1; i < 2; i++) for (const [o, l] of i ? [[-0.303, 0.586], [0.303, 0.586]] : [[-0.4525, 0.285], [0, 0.576], [0.4525, 0.285]]) put(b, k ? M.box(0.385, 0.16, l) : M.box(l, 0.16, 0.385), c, at(x + (k ? i * 0.407 : o), z - r() * 0.018, y + (k ? o : i * 0.407)), [0, (r() - 0.5) * 0.03, 0], null, 0.05); },
+      more(b, at, r, wet) { for (let i = 0; i < 60; i++) { const c = Math.floor(r() * 5), q = Math.floor(r() * 7), side = r() < 0.5, x = side ? S.cellX(c) + 0.65 : S.cellX(c) + (r() - 0.5), y = side ? S.cellY(q) + (r() - 0.5) : S.cellY(Math.min(5, q)) + 0.65; if (wet(x, y) > 0.05) continue; put(b, M.box(0.035 + r() * 0.03, 0.02, 0.05 + r() * 0.09), '#e0521e', at(x, 0.02, y), [0, r() * 3, 0], null, 0, 0.8); }
+        for (let i = 0; i < 30; i++) { const e = i % 2 ? 1 : -1; put(b, new T.IcosahedronGeometry(0.08 + r() * 0.13, 0), i % 9 ? '#2b2526' : '#d9581f', at(e * (4.35 + r() * 0.5), 0.04, 8.6 + r() * 9), [r() * 3, r() * 3, 0], null, 0, i % 9 ? 0 : 0.7); } } },
+    glass: { tile: ['#aaa593', '#928f7f'], road: ['#4a4a40', '#565548'], dirt: ['#4d5140', '#5b5b49'], // eight-sided pavers from a drowned greenhouse, with bottle glass between them, moss and lily pads
+      slab(b, at, x, y, z, k, c) { put(b, M.cyl(0.645, 0.645, 0.16, 8), c, at(x, z, y), [0, Math.PI / 8, 0]); },
+      more(b, at, r, wet) { for (let c = 0; c < 7; c++) for (let q = 0; q < 8; q++) { const x = S.cellX(c) - 0.65, y = S.cellY(q) - 0.65; if (c && q && c < 6 && q < 7) put(b, M.box(0.36, 0.13, 0.36), wet(x, y) > 0.3 ? '#4f6358' : (c * 3 + q) % 4 ? '#7f9a58' : '#a9c95a', at(x, 0.0, y), [0, Math.PI / 4, 0], null, 0, (c * 3 + q) % 4 ? 0 : 0.45); }
+        for (let i = 0; i < 46; i++) { const e = i % 3, x = e ? (i % 2 ? 1 : -1) * (4.3 + r() * 1.3) : (r() - 0.5) * 8, y = e ? 1 + r() * 17 : 1 + r() * 7; put(b, new T.IcosahedronGeometry(0.16 + r() * 0.3, 1), i % 2 ? '#5f8f5a' : '#46683f', at(x, 0.02, y), [0, r() * 3, 0], [1.3, 0.28, 1]); }
+        for (let i = 0, n = 0; i < 120 && n < 17; i++) { const x = (r() - 0.5) * 9.6, y = 5.4 + r() * 12.4; if (wet(x, y) < 0.75) continue; n++; put(b, M.cyl(0.13 + r() * 0.13, 0.12, 0.014, 9), n % 3 ? '#5f8f5a' : '#7f9a58', at(x, 0.106, y), [0, r() * 6, 0]); if (n % 5 === 0) put(b, M.cone(0.06, 0.1, 6), '#e6f0b0', at(x, 0.15, y), null, null, 0, 0.8); } } },
+    night: { tile: ['#969a9e', '#7f848a'], road: ['#2f3034', '#3a3b40'], dirt: ['#4a4a50', '#3d3e44'], // steel plates over the old tram street: bolts, tread, rails and hazard paint
+      slab(b, at, x, y, z, k, c, r) { put(b, M.box(1.2, 0.16, 1.2), c, at(x, z, y)); if (z < 0) return; for (const e of [-0.5, 0.5]) for (const f of [-0.5, 0.5]) put(b, M.cyl(0.045, 0.045, 0.02, 6), '#5f6469', at(x + e, z + 0.088, y + f)); for (let i = 0; i < 5; i++) put(b, M.box(0.3, 0.012, 0.045), k ? '#a3a7ab' : '#8c9197', at(x + (i % 2 ? 0.18 : -0.18) * (i === 4 ? 0 : 1), z + 0.084, y + (i === 4 ? 0 : i < 2 ? -0.24 : 0.24)), [0, (i + k) % 2 ? 0.78 : -0.78, 0]); },
+      more(b, at, r, wet) { for (const e of [-1, 1]) { put(b, M.box(0.1, 0.1, 7.7), '#5f564e', at(e * 1.25, 0.06, 4.1)); put(b, M.box(0.05, 0.02, 7.7), '#a3a7ab', at(e * 1.25, 0.115, 4.1)); } for (let i = 0; i < 9; i++) put(b, M.box(3.3, 0.05, 0.24), '#5c4c40', at(0, 0.045, 0.6 + i * 0.86));
+        for (let i = 0; i < 16; i++) put(b, M.box(0.26, 0.03, 0.2), i % 2 ? '#26232a' : '#efb73a', at(-3.9 + i * 0.52, 0.05, 8.3), [0, 0.5, 0]); for (const [x, y] of [[-4.75, 6.4], [4.7, 12.2], [-4.7, 17.6]]) { put(b, M.cyl(0.42, 0.42, 0.05, 14), '#3d3a40', at(x, 0.03, y)); put(b, M.cyl(0.3, 0.3, 0.02, 14), '#5f6469', at(x, 0.06, y)); put(b, M.box(0.5, 0.015, 0.06), '#26232a', at(x, 0.075, y), [0, 0.6, 0]); }
+        for (let i = 0; i < 18; i++) { const e = i % 2 ? 1 : -1; put(b, M.box(0.22 + r() * 0.3, 0.012, 0.18 + r() * 0.2), i % 4 ? '#8f8679' : '#b8324a', at(e * (4.35 + r() * 1.3), 0.035, 1 + r() * 18), [0, r() * 3, 0]); } } },
+    due: { tile: ['#a09a97', '#87817f'], road: ['#3a353b', '#474047'], dirt: ['#544c53', '#453f47'], // broken flagstones and old grave slabs, unpaid bills, coins and wax
+      slab(b, at, x, y, z, k, c, r) { const f = 0.34 + r() * 0.32, turn = r() < 0.5, w1 = 1.2 * f - 0.02, w2 = 1.2 * (1 - f) - 0.02, t1 = (r() - 0.5) * 0.05, t2 = (r() - 0.5) * 0.05, o1 = -0.6 + w1 / 2, o2 = 0.6 - w2 / 2; put(b, turn ? M.box(w1, 0.16, 1.18) : M.box(1.18, 0.16, w1), c, at(x + (turn ? o1 : 0), z, y + (turn ? 0 : o1)), [0, t1, 0], null, 0.06); put(b, turn ? M.box(w2, 0.16, 1.18) : M.box(1.18, 0.16, w2), c, at(x + (turn ? o2 : 0), z - 0.014, y + (turn ? 0 : o2)), [0, t2, 0], null, 0.06);
+        if (z > -0.01 && r() < 0.24) for (let i = 0; i < 3; i++) put(b, M.box(0.62 - i * 0.12, 0.012, 0.055), '#5b5557', at(x, z + 0.082, y - 0.2 + i * 0.19)); },
+      more(b, at, r, wet) { for (let i = 0; i < 34; i++) { const e = i % 2 ? 1 : -1, x = i % 3 ? e * (4.35 + r() * 1.3) : (r() - 0.5) * 8, y = i % 3 ? 1 + r() * 18 : 1 + r() * 7; put(b, M.box(0.28, 0.012, 0.36), i % 4 ? '#d9cdb4' : '#c9bda0', at(x, wet(x, y) > 0.3 ? 0.105 : 0.068, y), [0, r() * 3, 0]); }
+        for (let i = 0; i < 16; i++) { const e = i % 2 ? 1 : -1; put(b, M.cyl(0.1 + r() * 0.24, 0.14 + r() * 0.24, 0.035, 9), '#efe3c8', at(e * (4.4 + r() * 1.0), 0.03, 3 + r() * 15)); } for (let i = 0; i < 26; i++) put(b, M.cyl(0.05, 0.05, 0.02, 7), '#c9a24a', at((r() - 0.5) * 8.6, 0.075, 1 + r() * 7), [0, 0, (r() - 0.5) * 0.3], null, 0, 0.25); } }
+  };
+  const S = root.Sim; for (const k in GROUND) for (const c of GROUND[k].tile) CALM.add(c);
+  function lay(b, who, at, r, wet) {
+    const G = GROUND[who], low = (x, y) => 0.055 * wet(x, y);
+    for (let i = 0; i < 22; i++) { const x = (r() - 0.5) * 11.6, y = -0.6 + r() * 22.4; put(b, M.box(0.8 + r() * 1.7, 0.03, 0.8 + r() * 1.7), G.dirt[i % 2], at(x, 0.012, y), null, null, 0.06); }
+    // Road from the tollgate, then the tiles
+    for (let i = 0; i < 9; i++) { const y = 0.62 + i * 0.9; for (let k = 0; k < 4; k++) { const x = -2.1 + k * 1.4; put(b, M.box(1.36, 0.08, 0.86), G.road[(i + k) % 2], at(x, 0.02 - low(x, y) * 0.8 - r() * 0.012, y), [0, 0, 0], null, 0.06); } if (i % 2 && wet(0, y) < 0.2) put(b, M.box(0.16, 0.02, 0.55), '#c9bda0', at(0, 0.068, y)); }
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) put(b, M.box(1.16, 0.08, 0.62), G.road[(i + k) % 2], at(-1.2 + k * 1.2, 0.02, 18.2 + i * 0.66), null, null, 0.06);
+    for (let c = 0; c < C.COLS; c++) for (let q = 0; q < C.ROWS; q++) { const x = S.cellX(c), y = S.cellY(q), k = (c + q) % 2; G.slab(b, at, x, y, -low(x, y), k, G.tile[k], r); }
+    G.more(b, at, r, wet);
+  }
+
   function build(scene) {
-    const wet = root.Surface.water(), flat = root.Surface.city(), W = { spin: [], rings: [], orbs: [], flags: [], solids: [], lamps: [] }, depth = root.Surface.plainDepth(), both = root.Surface.plainDepth(); both.side = T.DoubleSide;
+    const canal = root.Surface.water(), flat = root.Surface.city(), W = { spin: [], rings: [], orbs: [], flags: [], solids: [], lamps: [] }, depth = root.Surface.plainDepth(), both = root.Surface.plainDepth(); both.side = T.DoubleSide;
     const solid = (m, casts) => { m.receiveShadow = true; m.castShadow = !!casts; m.layers.enable(1); if (casts) m.layers.enable(2); W.solids.push([m, depth]); return m; }; // layer 1 is what ambient occlusion and the fog see, layer 2 what the water mirrors
     const stand = b => split(b).map((q, i) => solid(meshOf(q, flat), i));
     // Sky: a shut-off sun behind miles of smoke
@@ -88,11 +123,6 @@
       const b = bag(), r = seeded(31 + team * 7), s = team ? -1 : 1, at = (x, y, z) => team ? [-x, y, 2 * MID - z] : [x, y, z];
       for (const side of [-1, 1]) {
         const X = side * LANE_X, c0 = at(X, 0, Z0 + 10.6); block(b, c0[0], c0[2], 6.55, 12.1, 17, r);
-        for (let i = 0; i < 16; i++) { const p = at(X + (r() - 0.5) * 11.6, 0.012, Z0 - 0.6 + r() * 22.6); put(b, M.box(0.8 + r() * 1.7, 0.03, 0.8 + r() * 1.7), i % 2 ? PAL.deck2 : '#625957', p, [0, 0, 0]); }
-        // Road from the tollgate, then the tiles
-        for (let i = 0; i < 9; i++) { put(b, M.box(5.6, 0.08, 0.86), i % 2 ? PAL.path : PAL.path2, at(X, 0.02, Z0 + 0.62 + i * 0.9)); if (i % 2) put(b, M.box(0.16, 0.02, 0.55), '#c9bda0', at(X, 0.075, Z0 + 0.62 + i * 0.9)); }
-        for (let i = 0; i < 4; i++) put(b, M.box(3.6, 0.08, 0.62), i % 2 ? PAL.path : PAL.path2, at(X, 0.02, Z0 + 18.2 + i * 0.66));
-        for (let c = 0; c < C.COLS; c++) for (let q = 0; q < C.ROWS; q++) put(b, M.box(1.2, 0.16, 1.2), (c + q) % 2 ? PAL.tileA : PAL.tileB, at(X + root.Sim.cellX(c), 0, Z0 + root.Sim.cellY(q)));
         const y1 = Z0 + C.GRID_Y - 0.1, y2 = Z0 + C.GRID_Y + C.ROWS * C.CELL + 0.1; for (const e of [-1, 1]) put(b, M.box(0.16, 0.2, y2 - y1), PAL.team[team], at(X + e * 4.05, 0.03, (y1 + y2) / 2), null, null, 0, 0.6);
         // Tollgate: two concrete pylons, a gantry with signal lights, a roller door onto the dark
         for (const e of [-1, 1]) { put(b, M.box(1.1, 4.3, 1.1), '#6d6461', at(X + e * 3.25, 2.1, Z0 - 0.7)); for (let i = 0; i < 4; i++) put(b, M.box(1.14, 0.3, 1.14), i % 2 ? '#b8324a' : '#c9bda0', at(X + e * 3.25, 0.5 + i * 0.3, Z0 - 0.7)); put(b, M.box(0.5, 0.5, 0.2), '#26232a', at(X + e * 2.0, 4.55, Z0 - 0.1)); put(b, M.sph(0.17, 8, 6), '#ff4a3a', at(X + e * 2.0, 4.55, Z0 + 0.02), null, null, 0, 1); }
@@ -112,7 +142,7 @@
       }
       // The canal between the two roofs: a concrete trough full of rainwater
       { const z = at(0, 0, Z0 + 10.6)[2]; put(b, M.box(2.9, 0.4, 24.4), '#6d6461', [0, -1.55, z]); for (const e of [-1, 1]) put(b, M.box(2.84, 1.5, 0.3), '#5a5250', [0, -0.76, z + e * 12.0]); for (let i = 0; i < 26; i++) put(b, new T.IcosahedronGeometry(0.1 + r() * 0.16, 0), i % 3 ? '#8f8679' : '#5b4a40', [(r() - 0.5) * 2, -1.3, z + (r() - 0.5) * 23], [r(), r(), r()], [1, 0.6, 1]); for (let i = 0; i < 9; i++) put(b, M.box(0.12, 0.12, 2.2), i % 2 ? '#5c4c40' : '#3d3a40', [(r() - 0.5) * 1.5, -1.26, z + (i - 4) * 2.6], [0, (r() - 0.5) * 1.2, 0]);
-        const top = new T.Mesh(new T.PlaneGeometry(2.34, 23.8).rotateX(-Math.PI / 2), wet); top.position.set(0, -0.16, z); top.renderOrder = 1; scene.add(top); }
+        const top = new T.Mesh(new T.PlaneGeometry(2.34, 23.8).rotateX(-Math.PI / 2), canal); top.position.set(0, -0.16, z); top.renderOrder = 1; scene.add(top); }
       // The lamp tower
       const cp = at(0, 0, CORE_Z); block(b, cp[0], cp[2], 5.1, 4.9, 19, r); const tc = PAL.team[team];
       put(b, M.cyl(2.3, 2.6, 0.5, 8), '#6d6461', [cp[0], 0.25, cp[2]]); put(b, M.cyl(1.9, 2.1, 0.4, 8), tc, [cp[0], 0.68, cp[2]], null, null, 0, 0.35); put(b, M.cyl(1.6, 1.75, 0.3, 8), '#4b4544', [cp[0], 1.0, cp[2]]);
@@ -144,11 +174,11 @@
     // Fires: one card each, all in one draw
     const fq = new T.PlaneGeometry(1, 1), fg = new T.InstancedBufferGeometry(), fA = new T.InstancedBufferAttribute(new Float32Array(40 * 4), 4); fg.index = fq.index; fg.setAttribute('position', fq.attributes.position); fg.setAttribute('uv', fq.attributes.uv); fg.setAttribute('iA', fA);
     const fm = new T.Mesh(fg, root.Surface.fire()); fm.frustumCulled = false; fm.renderOrder = 3; fm.layers.enable(2); scene.add(fm);
-    let homes = null;
+    let homes = null; W.water = root.Wet.flood(scene);
     W.dress = peoples => { // peoples[i] lives on deck i
       if (homes) for (const m of homes) { scene.remove(m); m.geometry.dispose(); W.solids.splice(W.solids.findIndex(s => s[0] === m), 1); }
-      const b = bag(), extra = [], flames = fires.slice(); W.lamps = lights.slice();
-      peoples.forEach((who, lane) => { const v = new T.Vector3(), team = lane >> 1, at = (x, y, z) => { toWorld(lane, x, z, v); return [v.x, y, v.z]; }; HOME[who](b, at, (x, y, z, color, rad) => { toWorld(lane, x, z, v); extra.push([v.x, 0.11, v.z, new T.Color(color), rad]); air(W.lamps, v.x, Math.max(0.8, y), v.z, color, rad * 1.7, 0.55); }, (x, y, z, k) => { toWorld(lane, x, z, v); flames.push([v.x, y, v.z, k]); }); });
+      const b = bag(), extra = [], flames = fires.slice(); W.lamps = lights.slice(); W.water.dress(peoples);
+      peoples.forEach((who, lane) => { const v = new T.Vector3(), team = lane >> 1, at = (x, y, z) => { toWorld(lane, x, z, v); return [v.x, y, v.z]; }; lay(b, who, at, seeded(91 + lane * 13), (x, y) => W.water.depth(lane, x, y)); HOME[who](b, at, (x, y, z, color, rad) => { toWorld(lane, x, z, v); extra.push([v.x, 0.11, v.z, new T.Color(color), rad]); air(W.lamps, v.x, Math.max(0.8, y), v.z, color, rad * 1.7, 0.55); }, (x, y, z, k) => { toWorld(lane, x, z, v); flames.push([v.x, y, v.z, k]); }); });
       W.fires = flames.slice(0, 40); W.fires.forEach((f, i) => fA.array.set(f, i * 4)); fA.needsUpdate = true; fg.instanceCount = W.fires.length;
       homes = stand(b); scene.add(...homes);
       const all = glows.concat(extra).slice(0, 80); all.forEach((g, i) => { gA.array.set([g[0], g[1], g[2], g[4]], i * 4); gC.array.set([g[3].r, g[3].g, g[3].b], i * 3); }); gg.instanceCount = all.length; gA.needsUpdate = gC.needsUpdate = true;
