@@ -95,7 +95,8 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/info.js` unit descriptions. Every number comes from `sim.js`, so change it there and the text follows.
 - `js/ai.js` computer players. They send the same commands as a person.
 - `js/robots.js` the robots: the parts they are built from, their joints and how they walk.
-- `js/models.js`, `js/world.js`, `js/view.js` drawing. They read the state and never change it.
+- `js/figures.js` how the living are made: soft shapes melted into bodies, two bones for every point, and the skeleton that moves them. `js/fighters.js` holds the four peoples, their 24 jobs and the three hired creatures.
+- `js/models.js` (the oil pump), `js/world.js`, `js/view.js` drawing. They read the state and never change it.
 - `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
 - `js/wet.js` the weather: shallow water, rain, splashes, oil and blood. It reads the match and never changes it.
 - `js/reel.js` the bosses' scenes: who stands where, where the camera is and when something lands. It never touches the match.
@@ -115,6 +116,7 @@ One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion dark
 - **Planar reflection:** the scene is drawn once more from below the roofs (`Mirror`), and the puddles and the canal look into it.
 - **Caustics:** two drifting copies of a net of light, bright where they agree, on the canal floor and in the deeper puddles.
 - **Robots:** bevelled plates, pistons, hoses and lenses, made of chipped paint, bare steel, polished rods or rubber (`robot` in `surface.js`). Legs bend at real knees and are driven by the ground covered, so feet stay where they are put down (`RIG` in `robots.js`).
+- **Fighters:** each body is modelled from soft shapes that melt together, then cut into a mesh when the game starts (`Clay` in `figures.js`), with shade baked into its folds. The arms are placed so both hands hold the tool, and stay on it through every blow. Skin, cloth, leather, metal, glass, wax and wood each take light their own way (`living` in `surface.js`).
 - **Ground:** each people has its own tiles, road and litter (`GROUND` in `world.js`): brick, mossy pavers, steel plates or old flagstones.
 - **Shallow water:** a stream crosses every road and a few pools lie between the tiles (`POOLS` in `wet.js`). One small depth map tells the shader where the water is and the feet when to splash. It is only for looks: nobody walks slower.
 - **Rain and spills:** the graphics chip moves every raindrop. Robots leak oil, fighters bleed in their people's color, and the rain washes the stains away after the fight.

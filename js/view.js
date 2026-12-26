@@ -3,7 +3,7 @@
   'use strict';
   const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, B = root.Robots, FG = root.Figures, W = root.World;
   const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78', '#b9dce5', '#dcc0ff'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
-  const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
+  const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], TALL = 1.12, ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
   const FLY = { eye: 0.75, bat: 0.7 }, OILY = new Set(['wrecker']), FOE = new T.Color('#ff3b30'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), BEAM = new T.Color('#e8ffb8'), CAP = 120;
 
   class View {
@@ -182,7 +182,7 @@
       for (const k in this.kinds) this.kinds[k].n = 0;
       let sh = 0, hp = 0, pad = 0, arrows = 0, shields = 0; const seen = new Set(), laneElements = [S_.waveElement(S, 0), S_.waveElement(S, 1), S_.waveElement(S, 2), S_.waveElement(S, 3)];
       const add = (name, p, yaw, s, anim, tint, lv, clock) => {
-        const K = this.kind(name); if (K.n >= CAP) return; const i = K.n++;
+        const K = this.kind(name); if (K.n >= CAP) return; const i = K.n++; if (K.live && name.includes('_')) s *= TALL;
         q.setFromAxisAngle(up, yaw); m4.compose(p, q, sc.set(s, s, s)); m4.toArray(K.a.instanceMatrix.array, i * 16); K.anim.array.set(anim, i * 4); K.tint.array.set([tint.r, tint.g, tint.b, K.live ? clock || 0 : lv], i * 4); if (K.live) K.anim.array[i * 4 + 3] = lv * 2 + Math.min(0.999, anim[3]);
       };
       const shade = (x, z, r) => { if (sh < 420) { m4.makeScale(r, 1, r).setPosition(x, 0.115, z); this.shadow.setMatrixAt(sh++, m4); } };
@@ -198,7 +198,7 @@
         if (u.run > 0) { W.bridge(u.lane, u.run, u.rx || 0, v); W.bridge(u.lane, Math.min(1, u.run + 0.03), u.rx || 0, l.p2 || (l.p2 = new T.Vector3())); fx = l.p2.x - v.x; fy = l.p2.z - v.z; if (team) { fx = -fx; fy = -fy; } moving = true; }
         else W.toWorld(u.lane, u.px + (u.x - u.px) * k, u.py + (u.y - u.py) * k, v);
         let yaw = Math.atan2(fx, fy) + (team ? Math.PI : 0); if (l.yaw == null) l.yaw = yaw; let dy = (yaw - l.yaw) % 6.283; if (dy > 3.1416) dy -= 6.283; if (dy < -3.1416) dy += 6.283; l.yaw += dy * Math.min(1, dt * 11);
-        l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); const bot = B.has(name) || FG.has(name); if (!bot) l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); else { const go = l.at ? Math.hypot(v.x - l.at.x, v.z - l.at.z) : 0; if (go < 1) l.ph += go * (l.pace || (l.pace = (B.has(name) ? B.paceOf(name) : FG.pace(name)) / (u.f ? SIZE[u.lvl - 1] / 1.14 : 1))); (l.at || (l.at = new T.Vector3())).copy(v); if (still) l.clock = (l.clock == null ? u.id * 0.73 : l.clock) + dt; } // robots walk by the ground they cover, so no foot slides l.atk = Math.max(0, l.atk - dt * (d.boss ? 2.6 : 5)); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
+        l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); const bot = B.has(name) || FG.has(name); if (!bot) l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); else { const go = l.at ? Math.hypot(v.x - l.at.x, v.z - l.at.z) : 0; if (go < 1) l.ph += go * (l.paceAt === u.lvl ? l.pace : (l.paceAt = u.lvl, l.pace = (B.has(name) ? B.paceOf(name) : FG.pace(name)) / (u.f ? SIZE[u.lvl - 1] * TALL / (u.helper ? 1 / 0.65 : 1) : B.has(name) ? 1 : 1.14))); (l.at || (l.at = new T.Vector3())).copy(v); if (still) l.clock = (l.clock == null ? u.id * 0.73 : l.clock) + dt; } // robots walk by the ground they cover, so no foot slides l.atk = Math.max(0, l.atk - dt * (d.boss ? 2.6 : 5)); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
         const lift = FLY[u.type] || 0, foot = Math.floor(l.ph / Math.PI); l.wade = lift || u.run > 0 ? 0 : this.world.water.depth(u.lane, u.x, u.y);
         if (foot !== l.foot) { l.foot = foot; if (moving && l.wade > 0.3 && dt) this.wet.splash(v, d.r * (d.boss ? 1.7 : 1.2)); }
         const pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
@@ -209,11 +209,11 @@
         const waveElement = laneElements[u.lane];
         if (u.f && waveElement && arrows < 420) {
           const matchup = S_.matchup(u.element, waveElement);
-          if (matchup !== 1) this.arrowA.array.set([v.x, l.p.y + (u.path ? 2.2 : 1.62) * l.s, v.z, matchup > 1 ? 1 : -1], arrows++ * 4);
+          if (matchup !== 1) this.arrowA.array.set([v.x, l.p.y + (u.path ? 2.3 : 1.85) * l.s, v.z, matchup > 1 ? 1 : -1], arrows++ * 4);
         }
         shade(v.x, v.z, d.r * (lift > 0.3 ? 0.8 : 1.12) * l.s);
         if (pad < 420) { const q_ = d.r * 1.3 * l.s; m4.makeScale(q_, 1, q_).setPosition(v.x, v.y + 0.125, v.z); this.pads.setMatrixAt(pad, m4); this.pads.setColorAt(pad++, u.f ? u.stun > 0 ? STUN : TEAM[team] : u.from >= 0 ? HIRE : FOE); }
-        if ((u.hp < u.max - 0.5 || d.boss) && battle && hp < 420) { this.hpA.array.set([v.x, l.p.y + (d.boss ? 3.7 : u.path ? 2.05 : lift > 0.3 ? 1.15 : 1.5) * l.s, v.z, Math.max(0, u.hp / u.max)], hp * 4); this.hpB.array.set([d.boss ? 2.6 : 0.85, u.f ? 1 : 0], hp * 2); hp++; }
+        if ((u.hp < u.max - 0.5 || d.boss) && battle && hp < 420) { this.hpA.array.set([v.x, l.p.y + (d.boss ? 3.7 : u.path ? 2.15 : lift > 0.3 ? 1.15 : u.f ? 1.68 : 1.5) * l.s, v.z, Math.max(0, u.hp / u.max)], hp * 4); this.hpB.array.set([d.boss ? 2.6 : 0.85, u.f ? 1 : 0], hp * 2); hp++; }
       }
       if (reel) {
         pad = hp = arrows = 0;

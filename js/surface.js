@@ -214,7 +214,7 @@
           vec3 F = mix(vec3(sF), diffuseColor.rgb * 1.5, sM); F += (1. - F) * f5 * (1. - sR * .8);
           vec3 back = mix(vec3(.18,.23,.32), vec3(1.05,.50,.24), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz))));
           outgoingLight += forge(normal, v, sR) * F * mix(.35, 1., ao) + (diffuseColor.rgb * .5 + back * .42) * rim * mix(.5, 1., ao) * (1. - sM * .5) + diffuseColor.rgb * sW * .22;
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * .75 * smoothstep(.7, 1., vM.y)), vM.y); outgoingLight = mix(outgoingLight * (1. + vM.z * .35), vec3(1.,.97,.9), vM.z * .16);\n#include <output_fragment>`);
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * .75 * smoothstep(.7, 1., vM.y)), vM.y); outgoingLight = mix(outgoingLight * (1.14 + vM.z * .35), vec3(1.,.97,.9), vM.z * .16);\n#include <output_fragment>`);
     };
     m.customProgramCacheKey = () => rigKey(RIG);
     return m;
