@@ -4,7 +4,7 @@ window.startLampblack = ready => {
   const $ = id => document.getElementById(id), { CFG, FIGHTERS, FOES, RAIDERS, WAVES } = Sim, PEOPLES = Sim.PEOPLES, SAVE = 'springhold-match', PREF = 'springhold-prefs'; // kept from the first version, so saved matches still open
   const ME = 0, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-  const pref = Object.assign({ mode: 'easy', sound: true, speed: 1, people: 'kiln', waves: 25 }, store.get(PREF));
+  const pref = Object.assign({ mode: 'easy', sound: true, speed: 1, people: 'kiln', waves: 25, scenes: true, brief: {} }, store.get(PREF));
   const phone = Math.min(screen.width, screen.height) < 600 || matchMedia('(pointer: coarse)').matches;
   let dprCap = phone ? 1.75 : 2;
 
@@ -66,6 +66,29 @@ window.startLampblack = ready => {
   const pack = () => { const { events, ...rest } = S; return JSON.parse(JSON.stringify(rest)); };
   const unpack = o => Object.assign(Sim.upgrade(o), { events: [] });
 
+  /* ---- a boss's scene: the match waits while it plays ---- */
+  let reel = null; const CUE = { step: 'thud', knock: 'thud', grind: 'thud', bolt: 'build', slam: 'slam', alarm: 'wave' }, DIP = 0.22; // CUE: from the match's own sounds, until the scenes' recording is there
+  function watch(types, full, shown) {
+    end(); const p = Reel.plan(types, full && !still), name = types.length < 2 ? FOES[types[0]].name : types[0] === types[1] ? 'Two ' + FOES[types[0]].name.replace('The ', '') + 's' : types.map(k => FOES[k].name).join(' and ');
+    reel = { p, t: p.from - DIP, b: 0, heard: false, on: false, back: document.activeElement, own: !shown }; const at = shown ? '' : ` · wave ${S.wave}`, el = shown ? '' : badge(Sim.waveElement(S, ME));
+    $('reelName').textContent = name; $('reelKick').innerHTML = `Boss${at} ${el}`; $('reelSay').textContent = p.says; $('reelText').className = 'bar'; $('reelDark').style.opacity = 0; $('reel').hidden = false; $('reelSkip').focus({ preventScroll: true }); Sound.showing(null);
+  }
+  function skip() { if (!reel) return; if (reel.own && reel.p.full && !pref.brief[reel.p.types[0]]) { pref.brief = { ...pref.brief, [reel.p.types[0]]: 1 }; store.set(PREF, pref); } end(); }
+  function end() {
+    if (!reel) return; const r = reel; reel = null; acc = 0; Sound.showing(null); if (r.own) Sound.tense = S.phase === 'battle';
+    if (r.on) { view.waves = []; $('veil').hidden = true; void $('veil').offsetWidth; $('veil').hidden = false; } document.body.classList.remove('reel'); $('reel').classList.remove('on'); $('reel').hidden = true; if (r.back && r.back !== document.body && r.back.isConnected) r.back.focus({ preventScroll: true }); else document.activeElement && document.activeElement.blur();
+  }
+  function roll(dt) { // one picture of the scene
+    const r = reel, p = r.p, heard = Sound.showed; r.t += dt; if (heard != null && Math.abs(p.from + heard - r.t) > 0.12) r.t = p.from + heard; // the picture follows the sound
+    if (r.t >= p.from && !r.on) { r.t = p.from; if (!r.set) { r.set = true; $('reelDark').style.opacity = 1; view.draw(S, dt, 1, { reel: Reel.pose(p, p.from, still, view.w < view.h), still, title: !playing }); return true; } // the first picture is made in the dark, so a slow one doesn't hold up the sound
+      r.on = true; document.body.classList.add('reel'); $('reel').classList.add('on'); r.heard = Sound.showing(p.types[0], p.full); if (!r.heard) Sound.play('boss'); }
+    if (r.t >= p.len) { end(); return false; }
+    const t = r.t, dark = !r.on ? 1 + (t - p.from) / DIP : Math.max(1 - (t - p.from) / 0.4, 1 - (p.len - t) / 0.25); $('reelDark').style.opacity = Math.max(0, Math.min(1, dark)).toFixed(3); if (!r.on) return false;
+    $('reelText').className = 'bar ' + (t >= p.hero + (p.full ? 0.35 : 0.1) ? 'name ' : '') + (p.says && t >= p.at[0] && t < p.at[1] ? 'say' : '');
+    const q = Reel.pose(p, t, still, view.w < view.h); while (p.beats[r.b] && p.beats[r.b][0] <= t) { const [, what, k] = p.beats[r.b++]; view.beat(what, k, q.cast); if (!r.heard && CUE[what]) Sound.play(CUE[what]); }
+    view.draw(S, dt, 1, { reel: q, still, title: !playing }); return true;
+  }
+
   /* ---- match events: sound, sparks, words ---- */
   function drain() {
     for (const e of S.events) {
@@ -78,7 +101,7 @@ window.startLampblack = ready => {
         case 'die': if (e.lane === ME && !demo) Sound.play(e.boss ? 'bossdie' : 'die'); break;
         case 'rise': if (e.lane === ME && !demo) Sound.play('rise'); break;
         case 'blast': if (e.lane === ME) Sound.play('blast'); break;
-        case 'wave': if (demo) break; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1]; Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); Sound.tense = 1; toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } last = 0; picked = null; type = null; hover = cursor = null; panel(); break;
+        case 'wave': if (demo) break; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1]; const bosses = w.u.flatMap(q => FOES[q[0]].boss ? Array(q[1]).fill(q[0]) : []); if (pref.scenes && !S.sudden && bosses.length) { watch(bosses, bosses.length < 2 && !pref.brief[bosses[0]]); } else { Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); Sound.tense = 1; toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } } last = 0; picked = null; type = null; hover = cursor = null; panel(); break;
         case 'leak': if (e.lane === ME && !demo) { Sound.play('leak'); toast((FOES[e.type] || RAIDERS[e.type]).name + ' got past you', 'bad'); } break;
         case 'bite': if (!demo) { bump(document.querySelector(e.team ? '.them' : '.us'), 'bump'); if (!e.team) Sound.play('bite'); } break;
         case 'raid': if (!demo && S.players[e.from].team === 1 && e.to === ME) toast(S.players[e.from].name + ' sent a ' + RAIDERS[e.type].name + ' at you', 'bad'); break;
@@ -215,9 +238,9 @@ window.startLampblack = ready => {
     $('guideCard').innerHTML = `<div class="top"><div class="seg">${[['fight', 'Fighters'], ['foe', 'Machines'], ['raid', 'Raiders']].map(([k, t]) => btn(`data-gt="${k}" aria-pressed="${G.tab === k}"`, t)).join('')}</div>${btn('id="guideX"', 'Close')}</div>
       ${G.tab === 'fight' ? `<div class="seg four">${Object.entries(PEOPLES).map(([k, q]) => btn(`data-gp="${k}" aria-pressed="${G.people === k}"`, q.kin)).join('')}</div>` : ''}
       <div class="faces n${list.length}">${list.map(k => btn(`data-gk="${k}" aria-pressed="${G.key === k}" aria-label="${(G.tab === 'fight' ? K.units[k] + ' (' + FIGHTERS[k].job + ')' : (FOES[k] || RAIDERS[k]).name)}"`, pic(face(k), 120))).join('')}</div>
-      <h2>${name}</h2><p class="sub">${sub}</p>${G.tab !== 'foe' ? `<p>${matchup(G.tab === 'fight' ? (playing && S.players[ME].people === G.people ? S.players[ME].jobs[G.key] : PEOPLES[G.people].jobs.includes(G.key) ? [PEOPLES[G.people].home] : []) : Sim.DEFAULT[G.key])}</p>` : ''}${body}<section class="element-circle" aria-label="Element circle"><h3>Element circle</h3><p>${Sim.ELEMENTS.map(e => badge(e)).join(' → ')} → ${badge(Sim.ELEMENTS[0])}</p><p>Jobs start with their people's home element where assigned. Boss shards fill permanent job slots; two matching symbols double their effect. Mixed jobs use the better matchup both ways. Each element beats the next: ${CFG.STRONG}× damage. Against its counter: ${CFG.WEAK}×. Other matchups: 1×. Normal wave elements begin at wave ${CFG.FIRST_ELEMENT}. Healing ignores elemental matchup.</p>${Sim.ELEMENTS.map(e => `<p>${badge(e)} · ${Info.effect(e)}</p>`).join('')}<p>Support actions pulse offensive effects onto nearby enemies using base damage, without direct damage except Thunder.</p></section>`;
+      <h2>${name}</h2><p class="sub">${sub}</p>${G.tab === 'foe' && Reel.SCENES[G.key] ? btn('class="plain" id="watch"', 'Watch its scene') : ''}${G.tab !== 'foe' ? `<p>${matchup(G.tab === 'fight' ? (playing && S.players[ME].people === G.people ? S.players[ME].jobs[G.key] : PEOPLES[G.people].jobs.includes(G.key) ? [PEOPLES[G.people].home] : []) : Sim.DEFAULT[G.key])}</p>` : ''}${body}<section class="element-circle" aria-label="Element circle"><h3>Element circle</h3><p>${Sim.ELEMENTS.map(e => badge(e)).join(' → ')} → ${badge(Sim.ELEMENTS[0])}</p><p>Jobs start with their people's home element where assigned. Boss shards fill permanent job slots; two matching symbols double their effect. Mixed jobs use the better matchup both ways. Each element beats the next: ${CFG.STRONG}× damage. Against its counter: ${CFG.WEAK}×. Other matchups: 1×. Normal wave elements begin at wave ${CFG.FIRST_ELEMENT}. Healing ignores elemental matchup.</p>${Sim.ELEMENTS.map(e => `<p>${badge(e)} · ${Info.effect(e)}</p>`).join('')}<p>Support actions pulse offensive effects onto nearby enemies using base damage, without direct damage except Thunder.</p></section>`;
     if (G.tab === 'fight' && Sim.PATHS[G.people]?.[G.key]) $('guideCard').insertAdjacentHTML('beforeend', `<section class="path-details"><h3>Permanent level 3 paths</h3>${Sim.PATHS[G.people][G.key].map((q, i) => `<p><b>${i + 1}. ${q.name}</b> — ${q.desc}</p>`).join('')}</section>`);
-    paintAll($('guideCard')); $('guideX').onclick = closeGuide;
+    paintAll($('guideCard')); $('guideX').onclick = closeGuide; if ($('watch')) $('watch').onclick = () => { Sound.start(); watch([G.key], true, true); };
   }
   $('guide').onclick = e => {
     if (e.target === $('guide')) return closeGuide(); const b = e.target.closest('[data-gt],[data-gp],[data-gk]'); if (!b) return; Sound.play('tap');
@@ -289,7 +312,9 @@ window.startLampblack = ready => {
   stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
   stage.addEventListener('wheel', e => { if (!playing) return; e.preventDefault(); view.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   for (const g of ['gesturestart', 'dblclick']) document.addEventListener(g, e => e.preventDefault());
+  $('reel').onclick = e => { if (reel && (e.target.closest('#reelSkip') || reel.t > reel.p.from + 0.7)) skip(); }; // a tap anywhere skips, but not one still meant for the button before it
   addEventListener('keydown', e => {
+    if (reel) { if (['Escape', ' ', 'Enter', 'Tab'].includes(e.key)) e.preventDefault(); if (!e.repeat && ['Escape', ' ', 'Enter'].includes(e.key)) skip(); return; }
     if (e.key === 'Escape' && !$('guide').hidden) return closeGuide();
     if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key, onBtn = e.target.closest && e.target.closest('button');
     if (!$('guide').hidden) return;
@@ -335,19 +360,19 @@ window.startLampblack = ready => {
       <li><b>Selling:</b> full price in the wave you bought it, ${Info.pct(CFG.SELL)} later.</li>
       <li><b>Winning:</b> the first lamp to go out loses. After wave ${S.waves} comes one last build, then swarms for up to ${CFG.LIMIT / 60} minutes. At the limit the brighter lamp wins. Ties use fewer sudden-death leaks, then match kills and oil earned. Equal scores draw.</li>
       <li><b>Moving around:</b> drag to look, pinch or scroll to zoom.</li></ul>
-      <div class="acts">${btn('class="big" id="goOn"', 'Keep playing')}${btn('class="plain" id="units"', 'Unit details')}${btn('class="plain" id="quit"', 'Main menu')}</div>`; $('units').onclick = () => guide('fight', 'guard', S.players[ME].people);
+      <div class="acts">${btn('class="big" id="goOn"', 'Keep playing')}${btn('class="plain" id="units"', 'Unit details')}${btn('class="plain" id="scenes"', 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'))}${btn('class="plain" id="quit"', 'Main menu')}</div>`; $('scenes').onclick = () => { pref.scenes = !pref.scenes; prefs(); $('scenes').textContent = 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'); }; $('units').onclick = () => guide('fight', 'guard', S.players[ME].people);
     $('goOn').onclick = () => pause(false); $('quit').onclick = () => { if (S.phase === 'build') store.set(SAVE, { S: pack(), mode: pref.mode }); paused = false; $('paused').hidden = true; home(); }; $('goOn').focus();
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (playing && S.phase !== 'over') pause(true); Sound.hush(true); } else Sound.hush(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); if (playing && S.phase !== 'over') pause(true); Sound.hush(true); } else Sound.hush(false); });
 
   /* ---- start, end ---- */
   function begin(state) {
-    S = state; wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
+    end(); S = state; wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
     $('menu').hidden = true; $('over').hidden = true; $('paused').hidden = true; document.body.classList.remove('menu'); $('toasts').textContent = '';
     Sound.start(); Sound.tense = S.phase === 'battle'; Sound.menu = false; remeasure(); layout(); look('mine'); prefs();
   }
   function home() {
-    playing = false; demo = true; Sound.menu = true; S = Sim.solo(crypto.getRandomValues(new Int32Array(1))[0], 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
+    end(); playing = false; demo = true; Sound.menu = true; S = Sim.solo(crypto.getRandomValues(new Int32Array(1))[0], 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
     const s = store.get(SAVE), ok = s && s.S && (s.S.v >= 1 && s.S.v <= 5) && s.S.phase === 'build'; $('resume').hidden = !ok; if (ok) $('resume').textContent = s.S.sudden ? 'Continue last build' : 'Continue ' + (s.S.waves === 15 ? 'Quick' : 'Full') + ' · wave ' + s.S.wave;
     layout();
   }
@@ -366,7 +391,7 @@ window.startLampblack = ready => {
   let slow = 0, hudT = 0;
   function frame(now) {
     requestAnimationFrame(frame); tick(Math.min(0.1, (now - lastT) / 1000 || 0.016));
-    const ms = now - lastT; lastT = now; if (ms < 200) govern(ms);
+    const ms = now - lastT; lastT = now; if (ms < 200 && !reel) govern(ms);
   }
   // If the device falls behind, drop the resolution, then reflections, ambient occlusion, fog and shadows, one at a time.
   // If none of that made it faster, the drawing was not what held it up, so everything comes back.
@@ -378,9 +403,10 @@ window.startLampblack = ready => {
     else { if (pace > from.pace * 0.88) { dprCap = from.dprCap; view.detail(from.level); layout(); } from = 'done'; }
   }
   function tick(dt) {
-    if (!paused) {
+    if (reel && roll(dt)) return;
+    if (!paused && !reel) {
       acc += dt * (demo ? 1 : pref.speed); let n = 0;
-      while (acc >= CFG.DT && n++ < 9) { acc -= CFG.DT; Sim.step(S, AI.drive); if (S.events.length) drain(); }
+      while (acc >= CFG.DT && n++ < 9 && !reel) { acc -= CFG.DT; Sim.step(S, AI.drive); if (S.events.length) drain(); }
       if (acc > CFG.DT) acc = 0;
       if (demo && S.phase === 'over') home();
     }
@@ -407,5 +433,5 @@ window.startLampblack = ready => {
   const hot = window.claude && window.claude.hot; // keeps a match alive when the page itself is updated
   if (hot && hot.snapshot) hot.snapshot(() => playing && S.phase !== 'over' ? { S: pack(), mode: pref.mode } : {});
   if (hot && hot.ready) { hot.ready(boot); setTimeout(boot, 2500); } else boot(hot && hot.data);
-  window.Lampblack = { get S() { return S; }, view, tick, begin, send, pause, look, govern }; // handy in the console and in tests
+  window.Lampblack = { get S() { return S; }, view, tick, begin, send, pause, look, govern, watch, get reel() { return reel; } }; // handy in the console and in tests
 };

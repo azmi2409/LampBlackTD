@@ -77,7 +77,7 @@
       const n = this.sparkN = 520, pg = new T.BufferGeometry(); this.sp = Array.from({ length: n }, () => ({ l: 0 })); this.sI = 0;
       this.sP = new T.BufferAttribute(new Float32Array(n * 3), 3); this.sC = new T.BufferAttribute(new Float32Array(n * 4), 4); pg.setAttribute('position', this.sP); pg.setAttribute('aC', this.sC);
       this.sparks = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 600 } },
-        vertexShader: 'attribute vec4 aC; varying vec3 c; uniform float k; void main(){ c = aC.rgb; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = aC.w * k / -p.z; }',
+        vertexShader: 'attribute vec4 aC; varying vec3 c; uniform float k; void main(){ c = aC.rgb; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = min(aC.w / -p.z, .02) * k; }',
         fragmentShader: 'varying vec3 c; void main(){ vec2 u = gl_PointCoord - .5; if (dot(u, u) > .24) discard; gl_FragColor = vec4(c * (dot(u, u) > .13 ? .8 : 1.) * mix(1., 1.8, smoothstep(.12, .5, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)))), 1.); }' }));
       this.sparks.frustumCulled = false; this.scene.add(this.sparks);
     }
@@ -92,7 +92,7 @@
 
     /* ---- camera ---- */
     resize(w, h, rect, dpr) {
-      this.w = w; this.h = h; this.rect = rect; this.dpr = dpr || this.dpr;
+      this.w = w; this.h = h; this.rect = rect; this.dpr = dpr || this.dpr; this.cam.fov = 36;
       this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); const pw = Math.floor(w * this.dpr), ph = Math.floor(h * this.dpr); this.ao.size(pw, ph); if (this.film) { this.film.size(pw, ph); this.mirror.size(pw, ph); this.fog.size(this.ao.depth.width, this.ao.depth.height); } this.cam.aspect = w / h;
       this.cam.setViewOffset(w, h, w / 2 - (rect.x + rect.w / 2), h / 2 - (rect.y + rect.h / 2), w, h); this.cam.updateProjectionMatrix();
       this.sparks.material.uniforms.k.value = h * this.dpr / (2 * Math.tan(this.cam.fov * Math.PI / 360)); this.goal = this.fit(this.spot);
@@ -177,7 +177,7 @@
     draw(S, dt, alpha, ui) {
       this.t += dt; const t = this.t, look = this.look, v = new T.Vector3(), m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), sc = new T.Vector3();
       if (this.wetTurn !== this.world.water.turn) { this.wetTurn = this.world.water.turn; this.wet.clear(); }
-      const battle = S.phase === 'battle'; this.world.tick(t, battle && S.queue.length ? 1 : 0);
+      const battle = S.phase === 'battle'; this.world.tick(t, ui && ui.reel || battle && S.queue.length ? 1 : 0);
       for (const k in this.kinds) this.kinds[k].n = 0;
       let sh = 0, hp = 0, pad = 0, arrows = 0, shields = 0; const seen = new Set(), laneElements = [S_.waveElement(S, 0), S_.waveElement(S, 1), S_.waveElement(S, 2), S_.waveElement(S, 3)];
       const add = (name, p, yaw, s, anim, tint, lv) => {
@@ -186,9 +186,10 @@
       };
       const shade = (x, z, r) => { if (sh < 420) { m4.makeScale(r, 1, r).setPosition(x, 0.115, z); this.shadow.setMatrixAt(sh++, m4); } };
       // The other pair of islands is out of sight unless the camera looks that way.
-      const side = /rival|core2/.test(this.spot) ? 1 : 0, all = !ui || ui.title || Math.abs(this.pan.z) > 6 || this.pan.zoom > 1.25 || Math.abs(this.goal.yaw - this.at.yaw) > 0.05 || Math.abs(this.goal.z - this.at.z) > 3;
+      const reel = ui && ui.reel; // a boss's scene: its own cast and camera, and none of the match's rings, bars or machines
+      const side = !reel && /rival|core2/.test(this.spot) ? 1 : 0, all = !ui || ui.title && !reel || Math.abs(this.pan.z) > 6 || this.pan.zoom > 1.25 || Math.abs(this.goal.yaw - this.at.yaw) > 0.05 || Math.abs(this.goal.z - this.at.z) > 3;
       for (const u of S.units) {
-        if (u.dead || !all && u.lane >> 1 !== side) continue; seen.add(u.id);
+        if (u.dead || !all && u.lane >> 1 !== side) continue; seen.add(u.id); if (reel && !u.f) continue;
         const team = u.lane >> 1; let l = look.get(u.id);
         if (!l) look.set(u.id, l = { ph: u.id * 1.7, atk: 0, flash: 0, walk: 0, yaw: null, pop: u.f ? 0 : 0.55, p: new T.Vector3(), wade: 0, foot: 0, r: S_.defOf(u).r, fluid: u.f ? u.people : OILY.has(u.type) || u.from < 0 || u.from == null ? 'oil' : 'blood' });
         const d = S_.defOf(u), name = u.f ? u.people + '_' + (u.helper ? 'blade' : u.type) + (!u.helper && (u.path === 1 || u.path === 2) ? '_path' + u.path : '') : u.type, k = Math.max(0, Math.min(1, alpha));
@@ -212,6 +213,10 @@
         shade(v.x, v.z, d.r * (lift > 0.3 ? 0.8 : 1.12) * l.s);
         if (pad < 420) { const q_ = d.r * 1.3 * l.s; m4.makeScale(q_, 1, q_).setPosition(v.x, v.y + 0.125, v.z); this.pads.setMatrixAt(pad, m4); this.pads.setColorAt(pad++, u.f ? u.stun > 0 ? STUN : TEAM[team] : u.from >= 0 ? HIRE : FOE); }
         if ((u.hp < u.max - 0.5 || d.boss) && battle && hp < 420) { this.hpA.array.set([v.x, l.p.y + (d.boss ? 3.7 : u.path ? 2.05 : lift > 0.3 ? 1.15 : 1.5) * l.s, v.z, Math.max(0, u.hp / u.max)], hp * 4); this.hpB.array.set([d.boss ? 2.6 : 0.85, u.f ? 1 : 0], hp * 2); hp++; }
+      }
+      if (reel) {
+        pad = hp = arrows = 0;
+        for (const c of reel.cast) { W.toWorld(0, c.x, c.y, v); const s = 1.14, wade = this.world.water.depth(0, c.x, c.y); v.y = 0.08 - 0.075 * wade + Math.abs(Math.sin(c.ph)) * 0.06 * c.walk + Math.abs(c.tilt); add(c.name, v, c.yaw, s, [c.ph, c.walk, c.atk, 0], TRIM[0], 3); shade(v.x, v.z, S_.FOES[c.name].r * 1.12 * s); }
       }
       for (const id of look.keys()) if (!seen.has(id)) look.delete(id);
       this.ghosts = this.ghosts.filter(g => { g.t += dt * 3.2; if (g.t >= 1) return false; const s = g.s * (1 - g.t * g.t); g.p.y += dt * 1.2; if (g.name) add(g.name, g.p, g.yaw + g.t * 4, s, [0, 0, 0, 1 - g.t], g.tint, g.lv); return true; });
@@ -256,12 +261,14 @@
         this.place(this.cam, { x: a.x + this.pan.x, z: a.z + this.pan.z, d: a.d * this.pan.zoom, pitch: a.pitch, yaw: a.yaw });
         if (this.shake > 0 && !(ui && ui.still)) { this.shake = Math.max(0, this.shake - dt); this.cam.position.x += Math.sin(t * 71) * this.shake * 0.35; this.cam.position.y += Math.cos(t * 83) * this.shake * 0.35; }
       }
-      this.world.sky.position.copy(this.cam.position); const du = this.dust.material.uniforms; du.t.value = t; du.k.value = this.sparks.material.uniforms.k.value; du.c.value.set(ui && ui.title ? 0 : a.x + this.pan.x, 0.2, ui && ui.title ? 2 : a.z + this.pan.z); this.cam.updateMatrixWorld();
-      this.wet.draw(dt, t, ui && ui.title ? { x: 0, z: 0, wide: 46 } : { x: a.x + this.pan.x, z: a.z + this.pan.z, wide: Math.max(18, Math.min(52, a.d * this.pan.zoom * 0.95)) }, du.k.value, { calm: !battle, still: ui && ui.still, level: this.level });
+      const cx = reel ? W.toWorld(0, reel.look[0], reel.look[2]).x : a.x + this.pan.x, cz = reel ? W.toWorld(0, reel.look[0], reel.look[2]).z : a.z + this.pan.z, cd = reel ? 18 : a.d * this.pan.zoom, title = ui && ui.title && !reel;
+      if (reel) this.film_(reel, t); else if (this.reeled) { this.reeled = false; this.resize(this.w, this.h, this.rect, this.dpr); Object.assign(a, this.goal); this.place(this.cam, { x: cx, z: cz, d: cd, pitch: a.pitch, yaw: a.yaw }); }
+      this.world.sky.position.copy(this.cam.position); const du = this.dust.material.uniforms; du.t.value = t; du.k.value = this.sparks.material.uniforms.k.value; du.c.value.set(title ? 0 : cx, 0.2, title ? 2 : cz); this.cam.updateMatrixWorld();
+      this.wet.draw(dt, t, title ? { x: 0, z: 0, wide: 46 } : { x: cx, z: cz, wide: Math.max(18, Math.min(52, cd * 0.95)) }, du.k.value, { calm: !battle, still: ui && ui.still, level: this.level });
       if (this.level > 0) {
         // Move in whole shadow-map steps, so edges do not crawl while the camera glides.
-        const s = this.sun, title = ui && ui.title, lamp = !title && /core/.test(this.spot), ahead = lamp ? -9 * Math.cos(a.yaw) : 0, half = title || lamp ? 24 : Math.min(26, Math.max(11, a.d * this.pan.zoom * 0.56)), c = s.shadow.camera, stp = half * 2 / s.shadow.mapSize.x, X = v.set(1, 0, 0).cross(this.sunDir).normalize().clone(), Y = this.sunDir.clone().cross(X);
-        const px = title ? 0 : a.x + this.pan.x, pz = title ? 2 : a.z + this.pan.z + ahead, u = Math.round((px * X.x + pz * X.z) / stp) * stp, w = Math.round((px * Y.x + pz * Y.z) / stp) * stp;
+        const s = this.sun, lamp = !title && !reel && /core/.test(this.spot), ahead = lamp ? -9 * Math.cos(a.yaw) : 0, half = title || lamp ? 24 : Math.min(26, Math.max(11, cd * 0.56)), c = s.shadow.camera, stp = half * 2 / s.shadow.mapSize.x, X = v.set(1, 0, 0).cross(this.sunDir).normalize().clone(), Y = this.sunDir.clone().cross(X);
+        const px = title ? 0 : cx, pz = title ? 2 : cz + ahead, u = Math.round((px * X.x + pz * X.z) / stp) * stp, w = Math.round((px * Y.x + pz * Y.z) / stp) * stp;
         s.target.position.copy(X).multiplyScalar(u).addScaledVector(Y, w).addScaledVector(this.sunDir, px * this.sunDir.x + pz * this.sunDir.z); s.position.copy(s.target.position).addScaledVector(this.sunDir, 45);
         if (c.right !== half) { c.left = c.bottom = -half; c.right = c.top = half; c.updateProjectionMatrix(); }
       }
@@ -271,7 +278,23 @@
       if (F && L > 3 && !first) this.mirror.draw(this.scene, this.cam);
       if (L > 1) this.ao.draw(this.scene, this.cam, this.world.solids, L > 2 || !F);
       this.r.shadowMap.needsUpdate = L > 0; this.r.setRenderTarget(F ? F.scene : null); this.r.render(this.scene, this.cam); if (!F) return;
-      if (L > 1) this.fog.draw(this.cam, this.world.lamps, ui && ui.title ? { x: 0, z: 0 } : { x: a.x + this.pan.x, z: a.z + this.pan.z }); F.draw(L > 1 && this.fog.out); U.hot.value = 0;
+      if (L > 1) this.fog.draw(this.cam, this.world.lamps, title ? { x: 0, z: 0 } : { x: cx, z: cz }); F.draw(L > 1 && this.fog.out); U.hot.value = 0;
+    }
+    // The camera of a scene. fov is for the short side of the screen, so an upright phone sees as much of the boss as a wide one.
+    film_(reel, t) {
+      const cam = this.cam, wide = this.w / this.h, k = Math.tan(reel.fov * Math.PI / 360), p = W.toWorld(0, reel.eye[0], reel.eye[2]), q = W.toWorld(0, reel.look[0], reel.look[2]), z = reel.shake * 0.06; this.reeled = true;
+      cam.clearViewOffset(); cam.aspect = wide; cam.fov = Math.min(80, Math.atan(wide < 1 ? k / Math.pow(wide, 0.93) : k * 1.2) * 360 / Math.PI); cam.updateProjectionMatrix();
+      cam.position.set(p.x + Math.sin(t * 61) * z, reel.eye[1] + Math.sin(t * 47) * z, p.z); cam.up.set(0, 1, 0); cam.lookAt(q.x, reel.look[1] + Math.cos(t * 53) * z * 0.6, q.z); if (reel.roll) cam.rotateZ(reel.roll);
+      this.sparks.material.uniforms.k.value = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360));
+    }
+    // Something lands in a scene: water or dust under a foot, rubble and a ring for a blow.
+    beat(what, k, cast) {
+      for (const c of cast) {
+        const slam = what === 'slam', p = W.toWorld(0, c.x + (slam ? 0 : Math.sin(c.ph * 0.5 + 1) > 0 ? 0.5 : -0.5), c.y + (slam ? 1.3 : 0.2)), wet = this.world.water.depth(0, p.x + W.LANE_X, p.z - W.Z0); p.y = 0.1;
+        if (what === 'step' || what === 'grind' || slam) { if (wet > 0.2) { this.wet.splash(p, 1.2 + k); if (slam) for (let i = -1; i < 2; i += 2) this.wet.splash({ x: p.x + i * 0.8, y: 0, z: p.z + 0.2 }, 1.4); } this.spark(p, '#8f8679', Math.round(4 + k * 6), 1.6 + k, 0.10, 2.4); }
+        if (slam) { this.wave(p, '#ff8a5a', 2.6, 0.5); this.spark(p, '#ffb060', 16, 3.6, 0.09, 4.2); }
+        if (what === 'alarm') { p.z = W.toWorld(0, c.x, c.y).z; this.wave(p, '#ff4a3a', 5, 0.9); this.wave(p, '#ffc86a', 3.4, 0.7); }
+      }
     }
     // For a device that falls behind. 4: everything, 3: no reflections, 2: no ambient occlusion, 1: no fog, 0: no shadows either. Glow and the film curve always stay.
     // Where the picture is drawn straight to the screen: 2 is everything, 1 no ambient occlusion, 0 no shadows.

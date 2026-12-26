@@ -100,7 +100,7 @@
       // Drops in the air: small lit beads.
       this.sp = Array.from({ length: DROPS }, () => ({ l: 0 })); const pg = new T.BufferGeometry(); this.dP = new T.BufferAttribute(new Float32Array(DROPS * 3), 3).setUsage(T.DynamicDrawUsage); this.dC = new T.BufferAttribute(new Float32Array(DROPS * 4), 4).setUsage(T.DynamicDrawUsage); pg.setAttribute('position', this.dP); pg.setAttribute('aC', this.dC);
       this.drops = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 600 } },
-        vertexShader: 'attribute vec4 aC; varying vec3 c; uniform float k; void main(){ c = aC.rgb; vec4 p = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = max(1.5, aC.w * k / -p.z); }',
+        vertexShader: 'attribute vec4 aC; varying vec3 c; uniform float k; void main(){ c = aC.rgb; vec4 p = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = max(1.5, min(aC.w / -p.z, .012) * k); }',
         fragmentShader: 'varying vec3 c; void main(){ vec2 u = gl_PointCoord * 2. - 1.; float r = dot(u, u); if (r > 1.) discard; float l = dot(vec3(u, sqrt(1. - r)), vec3(-.42, -.62, .66)); gl_FragColor = vec4(c * (.6 + .7 * max(0., l)) + vec3(.95, .85, .75) * smoothstep(.86, .97, l) * .7, .92); }' })); this.drops.frustumCulled = false; this.drops.renderOrder = 1; scene.add(this.drops);
       // Rain. The graphics chip moves every streak by itself, so it costs the game nothing per drop.
       const seeds = (a, n) => { for (let i = 0; i < n; i++) a.setXYZ(i, Math.random(), Math.random(), Math.random()); }, air = { t: { value: 0 }, c: { value: this.focus }, wide: { value: 30 } }; let s; this.air = air;
