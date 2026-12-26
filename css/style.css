@@ -186,7 +186,7 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
 .boss-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .boss-options button { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px; text-align: left; background: var(--cream2); border: 1px solid transparent; }
 .boss-options small { font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--soft); }
-.boss-options b { margin-top: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.boss-options em { font-style: normal; } .boss-options b { margin-top: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
 .boss-options [aria-pressed=true] { background: #40372c; }
 .boss-options [aria-pressed=true] { border-color: var(--lit); box-shadow: inset 0 0 0 1px var(--lit); }
 /* Sun shards. A held shard waits in one line above the cards. In hand, it takes the panel over: the shard, the six jobs with their two sockets, the choice. */
@@ -256,7 +256,7 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
   .talk { margin-top: 4px; } #say { min-height: 32px; font-size: 12px; } .talk button { min-height: 36px; font-size: 13px; } .talk .seg button { min-height: 36px; padding: 0 9px; }
   .mill .one { grid-template-columns: 64px minmax(0, 1fr); min-height: 0; } .mill .one canvas { width: 64px; height: 64px; } .mill h2 { font-size: 16px; } .mill .one p { margin-top: 2px; font-size: 12px; } .mill .row { margin-top: 6px; }
   #bossCountdown:not(.soon) { display: none; }
-  #bossPanel { padding: 0 0 4px; margin-bottom: 4px; } #bossPanel h3, .boss-options small { display: none; } .boss-effect { display: block; margin: 4px 2px 0; font-size: 12px; line-height: 16px; }
+  #bossPanel { padding: 0 0 4px; margin-bottom: 4px; } #bossPanel h3, .boss-options small, .boss-options em { display: none; } .boss-effect { display: block; margin: 4px 2px 0; font-size: 12px; line-height: 16px; }
   .extra #panel.fight .talk { display: none; }
   .boss-options .boss-figure, .boss-picked { display: none !important; } .boss-options button { padding: 5px 7px; gap: 2px; min-height: 44px; }
   #shardPanel p { font-size: 13px; line-height: 16px; } .held { margin-bottom: 4px; min-height: 36px; } #shardPanel .held p { font-size: 12px; } #shardPanel [data-shard] { min-height: 36px; padding: 0 9px; font-size: 13px; }
