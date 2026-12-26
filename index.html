@@ -53,14 +53,17 @@
 </nav>
 
 <section id="dock" aria-label="Spend your oil">
-  <div id="tabs" role="tablist">
-    <button role="tab" data-t="fight" aria-selected="true">Fighters</button><button role="tab" data-t="mill">Pumps</button><button role="tab" data-t="raid">Raiders</button>
+  <div id="tabs">
+    <div class="seg" role="tablist"><button role="tab" data-t="fight" aria-selected="true">Fighters</button><button role="tab" data-t="mill">Pumps</button><button role="tab" data-t="raid">Raiders</button></div>
     <button id="go">Start wave</button>
   </div>
-  <div id="bossCountdown" role="status"></div>
-  <section id="bossPanel" aria-label="Boss choice" hidden></section>
-  <section id="shardPanel" aria-label="Place earned shards" hidden></section>
-  <div id="panel"></div>
+  <p id="tell" class="unseen" aria-live="polite"></p>
+  <div id="dockBody">
+    <div id="bossCountdown" role="status"></div>
+    <section id="bossPanel" aria-label="Boss choice" hidden></section>
+    <section id="shardPanel" aria-label="Your sun shards" hidden></section>
+    <div id="panel"></div>
+  </div>
 </section>
 
 <button id="hear" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wv" d="M14.5 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12"/></svg><span>Sound on</span></button>
@@ -71,9 +74,9 @@
   <div id="kin" role="radiogroup" aria-label="Your people"></div>
   <p id="kinSay"></p>
   <button id="kinMore" aria-haspopup="dialog">See their fighters</button>
-  <p class="rule"><b>Hold your roof.</b> Place fighters, pump oil and raid rivals. Every fifth wave, choose a boss. Beat every boss on your roof to win a sun shard. Bind it to a job for good. After your final wave, both lamps refill for sudden death. Special fighters choose a permanent path at level 3.</p>
   <div id="mode" role="radiogroup" aria-label="Rivals"><button role="radio" data-m="easy">Gentle</button><button role="radio" data-m="normal">Fair</button><button role="radio" data-m="hard">Fierce</button></div>
   <div id="length" role="radiogroup" aria-label="Match length"><button role="radio" data-waves="25">Full · 25 waves<small>About 30 minutes</small></button><button role="radio" data-waves="15">Quick · 15 waves<small>About 17–20 minutes</small></button></div>
+  <p class="rule"><b>Hold your roof.</b> Place fighters, pump oil and raid rivals. Every fifth wave, choose a boss. Beat every boss on your roof to win a sun shard. Bind it to a job for good. After your final wave, both lamps refill for sudden death. Special fighters choose a permanent path at level 3.</p>
   <div class="acts"><button id="play" class="big" disabled>Lighting up…</button><button id="resume" class="plain" hidden>Continue</button></div>
 </main>
 
