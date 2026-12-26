@@ -116,7 +116,7 @@ h1 { font: 400 44px/1 'Saira Stencil One', Impact, sans-serif; margin: 0; color:
 #kinSay { margin: 10px 0 8px; font-size: 15px; min-height: 61px; } #kinSay b { color: var(--lit); }
 .rule { font-size: 15px; }
 .rule { margin: 10px 0 12px; color: var(--soft); }
-#mode { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--cream2); border-radius: 12px; padding: 3px; margin-bottom: 10px; } #mode button { background: none; border-radius: 10px; } #mode [aria-checked=true] { background: var(--ink); color: var(--night); }
+#mode { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--cream2); border-radius: 12px; margin-bottom: 8px; } #mode button { background: none; } #mode [aria-checked=true] { background: var(--ink); color: var(--night); }
 .acts { display: flex; gap: 8px; } .big { flex: 2; background: var(--lit); color: var(--night); min-height: 54px; font-size: 18px; } .plain { flex: 1; background: var(--cream2); min-height: 54px; } #resume { flex: 1 0 auto; white-space: nowrap; padding: 0 14px; }
 #fail { color: #ff8a78; font-weight: 700; margin: 0; }
 /* The loading screen: a lantern that brightens as things arrive, then one press to enter. --p runs from 0 to 1. */
@@ -140,7 +140,8 @@ h1 { font: 400 44px/1 'Saira Stencil One', Impact, sans-serif; margin: 0; color:
 .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--cream2); border-radius: 12px; } .seg.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 8px; } .seg button { background: none; padding: 0 4px; } .seg [aria-pressed=true], .seg [aria-selected=true] { background: var(--ink); color: var(--night); }
 .faces { display: grid; gap: 6px; margin-bottom: 12px; } .n6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } .n8, .n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 380px; } .faces button { padding: 3px; background: var(--cream2); } .faces canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 9px; } .faces [aria-pressed=true] { background: var(--lit); }
 #guideCard h2 { margin: 0; font-size: 24px; } #guideCard p { margin: 6px 0 0; font-size: 15px; } #guideCard .sub { font-weight: 700; color: var(--lit); } #guideCard .note { color: var(--soft); font-size: 14px; } #guideCard table { margin: 10px 0 4px; } #guideCard tbody th { font-size: 14px; }
-#kinMore { background: var(--cream2); width: 100%; margin-bottom: 4px; }
+#kinMore { background: var(--cream2); width: 100%; margin-bottom: 8px; }
+#menu .acts::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; background: linear-gradient(transparent, var(--cream)); pointer-events: none; } /* the text below fades out under Start match */
 #pauseCard { border-radius: 20px; padding: 20px; width: min(520px, 100%); max-height: 100%; }
 .sheet h2 { font: 400 30px/1.05 'Saira Stencil One', Impact, sans-serif; margin: 0 0 8px; } #pauseCard ul { margin: 0 0 14px; padding-left: 20px; display: grid; gap: 6px; }
 table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; font-variant-numeric: tabular-nums; } th, td { padding: 7px 4px; text-align: right; border-bottom: 1px solid var(--line); font-weight: 500; } th { color: var(--soft); font-size: 13px; } th:first-child, td:first-child { text-align: left; font-weight: 700; } td.us { color: var(--us); } td.them { color: #e08aad; }
@@ -212,7 +213,7 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
 @media (hover: hover) { button:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--soft); } }
 @media (max-width: 640px) { #dock { max-height: 52dvh; } .boss-options button { padding: 7px; gap: 5px; } .boss-options .element { font-size: 12px; } .boss-options small { font-size: 11px; } #roofShards { max-width: calc(100% - 16px); font-size: 11px; padding: 5px 8px; } #roofShards small { max-height: 76px; overflow-y: auto; pointer-events: auto; } }
 @media (max-height: 520px) and (min-width: 560px) { #roofShards { bottom: 12px; max-width: calc(100% - 380px); } }
-#length { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 10px; }
+#length { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 8px; }
 #length button { background: var(--cream2); padding: 9px; text-align: left; }
 #length small { display: block; font-weight: 500; color: var(--soft); margin-top: 4px; }
 #length [aria-checked=true] { box-shadow: inset 0 0 0 2px var(--lit); }
