@@ -7,10 +7,10 @@
 
   // Where water stands: a stream across the road, where every machine has to wade, and pools between the tiles. [x, y, half width, half length] in lane space.
   const POOLS = {
-    kiln: { stream: [6.9, 1.25, 0.5], pools: [[-2.9, 13.5, 1.8, 1.4], [3.1, 16.8, 1.6, 1.1]], tint: [0.105, 0.05, 0.03] },
-    glass: { stream: [7.2, 1.35, 0.7], pools: [[2.5, 12.3, 2.0, 1.6], [-3.2, 16.4, 1.4, 1.3]], tint: [0.025, 0.08, 0.045] },
-    night: { stream: [6.8, 1.2, 0.3], pools: [[-3.3, 11.6, 1.2, 1.7], [1.2, 15.6, 2.2, 1.1]], tint: [0.02, 0.04, 0.065] },
-    due: { stream: [7.1, 1.3, 0.6], pools: [[0.2, 13.1, 1.7, 1.8], [3.7, 10.4, 1.0, 0.9], [-3.6, 16.9, 1.4, 0.9]], tint: [0.07, 0.045, 0.085] }
+    kiln: { stream: [6.9, 1.25, 0.5], pools: [[-2.9, 13.5, 1.8, 1.4], [3.1, 16.8, 1.6, 1.1]], tint: [0.055, 0.07, 0.07] },
+    glass: { stream: [7.2, 1.35, 0.7], pools: [[2.5, 12.3, 2.0, 1.6], [-3.2, 16.4, 1.4, 1.3]], tint: [0.03, 0.105, 0.075] },
+    night: { stream: [6.8, 1.2, 0.3], pools: [[-3.3, 11.6, 1.2, 1.7], [1.2, 15.6, 2.2, 1.1]], tint: [0.03, 0.07, 0.115] },
+    due: { stream: [7.1, 1.3, 0.6], pools: [[0.2, 13.1, 1.7, 1.8], [3.7, 10.4, 1.0, 0.9], [-3.6, 16.9, 1.4, 0.9]], tint: [0.075, 0.06, 0.12] }
   };
   // What runs out of whom: oil from the machines, blood from the living, sap from the elves of the greenhouse and a violet damp from the undead.
   const FLUID = { oil: '#0b090d', blood: '#7c1218', kiln: '#6b1a10', night: '#7c1218', glass: '#6d8f2e', due: '#4c2b66', water: '#a9c0c6' };
@@ -53,8 +53,8 @@
           vec3 seen = mix(sky, texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + a * .05).rgb, mirrorOn);
           vec2 c = w.xz + a * .3; float net = min(texture2D(tWater, c * .26 + time * vec2(.017, .011)).b, texture2D(tWater, c.yx * .33 - time * vec2(.013, .019)).b);
           float in_ = smoothstep(.10, .30, d), glint = pow(max(0., dot(n, normalize(v + vec3(.53, .73, .43)))), 160.), lap = smoothstep(.10, .20, d) * smoothstep(.42, .24, d) * (.45 + a.x * 1.6);
-          vec3 col = seen * f * 1.7 + body * (.5 + d) + vec3(.34, .40, .34) * net * d * .55 + vec3(1., .82, .62) * glint * .9 + vec3(.42, .38, .34) * max(0., lap) * .5 + max(0., a.x + a.y) * .10;
-          float thick = mix(.30, .30 + .28 * d + f * .5, in_); gl_FragColor = vec4(col * in_, min(1., thick) * smoothstep(.015, .10, d)); // the rim is only a dark, wet edge
+          vec3 col = seen * (.10 + f) * 1.9 + body * (.7 + d * 1.1) + vec3(.34, .46, .46) * net * d * .6 + vec3(1., .86, .68) * glint * 1.3 + vec3(.40, .42, .42) * max(0., lap) * .5 + vec3(.55, .62, .66) * max(0., a.x + a.y) * .34;
+          float thick = mix(.30, .40 + .34 * d + f * .5, in_); gl_FragColor = vec4(col * in_, min(1., thick) * smoothstep(.015, .10, d)); // the rim is only a dark, wet edge
         }` }));
     mesh.frustumCulled = false; mesh.renderOrder = -3; scene.add(mesh);
     const F = { mesh, turn: 0,
@@ -105,14 +105,14 @@
       this.rain = show(g, { uniforms: air,
         vertexShader: `attribute vec3 iS; varying vec2 u; varying float a; uniform float t, wide; uniform vec3 c; void main() {
           vec3 box = vec3(wide, 14., wide * 1.1), fall = vec3(-2.4, -20., 1.6) * (.85 + .3 * iS.x), p = (fract(iS + fall * t / box - vec3(c.x, 0., c.z) / box) - vec3(.5, 0., .5)) * box + vec3(c.x, 0., c.z);
-          vec3 side = normalize(cross(fall, cameraPosition - p)); u = uv; a = (.45 + .55 * iS.z) * smoothstep(0., 1.2, p.y); p += normalize(fall) * position.y * -.85 + side * position.x * .034; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-        fragmentShader: 'varying vec2 u; varying float a; void main(){ gl_FragColor = vec4(.80, .80, .84, a * .34 * (1. - abs(u.x * 2. - 1.)) * smoothstep(0., .5, u.y) * smoothstep(1., .7, u.y)); }' }, 4);
+          vec3 side = normalize(cross(fall, cameraPosition - p)); u = uv; a = (.45 + .55 * iS.z) * smoothstep(0., 1.2, p.y); p += normalize(fall) * position.y * -1.7 + side * position.x * .04; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+        fragmentShader: 'varying vec2 u; varying float a; void main(){ gl_FragColor = vec4(.80, .80, .84, a * .62 * (1. - abs(u.x * 2. - 1.)) * smoothstep(0., .5, u.y) * smoothstep(1., .7, u.y)); }' }, 4);
       // Where it lands on the dry tiles: a quick little ring. The water draws its own.
       [g, s] = many(flat, [['iS', 3]], TAPS); seeds(s, TAPS);
       this.taps = show(g, { uniforms: Object.assign({ tPool: shared.tPool }, air),
         vertexShader: POOL.replace('uniform sampler2D tPool;', '').replace(/float pool[^\n]*\n/, '') + `attribute vec3 iS; varying vec2 q, w; varying float a; uniform float t, wide; uniform vec3 c; void main() {
-          float k = t * 2.2 + iS.z * 11., n = floor(k); a = k - n; vec2 box = vec2(wide, wide * 1.1) * .8, h = fract(iS.xy + n * vec2(.754877, .569840)); vec2 p = (fract(h - c.xz / box) - .5) * box + c.xz; q = uv * 2. - 1.; vec3 o = vec3(p.x, .121, p.y) + position * .19 * inside(laneOf(p)); w = p; gl_Position = projectionMatrix * viewMatrix * vec4(o, 1.); }`,
-        fragmentShader: POOL + 'varying vec2 q, w; varying float a; void main(){ float r = length(q), k = abs(r - .15 - a * .8); if (pool(w) > .2) discard; gl_FragColor = vec4(.86, .82, .78, smoothstep(.2, 0., k) * (1. - a) * .42); }' }, 1);
+          float k = t * 2.2 + iS.z * 11., n = floor(k); a = k - n; vec2 box = vec2(wide, wide * 1.1) * .8, h = fract(iS.xy + n * vec2(.754877, .569840)); vec2 p = (fract(h - c.xz / box) - .5) * box + c.xz; q = uv * 2. - 1.; vec3 o = vec3(p.x, .121, p.y) + position * .15 * inside(laneOf(p)); w = p; gl_Position = projectionMatrix * viewMatrix * vec4(o, 1.); }`,
+        fragmentShader: POOL + 'varying vec2 q, w; varying float a; void main(){ float r = length(q), k = abs(r - .15 - a * .8); if (pool(w) > .2) discard; gl_FragColor = vec4(.86, .82, .78, smoothstep(.2, 0., k) * (1. - a) * .5); }' }, 1);
       this.rain.geometry.instanceCount = RAIN; this.taps.geometry.instanceCount = TAPS;
     }
     clear() { this.rings = []; this.stains = []; for (const s of this.sp) s.l = 0; }

@@ -34,15 +34,15 @@
       return (this.kinds[name] = { a, b, anim, tint, n: 0 });
     }
     initExtras() {
-      const inst = (g, mat, n) => { const m = new T.InstancedMesh(g, mat, n); m.frustumCulled = false; m.count = 0; this.scene.add(m); return m; };
+      const inst = (g, mat, n) => { const m = new T.InstancedMesh(g, mat, n); m.frustumCulled = false; m.count = 0; this.scene.add(m); return m; }, tinted = (...a) => { const m = inst(...a); m.setColorAt(0, STUN); return m; }; // the colors have to be there before the first frame, or the shader is built without them
       const flatRing = (a, b) => new T.RingGeometry(a, b, 36).rotateX(-Math.PI / 2);
       this.shadow = inst(new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#0b090c', transparent: true, opacity: 0.2, depthWrite: false }), 420); // contact only: the sun and ambient occlusion do the rest
       this.tiles = inst(new T.PlaneGeometry(1.14, 1.14).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#c8f07a', transparent: true, opacity: 0.42, depthWrite: false }), 42);
-      this.scorch = inst(new T.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.48, depthWrite: false }), 420);
+      this.scorch = tinted(new T.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.48, depthWrite: false }), 420);
       this.shields = inst(new T.SphereGeometry(1, 12, 8), new T.MeshBasicMaterial({ color: '#a8dfea', transparent: true, opacity: 0.22, wireframe: true, depthWrite: false }), 420);
       this.scorchColor = new T.Color();
       // Every fighter and machine stands on a ring in its side's color, so both read at a glance in the dark
-      this.pads = inst(flatRing(0.82, 1), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }), 420);
+      this.pads = tinted(flatRing(0.82, 1), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }), 420);
       this.pick = new T.Mesh(flatRing(0.56, 0.7), new T.MeshBasicMaterial({ color: '#c8f07a', transparent: true, opacity: 0.95, depthWrite: false })); this.reach = new T.Mesh(flatRing(0.965, 1), new T.MeshBasicMaterial({ color: '#f1e7d2', transparent: true, opacity: 0.7, depthWrite: false }));
       this.aggro = new T.Mesh(flatRing(0.975, 1), new T.MeshBasicMaterial({ color: '#ffb03c', transparent: true, opacity: 0.6, depthWrite: false })); // how near a melee fighter lets machines come before it moves
       this.pick.visible = this.reach.visible = this.aggro.visible = false; this.scene.add(this.pick, this.reach, this.aggro);
@@ -50,7 +50,7 @@
       this.orbs = inst(M.sph(0.14, 9, 7), new T.MeshBasicMaterial({ color: '#b8f5a0' }), 80);
       this.notes = inst(M.tor(0.2, 0.05, Math.PI * 2, 14).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#dff59a' }), 80);
       this.spools = inst(M.cyl(0.14, 0.14, 0.12, 8), new T.MeshBasicMaterial({ color: '#ff5a48' }), 100);
-      this.beam = inst(M.cyl(0.07, 0.07, 1, 6), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95 }), 24);
+      this.beam = tinted(M.cyl(0.07, 0.07, 1, 6), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95 }), 24);
       for (const [m, k] of [[this.corks, 1.9], [this.orbs, 1.7], [this.notes, 1.6], [this.spools, 2], [this.beam, 1.9]]) { if (this.film) m.material.color.multiplyScalar(k); m.layers.enable(2); } // shots burn brighter than white
       // Health bars: camera-facing quads
       const q = new T.PlaneGeometry(1, 1), g = new T.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
