@@ -4,7 +4,7 @@
   const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, W = root.World;
   const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78', '#b9dce5', '#dcc0ff'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
   const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
-  const FLY = { eye: 0.75, bat: 0.7 }, FOE = new T.Color('#ff3b30'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), BEAM = new T.Color('#e8ffb8'), CAP = 120;
+  const FLY = { eye: 0.75, bat: 0.7 }, OILY = new Set(['wrecker']), FOE = new T.Color('#ff3b30'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), BEAM = new T.Color('#e8ffb8'), CAP = 120;
 
   class View {
     constructor(canvas, opts) {
@@ -21,7 +21,7 @@
       this.mat = M.creatureMaterial(); this.matDepth = M.creatureDepth(); this.ink = M.outlineMaterial(); this.kinds = {}; this.ao = new root.Surface.Occlusion(r);
       // The finishing steps need a buffer that can hold more than white. Without one the game still runs, drawn straight to the screen.
       const L = root.Light, type = L.format(r); if (type) { this.film = new L.Film(r, type); this.mirror = new L.Mirror(r, type); this.fog = new L.Fog(r, type, this.ao.depth.texture, sun, this.sunDir); this.mirror.off(); } this.top = this.level = type ? 4 : 2;
-      this.initExtras(); this.ash();
+      this.initExtras(); this.ash(); this.wet = new root.Wet.Spill(this.scene);
       this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.pan = { x: 0, z: 0, zoom: 1 }; this.spot = 'mine'; this.goal = null; this.at = null;
       this.dpr = 1; this.slow = 0;
     }
@@ -145,9 +145,9 @@
     event(e, S) {
       const at = (x, y, h) => { const p = W.toWorld(e.lane, x, y); p.y = h == null ? 0.5 : h; return p; }, L = this.look;
       switch (e.e) {
-        case 'atk': { const l = L.get(e.id); if (l) l.atk = 1; break; }
-        case 'hit': { const l = L.get(e.id); if (l) { l.flash = 1; const elements = Array.isArray(e.element) ? e.element : [e.element]; if (l.p && (e.element || Math.random() < 0.5)) for (const element of elements) this.spark({ x: l.p.x, y: l.p.y + 0.5, z: l.p.z }, ELEMENT[element] || (e.by === 'ring' ? '#dff59a' : '#ffc86a'), 2, 1.6, 0.11); } break; }
-        case 'die': { const l = L.get(e.id); if (l && l.p) { this.ghosts.push({ name: l.name, p: l.p.clone(), yaw: l.yaw, s: l.s, t: 0, tint: l.tint, lv: l.lv }); const p = { x: l.p.x, y: l.p.y + 0.4, z: l.p.z }; this.spark(p, e.f ? '#ffc86a' : '#ff5a48', e.boss ? 60 : 7, e.boss ? 5 : 2.4, e.boss ? 0.32 : 0.17, e.boss ? 6 : 3); this.spark(p, '#8f8c90', e.boss ? 40 : 4, 2, 0.14); if (e.boss) { this.wave(p, '#ffe2a0', 5, 0.8); this.shake = 0.5; } } L.delete(e.id); break; }
+        case 'atk': { const l = L.get(e.id); if (l) { l.atk = 1; if (l.wade > 0.35 && Math.random() < 0.4) this.wet.splash(l.p, l.r * 0.7); } break; }
+        case 'hit': { const l = L.get(e.id); if (l) { l.flash = 1; const elements = Array.isArray(e.element) ? e.element : [e.element]; if (l.p && (e.element || Math.random() < 0.5)) for (const element of elements) this.spark({ x: l.p.x, y: l.p.y + 0.5, z: l.p.z }, ELEMENT[element] || (e.by === 'ring' ? '#dff59a' : '#ffc86a'), 2, 1.6, 0.11); if (l.p && l.fluid && Math.random() < 0.45) this.wet.hurt(l.p, l.fluid); } break; }
+        case 'die': { const l = L.get(e.id); if (l && l.p) { this.ghosts.push({ name: l.name, p: l.p.clone(), yaw: l.yaw, s: l.s, t: 0, tint: l.tint, lv: l.lv }); const p = { x: l.p.x, y: l.p.y + 0.4, z: l.p.z }; this.spark(p, e.f ? '#ffc86a' : '#ff5a48', e.boss ? 60 : 7, e.boss ? 5 : 2.4, e.boss ? 0.32 : 0.17, e.boss ? 6 : 3); this.spark(p, '#8f8c90', e.boss ? 40 : 4, 2, 0.14); if (l.fluid) this.wet.burst(l.p, l.fluid, e.boss ? 2.6 : l.r); if (l.wade > 0.3) this.wet.splash(l.p, e.boss ? 3 : 1.3); if (e.boss) { this.wave(p, '#ffe2a0', 5, 0.8); this.shake = 0.5; } } L.delete(e.id); break; }
         case 'beam': case 'reflect': {
           const a = at(e.x, e.y, 0.85), b = at(e.tx, e.ty, 0.85), elements = Array.isArray(e.element) ? e.element : [e.element], color = e.e === 'reflect' ? '#b9dce5' : ELEMENT[elements[0]] || '#dff59a';
           if (this.beams.length < 24) this.beams.push({ a, b, t: 0.3, dur: 0.3, w: e.e === 'reflect' ? 0.8 : 1.8, c: new T.Color(color) });
@@ -176,6 +176,7 @@
     /* ---- one frame ---- */
     draw(S, dt, alpha, ui) {
       this.t += dt; const t = this.t, look = this.look, v = new T.Vector3(), m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), sc = new T.Vector3();
+      if (this.wetTurn !== this.world.water.turn) { this.wetTurn = this.world.water.turn; this.wet.clear(); }
       const battle = S.phase === 'battle'; this.world.tick(t, battle && S.queue.length ? 1 : 0);
       for (const k in this.kinds) this.kinds[k].n = 0;
       let sh = 0, hp = 0, pad = 0, arrows = 0, shields = 0; const seen = new Set(), laneElements = [S_.waveElement(S, 0), S_.waveElement(S, 1), S_.waveElement(S, 2), S_.waveElement(S, 3)];
@@ -189,16 +190,18 @@
       for (const u of S.units) {
         if (u.dead || !all && u.lane >> 1 !== side) continue; seen.add(u.id);
         const team = u.lane >> 1; let l = look.get(u.id);
-        if (!l) look.set(u.id, l = { ph: u.id * 1.7, atk: 0, flash: 0, walk: 0, yaw: null, pop: u.f ? 0 : 0.55, p: new T.Vector3() });
+        if (!l) look.set(u.id, l = { ph: u.id * 1.7, atk: 0, flash: 0, walk: 0, yaw: null, pop: u.f ? 0 : 0.55, p: new T.Vector3(), wade: 0, foot: 0, r: S_.defOf(u).r, fluid: u.f ? u.people : OILY.has(u.type) || u.from < 0 || u.from == null ? 'oil' : 'blood' });
         const d = S_.defOf(u), name = u.f ? u.people + '_' + (u.helper ? 'blade' : u.type) + (!u.helper && (u.path === 1 || u.path === 2) ? '_path' + u.path : '') : u.type, k = Math.max(0, Math.min(1, alpha));
         let fx = u.fx || 0, fy = u.fy == null ? (u.f ? -1 : 1) : u.fy, moving = u.moving && battle;
         if (u.run > 0) { W.bridge(u.lane, u.run, u.rx || 0, v); W.bridge(u.lane, Math.min(1, u.run + 0.03), u.rx || 0, l.p2 || (l.p2 = new T.Vector3())); fx = l.p2.x - v.x; fy = l.p2.z - v.z; if (team) { fx = -fx; fy = -fy; } moving = true; }
         else W.toWorld(u.lane, u.px + (u.x - u.px) * k, u.py + (u.y - u.py) * k, v);
         let yaw = Math.atan2(fx, fy) + (team ? Math.PI : 0); if (l.yaw == null) l.yaw = yaw; let dy = (yaw - l.yaw) % 6.283; if (dy > 3.1416) dy -= 6.283; if (dy < -3.1416) dy += 6.283; l.yaw += dy * Math.min(1, dt * 11);
         l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); l.atk = Math.max(0, l.atk - dt * 5); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
-        const lift = FLY[u.type] || 0, pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
+        const lift = FLY[u.type] || 0, foot = Math.floor(l.ph / Math.PI); l.wade = lift || u.run > 0 ? 0 : this.world.water.depth(u.lane, u.x, u.y);
+        if (foot !== l.foot) { l.foot = foot; if (moving && l.wade > 0.3 && dt) this.wet.splash(v, d.r * (d.boss ? 1.7 : 1.1), 1); }
+        const pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
         l.s = (u.f ? SIZE[u.lvl - 1] : 1.14) * pop * (u.helper ? 0.65 : 1); l.lv = u.f ? u.lvl : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0];
-        l.p.set(v.x, v.y + 0.08 + lift + (lift ? Math.sin(l.ph * 0.6) * 0.08 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);
+        l.p.set(v.x, v.y + 0.08 - 0.075 * l.wade + lift + (lift ? Math.sin(l.ph * 0.6) * 0.08 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);
         const still = u.stun > 0 ? 0 : 1; l.name = name; add(name, l.p, l.yaw + (u.stun > 0 ? Math.sin(t * 40) * 0.08 : 0), l.s, [still ? l.ph : l.ph0 || l.ph, l.walk, Math.sin(l.atk * Math.PI), Math.min(1, l.flash)], l.tint, l.lv);
         if (u.shield > 0 && shields < 420) { const r = Math.max(d.r * 1.5, 0.55) * l.s; m4.makeScale(r, l.s, r).setPosition(v.x, l.p.y + l.s * 0.65, v.z); this.shields.setMatrixAt(shields++, m4); }
         const waveElement = laneElements[u.lane];
@@ -254,6 +257,7 @@
         if (this.shake > 0 && !(ui && ui.still)) { this.shake = Math.max(0, this.shake - dt); this.cam.position.x += Math.sin(t * 71) * this.shake * 0.35; this.cam.position.y += Math.cos(t * 83) * this.shake * 0.35; }
       }
       this.world.sky.position.copy(this.cam.position); const du = this.dust.material.uniforms; du.t.value = t; du.k.value = this.sparks.material.uniforms.k.value; du.c.value.set(ui && ui.title ? 0 : a.x + this.pan.x, 0.2, ui && ui.title ? 2 : a.z + this.pan.z); this.cam.updateMatrixWorld();
+      this.wet.draw(dt, t, ui && ui.title ? { x: 0, z: 0, wide: 46 } : { x: a.x + this.pan.x, z: a.z + this.pan.z, wide: Math.max(18, Math.min(52, a.d * this.pan.zoom * 0.95)) }, du.k.value, { calm: !battle, still: ui && ui.still, level: this.level });
       if (this.level > 0) {
         // Move in whole shadow-map steps, so edges do not crawl while the camera glides.
         const s = this.sun, title = ui && ui.title, lamp = !title && /core/.test(this.spot), ahead = lamp ? -9 * Math.cos(a.yaw) : 0, half = title || lamp ? 24 : Math.min(26, Math.max(11, a.d * this.pan.zoom * 0.56)), c = s.shadow.camera, stp = half * 2 / s.shadow.mapSize.x, X = v.set(1, 0, 0).cross(this.sunDir).normalize().clone(), Y = this.sunDir.clone().cross(X);
