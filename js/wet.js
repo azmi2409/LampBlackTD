@@ -32,11 +32,9 @@
   const map = new T.DataTexture(new Uint8Array(NX * 4 * NY * 4), NX * 4, NY, T.RGBAFormat); map.magFilter = map.minFilter = T.LinearFilter; map.wrapS = map.wrapT = T.ClampToEdgeWrapping;
   const shared = { tPool: { value: map }, rain: { value: 1 } };
 
-  /* ---- the water itself: one flat sheet per roof, clear from above and a mirror along it, dimpled by the rain ---- */
+  /* ---- the water itself: one flat sheet over the wet part of each roof, clear from above and a mirror along it, dimpled by the rain ---- */
   function flood(scene) {
-    const U = root.Surface.uniforms(), tint = { value: [0, 1, 2, 3].map(() => new T.Vector3()) }, pos = [], v = new T.Vector3();
-    for (let lane = 0; lane < 4; lane++) { const q = [[-SX, 0], [SX, 0], [SX, SY], [-SX, SY]].map(([x, y]) => W.toWorld(lane, x, y, v).toArray()); for (const i of [0, 2, 1, 0, 3, 2]) pos.push(q[i][0], TOP, q[i][2]); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    const U = root.Surface.uniforms(), tint = { value: [0, 1, 2, 3].map(() => new T.Vector3()) }, v = new T.Vector3(), g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0], 3));
     const mesh = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, side: T.DoubleSide, uniforms: { tWater: U.tWater, tMirror: U.tMirror, mirrorOn: U.mirrorOn, time: U.time, aoRes: U.aoRes, tPool: shared.tPool, rain: shared.rain, tint },
       vertexShader: 'varying vec3 w; void main(){ w = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
       fragmentShader: POOL + `varying vec3 w; uniform sampler2D tWater, tMirror; uniform float mirrorOn, time, rain; uniform vec2 aoRes; uniform vec3 tint[4];
@@ -61,6 +59,10 @@
       dress(peoples) { // peoples[i] lives on roof i
         const D = map.image.data; peoples.forEach((who, lane) => { tint.value[lane].fromArray(POOLS[who].tint); for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const k = (j * NX * 4 + lane * NX + i) * 4; D[k] = depthOf(who, lane, (i + 0.5) / NX * SX * 2 - SX, (j + 0.5) / NY * SY) * 255; D[k + 3] = 255; } });
         map.needsUpdate = true; F.turn++;
+        // Only squares of the roof that hold water are drawn, so the dry ones cost nothing.
+        const pos = [], B = 4, wet = (lane, a, b) => { for (let j = b - 1; j <= b + B; j++) for (let i = a - 1; i <= a + B; i++) if (i >= 0 && j >= 0 && i < NX && j < NY && D[(j * NX * 4 + lane * NX + i) * 4] > 2) return true; return false; };
+        for (let lane = 0; lane < 4; lane++) for (let b = 0; b < NY; b += B) for (let a = 0; a < NX; a += B) { if (!wet(lane, a, b)) continue; const q = [[a, b], [a + B, b], [a + B, b + B], [a, b + B]].map(([i, j]) => W.toWorld(lane, i / NX * SX * 2 - SX, j / NY * SY, v).toArray()); for (const i of [0, 2, 1, 0, 3, 2]) pos.push(q[i][0], TOP, q[i][2]); }
+        g.dispose(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); F.share = pos.length / 18 / (4 * NX * NY / B / B);
       },
       depth(lane, x, y) { const i = Math.floor((x + SX) / SX / 2 * NX), j = Math.floor(y / SY * NY); return i < 0 || j < 0 || i >= NX || j >= NY ? 0 : map.image.data[(j * NX * 4 + lane * NX + i) * 4] / 255; } };
     return F;
