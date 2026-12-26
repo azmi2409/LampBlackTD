@@ -156,7 +156,7 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
 @media (min-width: 641px) {
   #dock { left: 50%; right: auto; width: min(880px, calc(100% - 16px)); transform: translateX(-50%); }
   .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); } .raids { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .fight .card em { display: block; } .fight .card { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 6px 4px 8px; } .fight .card canvas { width: 60px; height: 60px; } .card { font-size: 14px; }
+  .fight .card em, .raid .card em { display: block; } .fight .card, .raid .card { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 6px 4px 8px; } .fight .card canvas, .raid .card canvas { width: 60px; height: 60px; } .card { font-size: 14px; }
   .one { min-height: 100px; }
 }
 @media (min-width: 641px) and (min-height: 521px) { #panel { display: flex; flex-direction: column; justify-content: space-between; } }
@@ -175,7 +175,7 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #top { right: 338px; grid-template-columns: auto minmax(0, 1fr); } #tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
   #cores { padding: 6px 10px; }
   #views, #tools #help { display: none; } #tools #viewB { display: block; }
-  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fight .card { grid-template-columns: 44px minmax(0, 1fr); justify-items: start; text-align: left; padding: 4px; } .fight .card canvas { width: 44px; height: 44px; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fight .card, .raid .card { grid-template-columns: 44px minmax(0, 1fr); justify-items: start; text-align: left; padding: 4px; } .fight .card canvas, .raid .card canvas { width: 44px; height: 44px; }
   #hear { right: auto; left: 12px; } #load { gap: 8px; } #lantern { width: min(20vh, 90px); } #loadName { font-size: 40px; }
   #menu, #over { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 20px 0 0 20px; } h1 { font-size: 36px; }
 }

@@ -126,7 +126,7 @@ window.startLampblack = ready => {
     const kinds = [...new Set(p.shards)], count = e => p.shards.filter(q => q === e).length, box = $('shardPanel'), name = k => PEOPLES[p.people].units[k];
     // One shard at a time, over the tabs' own cards: what it does, the six jobs with their two sockets, and the choice.
     document.body.classList.toggle('binding', !!shardPick);
-    box.hidden = !build || !kinds.length || (!shardPick && (tab !== 'fight' || !!picked));
+    box.hidden = !build || !kinds.length || (!shardPick && innerWidth <= 640 && (tab !== 'fight' || !!picked));
     const chip = (e, big) => btn(`data-shard="${e}" aria-label="${e} shard${count(e) > 1 ? ', you have ' + count(e) : ''}" style="--element:${elements[e][1]}"`, `${gem}<span>${big ? e : ''}${count(e) > 1 ? ` ×${count(e)}` : ''}</span>`);
     if (box.hidden) box.innerHTML = '';
     else if (!shardPick) box.innerHTML = `<div class="held"><p>${type && $('bossPanel').hidden ? hint() : kinds.length > 1 ? 'Shards to bind. Tap one to give it to a job.' : 'A shard to bind. Tap it to give it to a job.'}</p>${kinds.map(e => chip(e, kinds.length < 3)).join('')}</div>`;
@@ -303,7 +303,7 @@ window.startLampblack = ready => {
   });
 
   /* ---- buttons ---- */
-  $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; Sound.play('tap'); tab = b.dataset.t; last = 0; type = picked = wonShard = shardPick = shardJob = null; panel(); $('panel').scrollIntoView({ block: 'end' }); };
+  $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; Sound.play('tap'); tab = b.dataset.t; last = 0; type = picked = wonShard = shardPick = shardJob = null; panel(); $('dockBody').scrollTop = 0; };
   $('go').onclick = () => { if (!S.units.some(u => u.f && u.lane === ME)) return toast('Place a fighter first, or your lamp takes the whole wave.', 'bad'); send({ k: 'ready' }); last = 0; type = picked = null; panel(); };
   $('views').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { Sound.play('tap'); look(b.dataset.v); } };
   $('speed').onclick = () => { pref.speed = pref.speed % 3 + 1; prefs(); };
