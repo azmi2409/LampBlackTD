@@ -143,9 +143,6 @@
     for (let i = 0; i < 3; i++) b.add(cone(0.055, 0.19, 4), '#fff', { p: [(i - 1) * 0.16, B.top + 0.19, 0], lv: 5, trim: 1, glow: 0.3 });
   }
 
-  const RED = '#ff3b30', SHELL = '#d9d6cf', SHELL2 = '#a9a6a4', JOINT = '#2b2a30';
-  const scan = (b, p, w, h, o) => b.add(box(w, h, 0.03), RED, Object.assign({ p, glow: 1 }, o)); // the red slit every collection machine looks through
-  const stripe = (b, p, w, n, o = {}) => { for (let i = 0; i < n; i++) b.add(box(w / n * 0.52, 0.09, 0.02), '#b8324a', Object.assign({ p: [p[0] - w / 2 + (i + 0.5) * w / n, p[1], p[2]], r: [0, 0, 0.5] }, o)); };
 
   const MODELS = {
     bat(b) { // outlaws for hire
