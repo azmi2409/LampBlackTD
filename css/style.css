@@ -253,7 +253,8 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
   #bossPanel { padding: 0 0 4px; margin-bottom: 4px; } #bossPanel h3, .boss-options small { display: none; } .boss-effect { display: block; margin: 4px 2px 0; font-size: 12px; line-height: 16px; }
   .extra #panel.fight .talk { display: none; }
   .boss-options .boss-figure, .boss-picked { display: none !important; } .boss-options button { padding: 5px 7px; gap: 2px; min-height: 44px; }
-  #shardPanel { padding: 0 0 8px; margin-bottom: 6px; } #shardPanel p { margin: 2px 0 6px; }
+  #shardPanel { padding: 0 0 4px; margin-bottom: 4px; } #shardPanel p { margin: 2px 0 0; font-size: 12px; line-height: 16px; }
+  .shard-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; } #shardPanel .shard-top h3 { margin: 0; font-size: 14px; } .shard-bank { flex: 1; } .shard-say { order: 1; flex: 1 0 100%; }
   .pick .one { grid-template-columns: 1fr; min-height: 0; } .pick .one canvas, .pick .job-elements { display: none; } .pick .one h2 { font-size: 16px; } .pick .one p { margin-top: 2px; font-size: 12px; }
 }
 @media (max-height: 520px) and (min-width: 560px) {

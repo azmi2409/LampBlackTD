@@ -41,10 +41,10 @@ window.startLampblack = ready => {
       const d = $('dock').getBoundingClientRect(), side = d.left > w * 0.3 && d.height > h * 0.9, top = $('top').getBoundingClientRect().bottom;
       document.documentElement.style.setProperty('--dock', (side ? 0 : h - d.top) + 'px');
       // Small changes of the panel's height do not move the camera.
-      let dt = d.top; if (Math.abs(dt - dockAt.top) < 46 && dockAt.w === w && dockAt.h === h) dt = dockAt.top; else dockAt = { top: d.top, w, h };
+      let dt = d.top; if (Math.abs(dt - dockAt.top) < (w <= 640 ? 14 : 46) && dockAt.w === w && dockAt.h === h) dt = dockAt.top; else dockAt = { top: d.top, w, h };
       const bar = !side && w > 640 && w < 1250 ? 56 : 0;
       // While you build on a phone, the roof keeps its size: panels taller than the fighter cards cover the back rows for a moment.
-      if (!side && w <= 640 && S.phase === 'build' && (tab !== 'fight' || picked) && base.w === w && base.h === h) dt = base.top; else if (S.phase === 'build') base = { top: dt, w, h };
+      if (!side && w <= 640 && S.phase === 'build' && (tab !== 'fight' || picked || shardPick) && base.w === w && base.h === h) dt = base.top; else if (S.phase === 'build') base = { top: dt, w, h };
       // On phones and tablets the boxes reach over the roof. The roof starts below them, so nothing covers the front row.
       const phone = side || w < 1100, box = $(side || w <= 640 ? 'wavePreview' : 'nextUp').getBoundingClientRect(), roofTop = 4 + (phone ? Math.max(top, box.bottom) : top);
       R = side ? { x: 0, y: roofTop, w: d.left, h: h - 6 - roofTop } : { x: 0, y: roofTop, w, h: dt - roofTop - 8 - bar };
@@ -115,7 +115,7 @@ window.startLampblack = ready => {
     const bosses = WAVES[S.wave - 1].u.filter(([k]) => FOES[k].boss);
     const boss = bosses[0]?.[0];
     const health = scale => bosses.reduce((total, [k, n]) => total + n * num(Sim.foeStats(FOES[k], S.wave).hp * scale), 0);
-    $('bossPanel').innerHTML = `<h3>Challenge a boss. Claim its shard.</h3><div class="boss-options">${offers.map(e => { const selected = (p.pick || offers[0]) === e, scale = Sim.bossScale(p, e); return btn(`data-boss="${e}" aria-pressed="${selected}" style="--element:${elements[e][1]}"`, `<span class="boss-figure">${boss ? pic(boss, 132) : ''}<span class="boss-sigil" aria-hidden="true">${elements[e][0]}</span></span>${badge(e)}<small>${Info.effect(e)}</small><b>${scale > 1 ? Info.pct(scale - 1) + ' tougher' : 'Base health'} · ${health(scale)} HP${S.wave >= 20 ? ' total' : ''}</b><span class="boss-picked">${selected ? '✓ Picked' : 'Choose boss'}</span>`); }).join('')}</div><p class="boss-effect">${offers.length ? `${badge(p.pick || offers[0])} shard: ${Info.effect(p.pick || offers[0])}` : ''}</p>`;
+    $('bossPanel').innerHTML = `<h3>Challenge a boss. Claim its shard.</h3><div class="boss-options">${offers.map(e => { const selected = (p.pick || offers[0]) === e, scale = Sim.bossScale(p, e); return btn(`data-boss="${e}" aria-pressed="${selected}" style="--element:${elements[e][1]}"`, `<span class="boss-figure">${boss ? pic(boss, 132) : ''}<span class="boss-sigil" aria-hidden="true">${elements[e][0]}</span></span>${badge(e)}<small>${Info.effect(e)}</small><b>${scale > 1 ? Info.pct(scale - 1) + ' tougher' : 'Base health'} · ${health(scale)} HP${S.wave >= 20 ? ' total' : ''}</b><span class="boss-picked">${selected ? '✓ Picked' : 'Choose boss'}</span>`); }).join('')}</div><p class="boss-effect">${type ? hint() : offers.length ? `${badge(p.pick || offers[0])} shard: ${Info.effect(p.pick || offers[0])}` : ''}</p>`;
     paintAll($('bossPanel'));
     $('bossPanel').querySelectorAll('[data-boss]').forEach(b => b.onclick = () => { send({ k: 'boss', element: b.dataset.boss }); panel(); });
     $('bossCountdown').hidden = S.sudden || !build;
@@ -123,8 +123,8 @@ window.startLampblack = ready => {
     $('bossCountdown').innerHTML = next && !S.sudden ? `<b>${next === S.wave ? 'Boss now' : `Boss in ${next - S.wave} ${next - S.wave === 1 ? 'wave' : 'waves'}`}</b> · ${S.offers[next].map(badge).join(' / ')}` : '';
     $('shardPanel').hidden = !build || !p.shards.length;
     if (!p.shards.includes(shardPick)) shardPick = null;
-    $('shardPanel').innerHTML = `<h3>${wonShard ? `You won the ${wonShard} shard!` : `Sun shards · ${p.shards.length}`}</h3><p>${shardPick ? Info.effect(shardPick) : 'Choose a shard to bind permanently to a job.'}</p><div class="shard-bank">${[...new Set(p.shards)].map(e => btn(`data-shard="${e}" aria-pressed="${shardPick === e}"`, `${badge(e)} ×${p.shards.filter(q => q === e).length}`)).join('')}</div>${shardPick ? `<div class="job-slots">${Object.keys(FIGHTERS).map(k => btn(`data-job="${k}" aria-pressed="${shardJob === k}" ${p.jobs[k].length >= CFG.SLOTS ? 'disabled' : ''}`, `${unit(k)}<small>${p.jobs[k].length < CFG.SLOTS ? badge([...p.jobs[k], shardPick]) : 'Full'}</small>`)).join('')}</div><p class="shard-preview">${shardJob ? `${unit(shardJob)}: ${badge([...p.jobs[shardJob], shardPick])}. All current and future fighters.${p.jobs[shardJob].includes(shardPick) ? ' Pure pair: doubled effect.' : ''}` : 'Choose a job to preview before confirming.'}</p><div class="row">${btn('id="confirmShard" class="main" ' + (!shardJob ? 'disabled' : ''), 'Bind shard permanently')}${btn('id="waitShard"', 'Keep for later')}</div>` : ''}`;
-    document.body.classList.toggle('extra', !type && (!$('bossPanel').hidden || !$('shardPanel').hidden)); // a phone drops the hint line then
+    $('shardPanel').innerHTML = `<div class="shard-top"><h3>${wonShard ? `You won the ${wonShard} shard!` : `Sun shards · ${p.shards.length}`}</h3><p class="shard-say">${shardPick ? Info.effect(shardPick) : type ? hint() : 'Choose a shard to bind permanently to a job.'}</p><div class="shard-bank">${[...new Set(p.shards)].map(e => btn(`data-shard="${e}" aria-pressed="${shardPick === e}"`, `${badge(e)} ×${p.shards.filter(q => q === e).length}`)).join('')}</div></div>${shardPick ? `<div class="job-slots">${Object.keys(FIGHTERS).map(k => btn(`data-job="${k}" aria-pressed="${shardJob === k}" ${p.jobs[k].length >= CFG.SLOTS ? 'disabled' : ''}`, `${unit(k)}<small>${p.jobs[k].length < CFG.SLOTS ? badge([...p.jobs[k], shardPick]) : 'Full'}</small>`)).join('')}</div><p class="shard-preview">${shardJob ? `${unit(shardJob)}: ${badge([...p.jobs[shardJob], shardPick])}. All current and future fighters.${p.jobs[shardJob].includes(shardPick) ? ' Pure pair: doubled effect.' : ''}` : 'Choose a job to preview before confirming.'}</p><div class="row">${btn('id="confirmShard" class="main" ' + (!shardJob ? 'disabled' : ''), 'Bind shard permanently')}${btn('id="waitShard"', 'Keep for later')}</div>` : ''}`;
+    document.body.classList.toggle('extra', (!$('bossPanel').hidden || !$('shardPanel').hidden)); // a phone drops the hint line then
     $('shardPanel').classList.toggle('reward', !!wonShard);
     $('shardPanel').querySelectorAll('[data-shard]').forEach(b => b.onclick = () => { shardPick = b.dataset.shard; shardJob = null; panel(); });
     $('shardPanel').querySelectorAll('[data-job]').forEach(b => b.onclick = () => { shardJob = b.dataset.job; panel(); $('confirmShard').scrollIntoView({ block: 'nearest' }); });
@@ -173,6 +173,7 @@ window.startLampblack = ready => {
     paintAll(box); refresh(); steady(box);
   }
   const numbers = v => v.kind === 'Support' ? `${v.hp} health. Crew aura; never attacks.` : `${v.hp} health, ${v.shield ? `shields ${v.shield}` : v.heal ? `heals ${v.heal}` : `${v.dmg} damage`} every ${v.every}.${v.hits === 'Ground only' ? ' No flyers.' : ''}`;
+  const hint = () => { const v = Info.fighter(type, S.players[ME].people, 1); return `<b>${v.kind}</b>, reach ${v.reach}. ${numbers(v)}`; };
   const brief = v => `<b>${v.kind}</b>, reach ${v.reach}, aggro ${v.aggro}. <br>${numbers(v)}`;
   let sentLast = 'bat';
 
