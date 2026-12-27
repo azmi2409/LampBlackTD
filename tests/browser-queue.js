@@ -10,6 +10,7 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
 const Q = require('./queue.js'), { localServer } = require('./local-server.js');
 const ROOT = path.resolve(__dirname, '..');
+const ranked = process.argv.includes('--ranked');
 async function main() {
   if (process.argv[2] === '--help') { console.log('node tests/browser-queue.js /absolute/local/lampblack [matches=1] [tick_ms=50] [screenshots_dir]\nnode tests/browser-queue.js ws://127.0.0.1:8123/ws [matches=1] [unused=50] [screenshots_dir]\nRequires existing playwright, Google Chrome (channel chrome; CHROME_EXECUTABLE_PATH optional), Firefox (FIREFOX_EXECUTABLE_PATH optional). Chrome phone and Firefox desktop, real queue to completion. UI-only actions, screen bounds/PNG checks, final hash and winner comparison, plaintext WS scans. Binary mode creates/deletes isolated DB and scans DB/logs. URL mode uses caller-owned isolated local server (e.g. Docker); run durability.js for persistence scans. Redacted screenshots retained. Allow 35 minutes/match at normal server clock. UI requires server port8123.'); return; }
   const count = Q.positive(process.argv[3] || 1, 'matches'), screenshots = process.argv[5] ? path.resolve(process.argv[5]) : fs.mkdtempSync(path.join(os.tmpdir(), 'lampblack-browser-screens-'));
@@ -54,10 +55,12 @@ async function main() {
       }
       if (direction === 'in' && m.k === 'room') {
         if (m.key) { secrets.add(m.key); if (q.room !== m.id) delete m.key; }
-        q.room = m.id; if (m.mode !== 'queue') errors.push('Queue created private room');
+        q.room = m.id; q.side = m.you >> 1; if (m.mode !== (ranked ? 'ranked' : 'queue')) errors.push('Wrong match mode');
       }
       if (direction === 'out' && (m.k === 'fp' || m.k === 'end')) q.checks.set(m.k === 'fp' ? `wave:${m.w}` : 'end', { hash: m.h, winner: m.win });
-      if (direction === 'in' && m.k === 'done') q.done++;
+      if (direction === 'in' && m.k === 'done') { q.done++; q.result = m; }
+      if (direction === 'in' && m.k === 'disputed') errors.push('Disputed browser match');
+      if (direction === 'in' && m.k === 'leaderboard') q.board = m;
       if (direction === 'in' && (m.k === 'split' || m.k === 'no')) errors.push(`Server ${m.k}: ${m.why || ''}`);
       wires.push(JSON.stringify(m));
     };
@@ -96,6 +99,11 @@ async function main() {
       await page.locator('#copyRecoveryB').click();
       await page.getByRole('button', { name: /Copied|Select the code to copy/ }).waitFor();
       await page.locator('#credentialsDoneB').click(); await screen(q, 'account', ['#queueB']);
+      if (ranked) {
+        await page.locator('#rankedB').click();
+        await screen(q, 'ranked', ['#rankedB', '#unrankedB', '#queueB', '#leaderboardB']);
+        assert.match(await page.locator('.rating-line').innerText(), /1000 MMR/);
+      }
       console.log(q.tag, 'registered');
     }
     for (let n = 0; n < count; n++) {
@@ -106,6 +114,7 @@ async function main() {
       await screen(crew[0], 'waiting', ['#waitTime', '#cancelB']);
       await crew[1].page.locator('#queueB').click();
       await Promise.all(crew.map(q => q.page.waitForFunction(() => window.Lampblack && window.Lampblack.playing, null, { timeout: 30000 })));
+      if (ranked) for (const key of ['1', 'ArrowRight', 'Enter']) await crew[0].page.keyboard.press(key);
       await Promise.all(crew.map(q => screen(q, `match-${n + 1}`, ['#stage'])));
       if (server) server.scan(secrets);
       Q.scanWires(wires, secrets);
@@ -125,7 +134,21 @@ async function main() {
       for (const q of crew) {
         assert.equal(q.done, expected, 'Exact browser finished count'); await q.page.locator('#queueAgainB').waitFor(); await screen(q, `result-${n + 1}`, ['#queueAgainB', '#toMenu']);
         assert(!q.images.get(`match-${n + 1}`).equals(q.images.get(`result-${n + 1}`)), 'Match/result screens must differ');
-        await q.page.locator('#queueAgainB').click();
+        if (ranked) {
+          const { before, after, delta, win, played } = q.result;
+          assert.equal(win, q.checks.get('end').winner); assert.equal(after - before, delta); assert.equal(played, expected);
+          if (!n) assert.equal(after, win === -1 ? 1032 : win === q.side ? 1138 : 927);
+          const text = await q.page.locator('#ratingDelta').innerText();
+          assert(text.includes(`${before} to ${after} MMR (${delta > 0 ? '+' : ''}${delta})`), 'Wrong MMR shown');
+          await q.page.locator('#over #leaderboardB').click();
+          await q.page.locator('#leaderboard .your-place').waitFor();
+          await screen(q, `board-${expected}`, ['.your-place', '#boardBackB']);
+          assert.equal(q.board.me.mmr, after); assert.equal(q.board.me.played, expected);
+          assert.equal(q.board.me.place, 0); assert((await q.page.locator('.your-place').innerText()).includes(`${after} MMR`));
+          assert.deepEqual(await q.page.locator('#leaderboard tbody th').allTextContents(), q.board.top.map(row => row.name));
+          console.log(q.tag, { before, after, delta, played, placed: q.board.top.length });
+          await q.page.locator('#boardBackB').click();
+        } else await q.page.locator('#queueAgainB').click();
       }
       Q.scanWires(wires, secrets); wires.length = 0; console.log(JSON.stringify({ finished: n + 1, comparisons, browsers: crew.length }));
       if (n + 1 < count) await Q.wait(2200);

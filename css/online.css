@@ -32,7 +32,22 @@
 #online .account-line span { min-width: 0; overflow-wrap: anywhere; }
 #queueKin { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; background: var(--cream2); border-radius: 12px; padding: 3px; }
 #queueKin button { background: none; padding: 0 4px; font-size: 14px; }
-#queueKin [aria-checked=true] { background: var(--ink); color: var(--night); }
+#queueKin [aria-pressed=true] { background: var(--ink); color: var(--night); }
+#queueMode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 12px; background: var(--cream2); }
+#queueMode button { background: none; }
+#queueMode [aria-pressed=true] { background: var(--ink); color: var(--night); }
+#online .rating-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 12px; }
+#online .rating-line p { margin: 0; line-height: 1.25; }
+#online .rating-line b, #online .rating-line small { display: block; }
+#online .rating-line b { font-size: 18px; font-variant-numeric: tabular-nums; }
+#online .rating-line small, #leaderboard .your-place small { color: var(--soft); }
+#online #leaderboardB { flex: 0 0 auto; padding-inline: 12px; }
+#leaderboard .your-place, #over .ranked-summary { padding: 10px 12px; border-radius: 10px; background: var(--cream2); font-variant-numeric: tabular-nums; }
+#leaderboard :is(th, td):nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+#leaderboard tbody th { color: var(--ink); font-size: inherit; }
+#over .ranked-acts { flex-wrap: wrap; }
+#over .ranked-acts .big { flex-basis: 100%; }
+#over .ranked-acts button:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
 #privateRooms { border-top: 1px solid var(--line); padding-top: 4px; margin-top: 12px; }
 #privateRooms summary { display: list-item; padding: 12px 0; font-weight: 700; cursor: pointer; }
 #privateRooms #makeB { margin: 8px 0 12px; }
