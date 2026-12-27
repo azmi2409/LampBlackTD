@@ -1,12 +1,12 @@
 # Lampblack
 
-**[Play it in your browser](https://lampblacktd.azmi.web.id/)**
+**[Play Lampblack in your browser](https://play.lampblack.web.id/)**
 
-[![The Lampblack title screen: four peoples to choose from, and rooftops with tollgates under a red sky](docs/title.jpg)](https://lampblacktd.azmi.web.id/)
+[![The Lampblack title screen: four peoples to choose from, and rooftops with tollgates under a red sky](docs/title.jpg)](https://play.lampblack.web.id/)
 
 An original 3D lane defense game, built with Three.js. The Tally, the network that ran the city, woke up and switched off the sun. Now orcs, elves, humans and undead are at war with its robots, which come through the tollgates for the last lamps.
 
-You lead one of four peoples and hold a rooftop for **Full** (25 waves, about 30 minutes) or **Quick** (15 waves, about 17–20 minutes). Your last choice is remembered. A computer ally holds the roof beside yours, and two computer rivals try to outlast you both. Allow about half an hour at normal speed on Fair, or play at 2× or 3×.
+Lead one of four peoples and defend your rooftop for **Quick** (15 waves, about 17–20 minutes) or **Full** (25 waves, about 30 minutes). Play solo with a computer ally against two computer rivals, or choose **With friends** for [private rooms, ranked matches and unranked play](#online-matches). Solo matches also support 2× and 3× speed.
 
 The world, names, figures, voices, sounds and music were all made for this game.
 
@@ -147,7 +147,7 @@ Sound is on by default. Browsers keep a page silent until someone presses someth
 
 ### Online matches
 
-Open **With friends** to play online. The button appears when `HOME` in `js/online.js` holds a match server's address, or when you open the game from your own computer or network.
+Open [play.lampblack.web.id](https://play.lampblack.web.id/), press **Light the lamp**, then choose **With friends**.
 
 - **Private room:** no account needed. Give your room name, open a room and send its link or five-character code. Two to four friends can play, with computers in empty seats. The host chooses Quick or Full.
 - **Find a match:** create a guest account with a unique name (3–16 letters, digits, `_` or `-`, ignoring case). Choose your people and **Unranked** or **Ranked**. Both play Quick (15 waves). Four people play 2v2; otherwise two duel after three seconds with equal computer allies. After 45 seconds you can keep waiting or play computers **unranked**. One queue place per account; reconnect within 30 seconds to keep it.
