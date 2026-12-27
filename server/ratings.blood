@@ -1,0 +1,58 @@
+namespace lampblack
+
+pub struct Skill {
+    pub mu: f64 = 25.0
+    pub sigma: f64 = 8.333333333333334
+}
+
+pub fn shown_mmr(skill: Skill) -> i64 {
+    std.f64.round(1000.0 + 40.0 * (skill.mu - 3.0 * skill.sigma)).to_i64()
+}
+
+pub fn half_loss(before: Skill, after: Skill) -> Skill {
+    let start = shown_mmr(before)
+    let loss = start - shown_mmr(after)
+    if loss <= 0 { return Skill { mu: after.mu, sigma: after.sigma } }
+    let target = start - loss / 2
+    let sigma = (before.sigma + after.sigma) * 0.5
+    Skill { mu: (target.to_f64() - 1000.0) / 40.0 + 3.0 * sigma, sigma }
+}
+
+pub fn rate_skills(skills: Vec<Skill>, win: i64) -> Vec<Skill> {
+    let team_size = skills.len() / 2
+    let beta = 25.0 / 6.0
+    let tau = 25.0 / 300.0
+    let mu: [f64; 2] = [0.0; 2]
+    let variance: [f64; 2] = [0.0; 2]
+    let personal_variance: [f64; 4] = [0.0; 4]
+    for i in 0..skills.len() {
+        let team = i / team_size
+        let sigma = skills[i].sigma
+        personal_variance[i] = sigma * sigma + tau * tau
+        mu[team] += skills[i].mu
+        variance[team] += personal_variance[i]
+    }
+    let c = std.f64.sqrt((variance[0] + beta * beta) + (variance[1] + beta * beta))
+    // Two-team Plackett-Luce softmax. Shift by larger mean and keep both tails.
+    let diff = (mu[0] - mu[1]) / c
+    let tail = std.f64.exp(if diff >= 0.0 { -diff } else { diff })
+    let hi = 1.0 / (1.0 + tail)
+    let lo = tail / (1.0 + tail)
+    let p0 = if diff >= 0.0 { hi } else { lo }
+    let p1 = if diff >= 0.0 { lo } else { hi }
+    let residual = if win == 0 { p1 } else if win == 1 { -p0 } else { 0.5 - p0 }
+    let gain = residual / c
+    let curvature = p0 * p1 / (c * c)
+    let result: Vec<Skill> = []
+    for team in 0..2 {
+        let team_gain = if team == 0 { gain } else { -gain }
+        let shrink_scale = curvature * (std.f64.sqrt(variance[team]) / c)
+        let first = team * team_size
+        for i in first..first + team_size {
+            let v = personal_variance[i]
+            let shrink = std.num.max(1.0 - v * shrink_scale, 0.0001)
+            result.push(Skill { mu: skills[i].mu + v * team_gain, sigma: std.f64.sqrt(v * shrink) })
+        }
+    }
+    result
+}

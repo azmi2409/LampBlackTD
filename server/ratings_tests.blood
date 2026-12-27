@@ -1,0 +1,57 @@
+namespace lampblack
+
+test "OpenSkill agrees to nine decimals on randomized and sequential duels and 2v2" {
+    provide { std.sys.Host } {
+        let fixture = std.sys.Fs.read_text("ratings_openskill.csv")?
+        let skills: Vec<Skill> = []
+        let independent: [u64; 2] = [0; 2]
+        let sequential: [u64; 2] = [0; 2]
+        for line in fixture.lines() {
+            if line.is_empty() || line.starts_with("#") { continue }
+            let row = line.split(",")
+            let n = std.num.parse_u64(row[0])?
+            assert n == 2 || n == 4
+            let mode = n / 2 - 1
+            let win = std.num.parse_i64(row[1])?
+            let offset = row.len() - 2 * n
+            if offset == 2 {
+                assert skills.len() == n
+                sequential[mode] += 1
+            } else {
+                assert offset == 2 + 2 * n
+                independent[mode] += 1
+                skills = []
+                for i in 0..n {
+                    let mu = std.num.parse_f64(row[2 + 2 * i])?
+                    let sigma = std.num.parse_f64(row[3 + 2 * i])?
+                    skills.push(Skill { mu, sigma })
+                }
+            }
+            skills = rate_skills(skills, win)
+            assert skills.len() == n
+            for i in 0..n {
+                let mu = std.num.parse_f64(row[offset + 2 * i])?
+                let sigma = std.num.parse_f64(row[offset + 2 * i + 1])?
+                assert std.f64.abs(skills[i].mu - mu) <= 0.0000000005
+                assert std.f64.abs(skills[i].sigma - sigma) <= 0.0000000005
+            }
+        }
+        assert independent[0] >= 200 && independent[1] >= 200
+        assert sequential[0] >= 32 && sequential[1] >= 32
+    }
+}
+
+test "first wins show expected MMR and protection rounds losses toward zero" {
+    let base = Skill {}
+    assert shown_mmr(base) == 1000
+    let duel = rate_skills([Skill {}, Skill {}], 0)
+    assert shown_mmr(duel[0]) == 1138 && shown_mmr(duel[1]) == 927
+    let pairs = rate_skills([Skill {}, Skill {}, Skill {}, Skill {}], 1)
+    assert shown_mmr(pairs[0]) == 940 && shown_mmr(pairs[1]) == 940
+    assert shown_mmr(pairs[2]) == 1097 && shown_mmr(pairs[3]) == 1097
+    let protected = half_loss(base, duel[1])
+    assert shown_mmr(protected) == 964
+    assert protected.sigma > duel[1].sigma && protected.sigma < base.sigma
+    assert shown_mmr(half_loss(base, pairs[0])) == 970
+    assert shown_mmr(half_loss(base, duel[0])) == 1138
+}
