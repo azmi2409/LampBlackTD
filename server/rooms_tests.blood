@@ -4,6 +4,11 @@ priv const S: u64 = 1_000_000_000u64
 
 priv fn dice(n: u64) -> Vec<u8> { std.rand.stream_bytes(n, 24) }
 priv fn ask(k: str) -> In { In { k: k.clone(), v: "v1", name: "Dina", people: "night" } }
+priv fn rejoin(mut w: World, slot: u64, id: str, hash: str, n: u64, now: u64) {
+    let secret = std.enc.hex_decode_vec(hash) ?? []
+    let proof = hex_bytes(std.crypto.hmac_sha256(secret.view_of(), b"lampblack:back:challenge"))
+    assert w.handle(slot, In { k: "back", v: "v1", room: id.clone(), proof: move proof, n }, now, [], Identity {}, "challenge")
+}
 priv fn text_for(w: World, slot: u64) -> str { let s = ""; for o in w.out { if o.slot == slot { s.push(o.text); s.push("\n") } }; move s }
 
 /// Two people in a room: slot 1 in seat 0, slot 2 in seat 2.
@@ -26,7 +31,9 @@ test "a room has a code, and the second player sits across" {
     let w = pair()
     assert w.rooms.len() == 1 && w.rooms[0].id.len() == 5 && w.rooms[0].here() == 2
     assert w.rooms[0].seats[2].used && !w.rooms[0].seats[1].used && w.rooms[0].host() == 0
-    assert w.rooms[0].seats[0].key.len() == 32 && w.rooms[0].seats[0].key != w.rooms[0].seats[2].key
+    let first = std.json.decode<Card>(w.out[0].text)?
+    assert first.key.len() == 32 && sha_text(first.key) == w.rooms[0].seats[0].key
+    assert !text_for(w, 2).contains(first.key) && !w.out[1].text.contains(first.key)
     let key = w.rooms[0].seats[0].key.clone()
     assert !text_for(w, 2).contains(key)
 }
@@ -82,7 +89,7 @@ test "after half a minute a computer player sits in, and the player gets the sea
     w.out.clear()
     let _ = w.hear(7, In { k: "back", v: "v1", room: id.clone(), key: "0000", n: 0 }, 40 * S, dice(1).view_of())
     assert text_for(w, 7).contains("gone") && w.place(7) is .None
-    let _ = w.hear(8, In { k: "back", v: "v1", room: id.clone(), key: move key, n: 1 }, 40 * S, dice(1).view_of())
+    rejoin(mut w, 8, id, key, 1, 40 * S)
     assert !w.rooms[0].seats[2].bot && w.rooms[0].lines.len() == 3
     let got = text_for(w, 8)
     assert got.contains("\"k\":\"bot\"") && got.contains("\"k\":\"back\"") && !got.contains("\"k\":\"start\"") && got.contains("\"k\":\"now\"")
@@ -105,7 +112,7 @@ test "a room outlives someone leaving while the other is reconnecting" {
         w.lost(2, 2 * S)
         let _ = w.hear(1, ask("out"), 2 * S, dice(1).view_of())
         assert w.rooms[0].live
-        let _ = w.hear(5, In { k: "back", v: "v1", room: move id, key: move key }, 3 * S, dice(1).view_of())
+        rejoin(mut w, 5, id, key, 0, 3 * S)
         assert w.place(5) is .Some(_) && w.rooms[0].on == start
         let _ = w.hear(5, ask("out"), 4 * S, dice(1).view_of())
         assert !w.rooms[0].live
@@ -153,7 +160,9 @@ test "after a restart the match waits for the others, but not for long" {
     for row in w.rows { raw.push(row.text); raw.push("\n") }
     let a = World.new()
     assert a.restore(raw, S)
-    let _ = a.hear(4, In { k: "back", v: "v1", room: a.rooms[0].id.clone(), key: a.rooms[0].seats[0].key.clone() }, 2 * S, dice(1).view_of())
+    let id = a.rooms[0].id.clone()
+    let hash = a.rooms[0].seats[0].key.clone()
+    rejoin(mut a, 4, id, hash, 0, 2 * S)
     ticks(mut a, 100, 2 * S)
     assert a.rooms[0].tick == 0
     ticks(mut a, 100, 10 * S)

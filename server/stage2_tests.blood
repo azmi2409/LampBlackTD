@@ -1,0 +1,102 @@
+namespace lampblack
+
+test "numbered migrations preserve rows and a replay cannot overwrite a result" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        durable()?
+        migrate()?
+        let _ = sql"INSERT INTO players(id,name,created_at,last_seen) VALUES(1,'Ash',100,100)".exec()?
+        migrate()?
+        assert sql"SELECT count(*) FROM schema_migrations".scalar<i64>()? == 2
+        let w = playing()
+        w.rooms[0].seats[0].player = 1
+        w.wall = 120
+        assert w.hear(2, ask("out"), S, [])
+        assert w.hear(1, In { k: "end", h: "ok", win: 1 }, S, [])
+        let a = w.results[0].clone()
+        save_result(a, 124)?
+        save_result(a, 125)?
+        assert recorded(a.id)?
+        assert sql"SELECT ended_at FROM matches WHERE winner=1".scalar<i64>()? == 124
+        assert sql"SELECT count(*) FROM match_players".scalar<i64>()? == 4
+        assert sql"SELECT left_at FROM match_players WHERE side=1 AND is_bot=0".scalar<i64>()? == 120
+        assert sql"SELECT player_id FROM match_players WHERE seat=0".scalar<i64>()? == 1
+    }
+}
+
+test "limits split by address and operation and only trust the local proxy" {
+    assert client_ip("127.0.0.1", "2001:db8::1") == "2001:db8::1"
+    assert client_ip("127.0.0.1", "1.1.1.1, 2.2.2.2") == "127.0.0.1"
+    assert client_ip("192.0.2.1", "1.1.1.1") == "192.0.2.1"
+    let l = Limits { buckets: [] }
+    for k in ["register", "recover", "new"] {
+        let cap = if k == "register" { 10u64 } else if k == "recover" { 5u64 } else { 30u64 }
+        for _ in 0..cap { assert l.allow("a", k, S) }
+        assert !l.allow("a", k, 60 * S) && l.allow("b", k, S)
+        assert l.allow("a", k, 61 * S)
+    }
+    l.expire(121 * S)
+    assert l.buckets.len() == 0
+}
+
+priv fn enter_queue(mut w: World, id: u64, slot: u64, now: u64) {
+    assert w.handle(slot, ask("queue"), now, dice(id).view_of(), Identity { id, name: "P$id" }, "")
+}
+
+test "queue waits for four, otherwise duels the first pair with equal empty seats" {
+    for size in [2u64, 3u64, 4u64] {
+        let w = World.new()
+        for id in 1..size + 1 { enter_queue(mut w, id, id, S) }
+        if size < 4 { assert w.queue.pick(3 * S).len() == 0 }
+        let group = w.queue.pick(if size == 4 { S } else { 4 * S })
+        w.start_group(group, std.rand.stream_bytes(23, 120).view_of())
+        assert w.rooms[0].seats[0].player == 1 && w.rooms[0].seats[2].player == 2
+        assert w.rooms[0].seats[1].used == (size == 4) && w.rooms[0].seats[3].used == (size == 4)
+        assert w.rooms[0].waves == 15 && w.rooms[0].on && w.queue.tickets.len() == size % 2
+        if size == 3 { assert w.queue.tickets[0].player == 3 }
+    }
+}
+
+test "one queue place survives tab takeover and short drops; cancel and timeout remove it" {
+    let w = World.new()
+    enter_queue(mut w, 1, 1, S)
+    enter_queue(mut w, 1, 2, 3 * S)
+    assert w.queue.tickets.len() == 1 && w.queue.tickets[0].since == S && text_for(w, 1).contains("elsewhere")
+    w.lost(1, 4 * S)
+    enter_queue(mut w, 2, 3, 4 * S)
+    w.lost(2, 5 * S)
+    assert w.queue.pick(8 * S).len() == 0
+    enter_queue(mut w, 1, 4, 9 * S)
+    assert w.queue.pick(9 * S).len() == 2
+    assert w.handle(4, ask("cancel"), 10 * S, [], Identity { id: 1 }, "")
+    assert w.queue.tickets.len() == 1 && text_for(w, 4).contains("cancelled")
+    w.lost(3, 11 * S)
+    w.queue.advance(41 * S, mut w.out)
+    assert w.queue.tickets.len() == 0
+}
+
+test "bots require explicit consent at 45 seconds and waiting preserves the place" {
+    for k in ["acceptBots", "wait"] {
+        let w = World.new()
+        enter_queue(mut w, 1, 1, S)
+        assert w.handle(1, ask(k), 45 * S, [], Identity { id: 1 }, "")
+        w.queue.advance(45 * S, mut w.out)
+        assert !w.queue.tickets[0].offered
+        w.queue.advance(46 * S, mut w.out)
+        assert text_for(w, 1).contains("\"offer\":true")
+        assert w.handle(1, ask(k), 46 * S, std.rand.stream_bytes(23, 48).view_of(), Identity { id: 1 }, "")
+        if k == "wait" { assert w.queue.tickets[0].declined && w.queue.tickets[0].since == S }
+        else { assert w.rooms[0].here() == 1 && w.rooms[0].on && w.queue.tickets.len() == 0 }
+    }
+}
+
+test "legacy running rooms upgrade without retaining plaintext seat keys" {
+    let token = hex_bytes(std.rand.stream_bytes(6, 16).view_of())
+    let w = playing()
+    let raw = "{\"k\":\"kept\",\"id\":\"ABCDE\",\"v\":\"v1\",\"waves\":15,\"keys\":[\"$token\",\"\",\"\",\"\"]}\n${w.rows[1].text}\n"
+    let safe = upgrade_log(raw)
+    assert !safe.contains(token) && upgrade_log(safe) == ""
+    let restored = World.new()
+    assert restored.restore(safe, S)
+    assert restored.hear(8, In { k: "back", v: "v1", room: "ABCDE", key: move token }, 2 * S, [])
+    assert restored.place(8) is .Some(_) && text_for(restored, 8).contains("start")
+}

@@ -1,0 +1,66 @@
+namespace lampblack
+
+// Only authenticated, connected players are eligible. A queue request after a lost
+// first card can reclaim the existing match without creating a second one.
+pub fn enqueue(mut w: World, slot: u64, msg: In, now: u64, dice: [u8], user: Identity) -> bool {
+    if user.id == 0 { no(mut w, slot, "invalid"); return true }
+    if w.place(slot) is .Some(_) { return false }
+    if msg.k == "queue" {
+        if !word(msg.v, 24) || !(msg.people == "kiln" || msg.people == "glass" || msg.people == "night" || msg.people == "due") { return false }
+        for r in 0..w.rooms.len() {
+            if !w.rooms[r].on || w.rooms[r].mode != "queue" { continue }
+            for i in 0..4 {
+                if w.rooms[r].seats[i].player != user.id || w.rooms[r].seats[i].key == "" { continue }
+                if msg.v != w.rooms[r].v { no(mut w, slot, "version"); return true }
+                let token = key(dice)
+                let hash = sha_text(token)
+                w.rooms[r].seats[i].key = hash.clone()
+                w.rooms[r].seats[i].issue = move token
+                log(mut w, r, "{\"k\":\"renew\",\"p\":$i,\"s\":\"$hash\"}")
+                return resume(mut w, r, i, slot, In { k: "back", v: msg.v.clone() }, now)
+            }
+        }
+        let old = w.queue.join(Ticket { slot: .Some(slot), player: user.id, name: user.name.clone(), people: msg.people.clone(), version: msg.v.clone(), since: now })
+        if old is .Some(other) && other != slot { no(mut w, other, "elsewhere") }
+        if w.queue.find(user.id) is .Some(at) { let text = w.queue.tickets[at].status(now); say(mut w, slot, text) }
+        return true
+    }
+    let .Some(at) = w.queue.find(user.id) else { no(mut w, slot, "gone"); return true }
+    if !(w.queue.tickets[at].slot is .Some(owner) && owner == slot) { no(mut w, slot, "elsewhere"); return true }
+    if msg.k == "cancel" {
+        w.queue.remove(user.id)
+        say(mut w, slot, "{\"k\":\"cancelled\"}")
+    } else if w.queue.tickets[at].offered && !w.queue.tickets[at].declined {
+        if msg.k == "wait" {
+            w.queue.tickets[at].declined = true
+            let text = w.queue.tickets[at].status(now)
+            say(mut w, slot, text)
+        } else {
+            let single: Vec<Ticket> = [w.queue.tickets[at].clone()]
+            w.start_group(single, dice)
+        }
+    }
+    true
+}
+
+pub fn World.start_group(mut w: World, group: Vec<Ticket>, dice: [u8]) {
+    let id = code(dice)
+    if w.find(id) is .Some(_) { return }
+    let r = w.rooms.len()
+    for j in 0..r { if !w.rooms[j].live { r = j; break } }
+    if r == MAX_ROOMS { return }
+    if r == w.rooms.len() { w.rooms.push(fresh()) }
+    w.rooms[r].live = true
+    w.rooms[r].id = move id
+    w.rooms[r].v = group[0].version.clone()
+    w.rooms[r].mode = "queue"
+    let order = [0u64, 2u64, 1u64, 3u64]
+    for j in 0..group.len() {
+        let t = group[j].clone()
+        let .Some(slot) = t.slot else { continue }
+        w.queue.remove(t.player)
+        let offset = (j + 1) * 24
+        sit(mut w, r, order[j], slot, In { k: "queue", name: t.name.clone(), people: t.people.clone() }, dice[offset..offset + 24], t.player)
+    }
+    begin(mut w, r, dice)
+}

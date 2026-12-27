@@ -18,11 +18,12 @@ const MAX_MISSES: u64 = 10u64
 
 enum Phase { Free, Hello, Open }
 
-struct Conn { rx: std.bytes.Bytes, tx: std.bytes.Bytes, off: u64 = 0, phase: Phase = Phase.Free, heard: u64 = 0, ws: WsPeer, want: bool = false, shut: bool = false, dead: bool = false, second: u64 = 0, count: u64 = 0, misses: u64 = 0 }
+struct Conn { rx: std.bytes.Bytes, tx: std.bytes.Bytes, off: u64 = 0, phase: Phase = Phase.Free, heard: u64 = 0, ws: WsPeer, want: bool = false, shut: bool = false, dead: bool = false, second: u64 = 0, count: u64 = 0, misses: u64 = 0,
+    addr: str = "", nonce: str = "", user: Identity = Identity {} }
 
 struct Stats { bad: u64 = 0, ticks: u64 = 0, late_max: u64 = 0, moves: u64 = 0, splits: u64 = 0 }
 
-struct Net { fds: Vec<Option<std.os.Fd>>, conns: Vec<Conn>, free: Vec<u64>, poller: std.sys.Poller }
+struct Net { fds: Vec<Option<std.os.Fd>>, conns: Vec<Conn>, free: Vec<u64>, poller: std.sys.Poller, limits: Limits = Limits { buckets: [] } }
 
 priv fn soft(e: std.sys.IoError) -> bool {
     if e.kind is std.sys.IoKind.WouldBlock { return true }
@@ -83,7 +84,7 @@ priv fn flush(mut net: Net, slot: u64) needs { std.sys.Net, std.sys.Poll } {
 priv fn log_path(dir: str, id: str) -> str { "$dir/$id.log" }
 
 /// Writes the log, then sends. A line that a browser has seen is always in the log.
-priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats) needs { std.sys.Fs, std.sys.Net, std.sys.Poll } fails { std.sys.IoError } {
+priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats) needs { std.sys.Fs, std.sys.Net, std.sys.Poll, sql.Db } fails { std.sys.IoError, sql.Error } {
     let n = 0u64
     while n < w.rows.len() {
         // Rows of one room that follow each other go out in one write.
@@ -95,6 +96,10 @@ priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats
         std.sys.Fs.write_all(file, std.bytes.of_str(text))?
     }
     w.rows.clear()
+    // Commit before retiring logs or sending done. A crash between these steps is safe:
+    // startup checks the persisted match ID, not its reusable five-character code.
+    for outcome in w.results { save_result(outcome, w.wall)? }
+    w.results.clear()
     for id in w.drop { let _ = try std.sys.Fs.remove(log_path(dir, id)) }
     w.drop.clear()
     for id in w.keep { st.splits += 1; let _ = try std.sys.Fs.rename(log_path(dir, id), "$dir/$id-$now.split") }
@@ -104,7 +109,13 @@ priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats
     w.out.clear()
 }
 
-priv fn hello(mut net: Net, slot: u64, w: World, sites: str, st: Stats) {
+priv fn challenge(mut net: Net, slot: u64) needs { std.sys.Random } fails { std.os.Errno } {
+    let nonce = hex_bytes(std.sys.Random.bytes(32)?.view_of())
+    net.conns[slot].nonce = nonce.clone()
+    queue(mut net, slot, frame_text("{\"k\":\"challenge\",\"nonce\":\"$nonce\"}").view_of())
+}
+
+priv fn hello(mut net: Net, slot: u64, w: World, sites: str, st: Stats) needs { std.sys.Random } fails { std.os.Errno } {
     let n = net.conns[slot].rx.len()
     let end = std.bytes.find(net.conns[slot].rx.view_of(), 0, n, b"\r\n\r\n")
     if end >= n { if n > 8192 { net.conns[slot].dead = true }; return }
@@ -115,6 +126,8 @@ priv fn hello(mut net: Net, slot: u64, w: World, sites: str, st: Stats) {
         if accept.len() > 0 {
             net.conns[slot].tx.push_str("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n")
             net.conns[slot].phase = Phase.Open
+            net.conns[slot].addr = client_ip(net.conns[slot].addr, header(head, "x-real-ip"))
+            challenge(mut net, slot)?
             return
         }
     }
@@ -144,20 +157,48 @@ priv fn drop_conn(mut net: Net, mut w: World, slot: u64, now: u64) needs { std.s
 }
 
 /// Text from one connection: too many, too long or not JSON, and it is closed.
-priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st: Stats) needs { std.sys.Random } fails { std.os.Errno } {
+priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st: Stats) needs { std.sys.Random, sql.Db } fails { std.os.Errno, sql.Error } {
     let second = now / 1_000_000_000
     if net.conns[slot].second != second { net.conns[slot].second = second; net.conns[slot].count = 0 }
     net.conns[slot].count += 1
     if net.conns[slot].count > MAX_PER_SECOND { net.conns[slot].dead = true; st.bad += 1; return }
     let msg = std.json.decode<In>(text) catch { std.json.Bad { .. } => { net.conns[slot].dead = true; st.bad += 1; return } }
     if msg.k == "cmd" { st.moves += 1 }
-    let dice: Vec<u8> = if msg.k == "new" || msg.k == "join" || msg.k == "go" { std.sys.Random.bytes(24)? } else { [] }
-    if !w.hear(slot, msg, now, dice.view_of()) { net.conns[slot].dead = true; st.bad += 1 }
+    if !net.limits.allow(net.conns[slot].addr, msg.k, now) {
+        queue(mut net, slot, frame_text("{\"k\":\"no\",\"why\":\"limited\"}").view_of())
+        net.conns[slot].shut = true
+        return
+    }
+    if msg.k == "auth" || msg.k == "register" || msg.k == "recover" || msg.k == "delete" {
+        if w.place(slot) is .Some(_) || (net.conns[slot].user.id != 0 && msg.k != "delete") { net.conns[slot].dead = true; return }
+        let dice: Vec<u8> = if msg.k == "register" || msg.k == "recover" { std.sys.Random.bytes(52)? } else { [] }
+        let reply = account(msg, net.conns[slot].nonce, net.conns[slot].user, dice.view_of(), w.wall)?
+        if reply.revoke {
+            w.queue.remove(reply.who.id)
+            for i in 0..net.conns.len() {
+                if i != slot && net.conns[i].user.id == reply.who.id { invalidate(mut net, mut w, i, now) }
+            }
+        }
+        net.conns[slot].user = if reply.revoke && msg.k == "delete" { Identity {} } else { reply.who.clone() }
+        queue(mut net, slot, frame_text(reply.text).view_of())
+        challenge(mut net, slot)?
+        return
+    }
+    let dice: Vec<u8> = if msg.k == "new" || msg.k == "join" || msg.k == "go" || msg.k == "queue" { std.sys.Random.bytes(24)? } else if msg.k == "acceptBots" { std.sys.Random.bytes(48)? } else { [] }
+    if !w.handle(slot, msg, now, dice.view_of(), net.conns[slot].user, net.conns[slot].nonce) { net.conns[slot].dead = true; st.bad += 1 }
+    if msg.k == "back" { challenge(mut net, slot)? }
     // Someone trying out codes gets a few tries for each connection.
     if (msg.k == "join" || msg.k == "back") && w.place(slot) is .None {
         net.conns[slot].misses += 1
         if net.conns[slot].misses >= MAX_MISSES { net.conns[slot].shut = true }
     }
+}
+
+priv fn invalidate(mut net: Net, mut w: World, slot: u64, now: u64) {
+    w.lost(slot, now)
+    net.conns[slot].user = Identity {}
+    queue(mut net, slot, frame_text("{\"k\":\"no\",\"why\":\"invalid\"}").view_of())
+    net.conns[slot].shut = true
 }
 
 priv fn close_net(move net: Net) needs { std.sys.Net, std.sys.Poll } {
@@ -167,12 +208,25 @@ priv fn close_net(move net: Net) needs { std.sys.Net, std.sys.Poll } {
 }
 
 /// Every match that was running when the server stopped.
-priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs, sql.Db } fails { std.sys.IoError, sql.Error } {
     for e in std.sys.Fs.list(dir)? {
-        if !e.name.ends_with(".log") { continue }
+        let split = e.name.ends_with(".split")
+        if !split && !e.name.ends_with(".log") { continue }
         let path = "$dir/${e.name}"
-        let raw = std.sys.Fs.read_text(path) ?? ""
-        if !w.restore(raw, now) { let _ = try std.sys.Fs.remove(path); continue }
+        let bytes = std.sys.Fs.read(path)?
+        let raw = std.bytes.to_str(bytes.view_of()) catch { std.Malformed { .. } => {
+            let end = bytes.len()
+            while end > 0 && bytes[end - 1] != 10 { end -= 1 }
+            std.bytes.to_str(bytes.view_of()[0..end]) ?? ""
+        } }
+        let upgraded = upgrade_log(raw)
+        if upgraded != "" { std.sys.Fs.write_durable(path, std.bytes.of_str(upgraded), .Stable)? }
+        if split || !w.restore(raw, now) { continue }
+        if recorded(w.rooms[w.rooms.len() - 1].game)? {
+            let _ = try w.rooms.pop()
+            std.sys.Fs.remove(path)?
+            continue
+        }
         // The last row may have been cut off; what follows starts on a row of its own.
         let id = w.rooms[w.rooms.len() - 1].id.clone()
         w.rows.push(Row { id: move id, text: "" })
@@ -180,9 +234,8 @@ priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs } fails
 }
 
 priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError, std.os.Errno }
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.os.Libc, sql.Db, sql.sqlite.Sqlite } fails { std.sys.IoError, std.os.Errno, sql.Error }
 {
-    std.sys.Fs.make_dir_all(dir)?
     let w = World.new()
     restore_all(mut w, dir, std.sys.Clock.now())?
     let bind = if any { 0u32 } else { 0x7f00_0001u32 }
@@ -198,21 +251,26 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
     std.sys.Stdio.eprintln("ready port=$port matches=${w.rooms.len()}")
     let due = std.sys.Clock.now() + step
     let greet = std.sys.Clock.now() + HI_NS
+    let sweep = greet + 55 * SECOND
     while true {
         let before = std.sys.Clock.now()
         let _ = std.sys.Poll.wait(mut net.poller, mut events, .Some(if due > before { due - before } else { 0 }))?
         let now = std.sys.Clock.now()
+        w.wall = std.sys.Clock.wall().ns.to_u64() / SECOND
         for e in events {
             let slot = e.token.raw
             if slot == LISTENER {
                 for _ in 0..512 {
                     let fd = match (try std.sys.Net.accept_nonblocking(listener)) { .Ok(f) => move f, .Err(_) => break }
                     if net.conns.len() - net.free.len() >= MAX_CONNS { std.sys.Net.close_quiet(move fd); continue }
+                    let peer = try std.os.peer_addr(fd)
+                    let .Ok(ip) = peer else { std.sys.Net.close_quiet(move fd); continue }
                     let at = match (try net.free.pop()) {
                         .Ok(i) => { let old = std.mem.replace<Option<std.os.Fd>>(mut net.fds[i], .Some(move fd)); if move old is .Some(x) { std.sys.Net.close_quiet(move x) }; i }
                         .Err(_) => { net.fds.push_linear(.Some(move fd)); net.conns.push(blank()); net.conns.len() - 1 }
                     }
                     net.conns[at].phase = Phase.Hello
+                    net.conns[at].addr = std.sys.Ipv4Addr.from_bits(ip).text()
                     net.conns[at].heard = now
                     let ok = if net.fds[at] is .Some(f) { (try std.sys.Poll.register_fd(mut net.poller, f.borrow(), std.sys.Token { raw: at }, std.sys.Interest.of(.Readable))) is .Ok(_) } else { false }
                     if !ok { net.conns[at].dead = true }
@@ -228,7 +286,7 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
                     }
                 } else { 0i64 }
                 if got == 0 { net.conns[slot].dead = true }
-                if net.conns[slot].phase is Phase.Hello { hello(mut net, slot, w, sites, st) }
+                if net.conns[slot].phase is Phase.Hello { hello(mut net, slot, w, sites, st)? }
                 if net.conns[slot].phase is Phase.Open && !net.conns[slot].shut {
                     if got > 0 { net.conns[slot].heard = now }
                     texts.clear()
@@ -248,11 +306,26 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
             // After a long stop the clock moves on from here; it never races to catch up.
             due = if late > 1_000_000_000 { clock + step } else { due + step }
             w.tick(clock, grace)
+            if w.queue.tickets.len() > 0 {
+                w.queue.advance(clock, mut w.out)
+                let group = w.queue.pick(clock)
+                if group.len() > 0 { w.start_group(group, std.sys.Random.bytes((group.len() + 1) * 24)?.view_of()) }
+            }
+        }
+        if clock >= sweep {
+            sweep = clock + 60 * SECOND
+            net.limits.expire(clock)
+            let _ = sql.sqlite.Sqlite.wal_checkpoint()?
         }
         if clock >= greet {
             greet = clock + HI_NS
             let hi = frame_text("{\"k\":\"hi\"}")
-            for slot in 0..net.conns.len() { if net.conns[slot].phase is Phase.Open { queue(mut net, slot, hi.view_of()); flush(mut net, slot) } }
+            for slot in 0..net.conns.len() {
+                if !(net.conns[slot].phase is Phase.Open) { continue }
+                if net.conns[slot].user.id != 0 && !active(net.conns[slot].user)? { invalidate(mut net, mut w, slot, clock) }
+                queue(mut net, slot, hi.view_of())
+                flush(mut net, slot)
+            }
         }
         for slot in 0..net.conns.len() {
             let quiet = if clock > net.conns[slot].heard { clock - net.conns[slot].heard } else { 0 }
@@ -263,11 +336,22 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
     }
 }
 
-pub fn main() fails { std.sys.IoError, std.os.Errno } {
-    provide { std.sys.Host } {
+pub fn main() fails { std.sys.IoError, std.os.Errno, sql.Error } {
+    provide { std.sys.Host, std.os.Libc } {
         let port = (std.num.parse_u64(arg(0, "8123")) ?? 8123).to_u16()
         let grace = (std.num.parse_u64(arg(3, "30000")) ?? 30000) * 1_000_000
         let step = std.num.max(std.num.parse_u64(arg(5, "50")) ?? 50, 1) * 1_000_000
-        run(port, arg(1, "data"), arg(2, "*"), grace, arg(4, "") == "any", step)?
+        let dir = arg(1, "data")
+        let command = arg(0, "") == "admin"
+        if !command { std.sys.Fs.make_dir_all(dir)? }
+        provide { sql.sqlite.Open("$dir/lampblack.db", .{}) } {
+            durable()?
+            migrate()?
+            if command {
+                let id = std.num.parse_u64(arg(3, "")) ?? 0
+                if !admin(arg(2, ""), id, arg(4, ""))? { std.sys.Stdio.eprintln("Usage: lampblack admin DIR rename|block|unblock ID [NAME]; check ID and name"); fail sql.Error.Usage }
+                std.sys.Stdio.eprintln("Updated player $id")
+            } else { run(port, dir, arg(2, "*"), grace, arg(4, "") == "any", step)? }
+        }
     }
 }
