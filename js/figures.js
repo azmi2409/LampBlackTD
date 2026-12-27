@@ -1,6 +1,6 @@
-/* Lampblack: how the living are made. Fighters and hired creatures are modelled like clay: a few soft shapes per body are melted together,
-   the surface is cut out of them (surface nets), and shade is baked into the folds. Every point hangs on two bones of a real skeleton.
-   Clay        the modelling: ball, limb, slab, then cut and paint
+/* Lampblack: how the living are made. Fighters and hired creatures are modelled like clay in sculpt/ (written in Blood): soft shapes are melted together,
+   Bloodshot cuts the surface out of them, and shade is baked into the folds. Every point hangs on two bones of a real skeleton.
+   body        one finished piece of clay, unpacked from sculpt.js
    Figure      collects clay and hard parts, poses the arms so both hands hold the gear, and gives one geometry
    RIG         the skeleton in the graphics chip: planted feet, bent knees, hands that stay on the weapon, breathing, cloth
    Attributes: aB (bone, second bone, how much of the second) and aM (material, glow, level tint, level needed).
@@ -12,56 +12,21 @@
     body: 0, snout: 1, legFR: 2, legFL: 3, legBR: 4, legBL: 5, wingR: 6, wingL: 7, tipR: 8, tipL: 9, tail: 10 }; // the last row is for creatures, which have a rig of their own
   const MAT = { skin: 0, cloth: 1, leather: 2, metal: 3, glass: 4, wax: 5, wood: 6 };
   const hex = {}, rgb = c => hex[c] || (hex[c] = (q => [q.r, q.g, q.b])(new T.Color(c)));
-  const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v, ease = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
+  const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add3 = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.hypot(a[0], a[1], a[2]), unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-  /* ---- clay ---- */
-  class Clay {
-    // k: how far shapes melt into each other. soft: how gradually one bone hands over to the next.
-    constructor(cell, k = 0.03, soft = 0.03) { this.cell = cell; this.k = k; this.soft = soft; this.parts = []; this.cuts = []; this.paints = []; this.lo = [9, 9, 9]; this.hi = [-9, -9, -9]; this.fold = null; }
-    put(d, lo, hi, o) {
-      const q = { d, c: rgb(o.c || '#888888'), m: MAT[o.m] || 0, b: BONE[o.b] || 0, k: o.k == null ? this.k : o.k, soft: o.edge || 0.012 };
-      if (o.cut) this.cuts.push(q); else if (o.paint) this.paints.push(q); else { this.parts.push(q); for (let i = 0; i < 3; i++) { this.lo[i] = Math.min(this.lo[i], lo[i]); this.hi[i] = Math.max(this.hi[i], hi[i]); } } return this;
-    }
-    ball(p, r, o = {}) { // an ellipsoid, turned by o.r
-      const R = typeof r === 'number' ? [r, r, r] : r, big = Math.max(...R), [px, py, pz] = p, [a, b, c] = R, m = o.r && new T.Matrix4().makeRotationFromEuler(new T.Euler(...o.r)).transpose().elements;
-      return this.put((x, y, z) => { x -= px; y -= py; z -= pz; if (m) { const X_ = m[0] * x + m[4] * y + m[8] * z, Y = m[1] * x + m[5] * y + m[9] * z; z = m[2] * x + m[6] * y + m[10] * z; x = X_; y = Y; } const u = x / a, v = y / b, w = z / c, k0 = Math.sqrt(u * u + v * v + w * w); if (k0 < 1e-6) return -Math.min(a, b, c); const k1 = Math.sqrt(u * u / (a * a) + v * v / (b * b) + w * w / (c * c)); return k0 * (k0 - 1) / k1; }, p.map((v, i) => v - (m ? big : R[i])), p.map((v, i) => v + (m ? big : R[i])), o);
-    }
-    limb(a, b, ra, rb, o = {}) { // a tapered rod with round ends; o.flat squeezes it from front to back
-      const [ax, ay, az] = a, d = sub(b, a), l = dot(d, d) || 1e-9, f = 1 / (o.flat || 1), r = Math.max(ra, rb);
-      return this.put((x, y, z) => { x -= ax; y -= ay; z -= az; const t = clamp((x * d[0] + y * d[1] + z * d[2]) / l), u = x - d[0] * t, v = y - d[1] * t, w = (z - d[2] * t) * f; return Math.sqrt(u * u + v * v + w * w) - (ra + (rb - ra) * t); }, a.map((v, i) => Math.min(v, b[i]) - r), a.map((v, i) => Math.max(v, b[i]) + r), o);
-    }
-    slab(p, h, r, o = {}) { // a box with round edges
-      const [px, py, pz] = p, big = Math.hypot(...h), m = o.r && new T.Matrix4().makeRotationFromEuler(new T.Euler(...o.r)).transpose().elements;
-      return this.put((x, y, z) => { x -= px; y -= py; z -= pz; if (m) { const X_ = m[0] * x + m[4] * y + m[8] * z, Y = m[1] * x + m[5] * y + m[9] * z; z = m[2] * x + m[6] * y + m[10] * z; x = X_; y = Y; } const u = Math.abs(x) - h[0] + r, v = Math.abs(y) - h[1] + r, w = Math.abs(z) - h[2] + r, a = Math.max(u, 0), b = Math.max(v, 0), c = Math.max(w, 0); return Math.sqrt(a * a + b * b + c * c) + Math.min(0, Math.max(u, v, w)) - r; }, p.map((v, i) => v - (m ? big : h[i])), p.map((v, i) => v + (m ? big : h[i])), o);
-    }
-    both(fn) { fn(1, 'R'); fn(-1, 'L'); return this; }
-    at(x, y, z) {
-      const P = this.parts; let d = 9; for (let i = 0; i < P.length; i++) { const e = P[i].d(x, y, z), k = P[i].k, h = k - Math.abs(d - e); d = Math.min(d, e); if (h > 0) d -= h * h / (4 * k); }
-      if (this.fold) d += this.fold(x, y, z);
-      for (const c of this.cuts) { const e = -c.d(x, y, z), k = c.k, h = k - Math.abs(d - e); d = Math.max(d, e); if (h > 0) d += h * h / (4 * k); } return d;
-    }
-    look(x, y, z) { // color, material and bones at a point of the surface
-      let w = 0, c = [0, 0, 0], best = 9, m = 0; const B = new Map(); for (const p of this.parts) { const d = p.d(x, y, z); if (d < best) { best = d; m = p.m; } }
-      for (const p of this.parts) { const d = p.d(x, y, z) - best, a = Math.exp(-d / 0.007), s = Math.exp(-d / this.soft); w += a; for (let i = 0; i < 3; i++) c[i] += p.c[i] * a; B.set(p.b, (B.get(p.b) || 0) + s); } c = c.map(v => v / w);
-      for (const p of this.paints) { const a = 1 - ease(-p.soft, p.soft, p.d(x, y, z)); if (a > 0) { for (let i = 0; i < 3; i++) c[i] += (p.c[i] - c[i]) * a; if (a > 0.5 && p.m) m = p.m; } }
-      const s = [...B].sort((a, b) => b[1] - a[1]); return { c, m, b: s[0][0], b2: s[1] ? s[1][0] : s[0][0], w: s[1] ? s[1][1] / (s[0][1] + s[1][1]) : 0 };
-    }
-    mesh(rough = 1) { // surface nets: one point in every cell the surface runs through, then pulled onto it
-      const c = this.cell * rough, lo = this.lo.map(v => v - c * 1.6), n = this.hi.map((v, i) => Math.ceil((v + c * 1.6 - lo[i]) / c) + 1), [nx, ny, nz] = n, V = new Float32Array(nx * ny * nz), id = new Int32Array(nx * ny * nz).fill(-1), sx = nx, sy = nx * ny;
-      const Q = 5, far = Q * c * 0.87 * 1.5 + 0.02; // blocks that the surface cannot reach are filled from one look at their middle
-      for (let k = 0; k < nz; k += Q) for (let j = 0; j < ny; j += Q) for (let a = 0; a < nx; a += Q) { const m = this.at(lo[0] + (a + 2) * c, lo[1] + (j + 2) * c, lo[2] + (k + 2) * c), skip = Math.abs(m) > far; for (let w = k; w < Math.min(nz, k + Q); w++) for (let v = j; v < Math.min(ny, j + Q); v++) for (let u = a; u < Math.min(nx, a + Q); u++) V[u + v * sx + w * sy] = skip ? m : this.at(lo[0] + u * c, lo[1] + v * c, lo[2] + w * c); }
-      const pos = [], idx = [], O = [0, 1, sx, sx + 1, sy, sy + 1, sx + sy, sx + sy + 1], E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-      for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let a = 0; a < nx - 1; a++) { const i = a + j * sx + k * sy; let neg = 0; for (let q = 0; q < 8; q++) if (V[i + O[q]] < 0) neg++; if (!neg || neg === 8) continue;
-        let x = 0, y = 0, z = 0, m = 0; for (const [p, q] of E) { const u = V[i + O[p]], v = V[i + O[q]]; if (u < 0 === v < 0) continue; const t = u / (u - v); x += (p & 1) + ((q & 1) - (p & 1)) * t; y += (p >> 1 & 1) + ((q >> 1 & 1) - (p >> 1 & 1)) * t; z += (p >> 2) + ((q >> 2) - (p >> 2)) * t; m++; } id[i] = pos.length; pos.push([lo[0] + (a + x / m) * c, lo[1] + (j + y / m) * c, lo[2] + (k + z / m) * c]); }
-      const quad = (a, b, d, e, flip) => { if (a < 0 || b < 0 || d < 0 || e < 0) return; const l = (p, q) => { const u = pos[p], v = pos[q]; return (u[0] - v[0]) ** 2 + (u[1] - v[1]) ** 2 + (u[2] - v[2]) ** 2; }; const t = l(a, d) < l(b, e) ? [a, b, d, a, d, e] : [b, d, e, b, e, a]; if (!flip) t.reverse(); idx.push(...t); };
-      for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let a = 1; a < nx - 1; a++) { const i = a + j * sx + k * sy, v = V[i] < 0;
-        if (v !== V[i + 1] < 0) quad(id[i], id[i - sx], id[i - sx - sy], id[i - sy], v); if (v !== V[i + sx] < 0) quad(id[i], id[i - sy], id[i - sy - 1], id[i - 1], v); if (v !== V[i + sy] < 0) quad(id[i], id[i - 1], id[i - 1 - sx], id[i - sx], v); }
-      const e = this.cell * 0.5, slope = (x, y, z) => [this.at(x + e, y, z) - this.at(x - e, y, z), this.at(x, y + e, z) - this.at(x, y - e, z), this.at(x, y, z + e) - this.at(x, y, z - e)], out = { pos, idx, nor: [], col: [], bone: [], mat: [] };
-      pos.forEach((p, i) => { let g = slope(...p), l = len(g); const d = this.at(...p); if (l > 1e-6) { const t = Math.max(-c, Math.min(c, d * 2 * e / l)); p = pos[i] = add3(p, g, -t / l); g = slope(...p); } const nrm = unit(g), s = this.look(...p); let ao = 0; for (const h of [0.02, 0.05, 0.11]) ao += clamp((h - this.at(p[0] + nrm[0] * h, p[1] + nrm[1] * h, p[2] + nrm[2] * h)) / h) / 3;
-        const a = 1 - 0.72 * Math.pow(ao, 0.8); out.nor.push(nrm); out.col.push(s.c.map(v => v * a)); out.bone.push([s.b, s.b2, s.w]); out.mat.push(s.m); });
-      return out;
-    }
+  /* ---- bodies: sculpted ahead of time in Blood (see sculpt/), kept in sculpt.js as packed points ---- */
+  const bodies = {};
+  function body(name) { // every point: place, direction, color, two bones with the share of the second, material
+    if (bodies[name]) return bodies[name];
+    const [n, tris, text] = root.Sculpted[name], raw = atob(text), d = new DataView(new ArrayBuffer(raw.length)), out = { pos: [], nor: [], col: [], bone: [], mat: [], idx: [] };
+    for (let i = 0; i < raw.length; i++) d.setUint8(i, raw.charCodeAt(i));
+    const three = f => [f(0), f(1), f(2)], N = n * 6, C = n * 9, B = n * 12, I = n * 16;
+    for (let i = 0; i < n; i++) {
+      out.pos.push(three(q => (d.getUint16(i * 6 + q * 2, true) - 32768) / 16000)); out.nor.push(unit(three(q => d.getUint8(N + i * 3 + q) / 127.5 - 1))); out.col.push(three(q => d.getUint8(C + i * 3 + q) / 255));
+      out.bone.push([d.getUint8(B + i * 4), d.getUint8(B + i * 4 + 1), d.getUint8(B + i * 4 + 2) / 255]); out.mat.push(d.getUint8(B + i * 4 + 3)); }
+    for (let i = 0; i < tris * 3; i++) out.idx.push(d.getUint16(I + i * 2, true));
+    return (bodies[name] = out);
   }
 
   /* ---- a figure: clay and hard parts on one skeleton ---- */
@@ -72,7 +37,7 @@
     ember: ['#ff8a3c', 'skin', 1], coal: ['#ff5a22', 'skin', 1], gold: ['#ffd98a', 'skin', 1], lime: ['#cfe86a', 'skin', 1], shine: ['#dff59a', 'glass', 0.55], bulb: ['#fff3c4', 'skin', 1], flare: ['#ff6a4a', 'skin', 1], green: ['#a6f0a0', 'skin', 1], pink: ['#ff86a8', 'skin', 1], mint: ['#c8f59a', 'skin', 1], steam: ['#d8f0c0', 'skin', 0.9], cyan: ['#a8ecff', 'skin', 1], amber: ['#ffc24a', 'cloth', 0.55], hi: ['#e8c02e', 'cloth', 0.22]
   };
   class Figure {
-    constructor(S, few) { this.S = S; this.few = few || (n => n); this.pos = []; this.nor = []; this.col = []; this.bn = []; this.mt = []; this.idx = []; this.bone = 0; this.lv = 0; this.w = null; }
+    constructor(S) { this.S = S; this.pos = []; this.nor = []; this.col = []; this.bn = []; this.mt = []; this.idx = []; this.bone = 0; this.lv = 0; this.w = null; }
     on(b, fn, lv = 0) { const was = [this.bone, this.lv]; this.bone = BONE[b]; this.lv = lv || this.lv; fn(this); [this.bone, this.lv] = was; return this; }
     // move: an optional matrix, or a function that places each point (the arms)
     clay(m, o = {}) { const base = this.pos.length / 3, M = o.move; m.pos.forEach((p, i) => { let n = m.nor[i]; if (M) [p, n] = M(p, n, m.bone[i]); this.pos.push(...p); this.nor.push(...n); this.col.push(...m.col[i]); const b = o.bone ? o.bone(m.bone[i]) : m.bone[i]; this.bn.push(b[0], b[1], b[2]); this.mt.push(m.mat[i], 0, 0, this.lv); }); for (let i = 0; i < m.idx.length; i++) this.idx.push(base + m.idx[i]); return this; }
@@ -85,8 +50,8 @@
       return this;
     }
     both(fn) { fn(1, 'R'); fn(-1, 'L'); return this; }
-    rod(a, b, r, look = 'steel', n = 8, r2) { const A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A), l = d.length(), t = r2 == null ? r : r2, c = Math.min(r, t) * 0.3; return this.add(K.turn([[0, -l / 2], [r - c, -l / 2, 1], [r, -l / 2 + c], [t, l / 2 - c, 1], [t - c, l / 2], [0, l / 2]], this.few(n)), look, 0, new T.Matrix4().compose(A.add(B).multiplyScalar(0.5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1))); }
-    lamp(p, r, look = 'bulb', o = {}) { return this.add(K.turn([[r * 1.3, -r * 0.7], [r * 1.35, r * 0.3, 1], [r * 1.2, r * 0.45], [r, r * 0.45], [r * 0.95, r * 0.2]], this.few(12)), o.rim || 'steel', p, o.r || Z).add(K.turn([[r, r * 0.2], [r * 0.7, r * 0.42], [0, r * 0.55]], this.few(12)), look, p, o.r || Z); }
+    rod(a, b, r, look = 'steel', n = 8, r2) { const A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A), l = d.length(), t = r2 == null ? r : r2, c = Math.min(r, t) * 0.3; return this.add(K.turn([[0, -l / 2], [r - c, -l / 2, 1], [r, -l / 2 + c], [t, l / 2 - c, 1], [t - c, l / 2], [0, l / 2]], n), look, 0, new T.Matrix4().compose(A.add(B).multiplyScalar(0.5), new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), new T.Vector3(1, 1, 1))); }
+    lamp(p, r, look = 'bulb', o = {}) { return this.add(K.turn([[r * 1.3, -r * 0.7], [r * 1.35, r * 0.3, 1], [r * 1.2, r * 0.45], [r, r * 0.45], [r * 0.95, r * 0.2]], 12), o.rim || 'steel', p, o.r || Z).add(K.turn([[r, r * 0.2], [r * 0.7, r * 0.42], [0, r * 0.55]], 12), look, p, o.r || Z); }
     geo() { const g = new T.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new T.Float32BufferAttribute(a, s)); f('position', this.pos, 3); f('normal', this.nor, 3); f('color', this.col, 3); f('aB', this.bn, 3); f('aM', this.mt, 4); g.setIndex(this.idx); return g; }
 
     /* arms: one straight arm in clay per people, bent here so that each hand reaches its grip.
@@ -179,10 +144,9 @@
     }`;
 
   const MODELS = {}, FORM = {}, cache = {};
-  // The clay for each people is made once per grade and shared by its six jobs. Grade 0 is for close-ups, 1 for play distance.
-  const model = (name, grade = 0) => { const key = name + grade; return cache[key] || (cache[key] = MODELS[name](grade)); };
+  const model = name => cache[name] || (cache[name] = MODELS[name]());
   const style = S => [S.hip, S.knee, S.ankle, S.sh, S.elR, S.wrR, S.elL, S.wrL, S.neck, S.waist, S.pivot || [0, S.sh[1], S.sh[2]], [S.stride, S.lift, S.lean, S.bob], [S.blow || 1, S.reach || 0.1, S.turn || 0, S.lunge || 0], S.gear || [0, 1, 0], S.play || [0, 0, 0, 0]].map(v => new T.Vector4(v[0], v[1], v[2], v[3] || 0));
   const skins = {};
-  const skin = name => { if (skins[name]) return skins[name]; const f = model(name, 1), beast = f.S.beast, u = { value: beast ? Array.from({ length: 15 }, (_, i) => { const v = beast[i] || [0, 0, 0]; return new T.Vector4(v[0], v[1], v[2], v[3] || 0); }) : style(f.S) }, rig = beast ? BEAST : RIG; return (skins[name] = { mat: root.Surface.living(rig, u), depth: root.Surface.livingDepth(rig, u) }); };
-  root.Figures = { Clay, Figure, BONE, L, MODELS, FORM, RIG, model, skin, has: n => Object.prototype.hasOwnProperty.call(MODELS, n), get names() { return Object.keys(MODELS).filter(n => !/_path/.test(n)); }, pace: name => PI / (2 * model(name, 1).S.stride), tools: { sub, add3, unit, cross, dot, len, ease, clamp } };
+  const skin = name => { if (skins[name]) return skins[name]; const f = model(name), beast = f.S.beast, u = { value: beast ? Array.from({ length: 15 }, (_, i) => { const v = beast[i] || [0, 0, 0]; return new T.Vector4(v[0], v[1], v[2], v[3] || 0); }) : style(f.S) }, rig = beast ? BEAST : RIG; return (skins[name] = { mat: root.Surface.living(rig, u), depth: root.Surface.livingDepth(rig, u) }); };
+  root.Figures = { body, Figure, BONE, L, MODELS, FORM, RIG, model, skin, has: n => Object.prototype.hasOwnProperty.call(MODELS, n), get names() { return Object.keys(MODELS).filter(n => !/_path/.test(n)); }, pace: name => PI / (2 * model(name).S.stride) };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

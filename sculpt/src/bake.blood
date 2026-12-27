@@ -1,0 +1,198 @@
+/// From clay to what the game loads: Bloodshot cuts the surface, then every point gets its shade, color and two bones.
+namespace bloodshot
+
+/// Points are stored as whole steps of 1/16000 of a world unit.
+priv const STEP: f32 = 16000.0
+
+@derive(Copy)
+priv struct Look { color: V3, mat: u8, bone: u8, second: u8, weight: f32 }
+
+priv fn Clay.look(c: Clay, p: V3) -> Look {
+    let n = c.parts.len()
+    let far = Vec.with_capacity<f32>(n)
+    let best: f32 = 9.0
+    let mat = 0u8
+    for i in 0..n {
+        let d = c.parts[i].dist(p)
+        far.push(d)
+        if d < best {
+            best = d
+            mat = c.parts[i].pen.mat
+        }
+    }
+    let color = v3(0.0, 0.0, 0.0)
+    let sum: f32 = 0.0
+    let hold = Vec.filled<f32>(32, 0.0)
+    for i in 0..n {
+        let pen = c.parts[i].pen
+        let d = far[i] - best
+        let a = std.f32.exp(0.0 - d / 0.0035)
+        color = color.add(pen.color.mul(a))
+        sum += a
+        let b = pen.bone.to_u64()
+        hold[b] = hold[b] + std.f32.exp(0.0 - d / c.soft)
+    }
+    color = color.mul(1.0 / sum)
+    for i in 0..c.paints.len() {
+        let pen = c.paints[i].pen
+        let a = 1.0 - ramp(0.0 - pen.edge, pen.edge, c.paints[i].dist(p))
+        color = color.lerp(pen.color, a)
+        if a > 0.5 { mat = pen.mat }
+    }
+    let one: u64 = 0
+    for i in 0..32 { if hold[i] > hold[one] { one = i } }
+    let two = one
+    let most: f32 = 0.0
+    for i in 0..32 {
+        if i != one && hold[i] > most {
+            most = hold[i]
+            two = i
+        }
+    }
+    Look { color, mat, bone: one.to_u8(), second: two.to_u8(), weight: most / (hold[one] + most) }
+}
+
+/// How much of the open sky a point misses, with the whole figure standing in the way.
+priv fn shade(all: [Clay], p: V3, n: V3) -> f32 {
+    let side = if std.f32.abs(n.y) < 0.9 { n.cross(v3(0.0, 1.0, 0.0)).unit() } else { v3(1.0, 0.0, 0.0) }
+    let up = side.cross(n)
+    let lost: f32 = 0.0
+    for i in 0..7 {
+        let a = i.to_f32() * 1.0471976
+        let dir = if i == 6 { n } else { n.mul(0.55).add(side.mul(0.835 * std.f32.cos(a))).add(up.mul(0.835 * std.f32.sin(a))) }
+        let hit: f32 = 0.0
+        for j in 0..3 {
+            let h: f32 = if j == 0 { 0.016 } else if j == 1 { 0.045 } else { 0.11 }
+            let q = p.add(dir.mul(h))
+            let d: f32 = 9.0
+            for k in 0..all.len() { d = std.f32.min(d, all[k].at(q)) }
+            hit = std.f32.max(hit, std.num.clamp<f32>((h * 0.55 - d) / (h * 0.75), 0.0, 1.0))
+        }
+        lost += hit / 7.0
+    }
+    lost
+}
+
+priv fn slope(c: Clay, p: V3, e: f32) -> V3 {
+    v3(
+        c.at(v3(p.x + e, p.y, p.z)) - c.at(v3(p.x - e, p.y, p.z)),
+        c.at(v3(p.x, p.y + e, p.z)) - c.at(v3(p.x, p.y - e, p.z)),
+        c.at(v3(p.x, p.y, p.z + e)) - c.at(v3(p.x, p.y, p.z - e)),
+    ).mul(0.5 / e)
+}
+
+priv fn bend(c: Clay, p: V3, e: f32) -> f32 {
+    let s = c.at(v3(p.x + e, p.y, p.z)) + c.at(v3(p.x - e, p.y, p.z)) + c.at(v3(p.x, p.y + e, p.z))
+        + c.at(v3(p.x, p.y - e, p.z)) + c.at(v3(p.x, p.y, p.z + e)) + c.at(v3(p.x, p.y, p.z - e))
+    (s - 6.0 * c.at(p)) / (e * e)
+}
+
+priv fn byte(v: f32) -> u8 { std.num.clamp<f32>(v * 255.0 + 0.5, 0.0, 255.0).to_u8() }
+priv fn put_i16(mut out: Vec<u8>, v: f32) {
+    let q = (std.num.clamp<f32>(v * STEP, -32000.0, 32000.0) + 32768.5).to_u32()
+    out.push((q & 255u32).to_u8())
+    out.push((q >> 8u32).to_u8())
+}
+
+pub struct Cast { pub name: str, pub points: u64, pub tris: u64, pub data: Vec<u8> }
+
+/// `all` is every clay worn by the same figure; `at` picks the one to bake.
+pub fn cast(all: [Clay], at: u64) -> Cast fails { Error } {
+    let c = all[at]
+    let pad = v3(c.cell * 2.5, c.cell * 2.5, c.cell * 2.5)
+    let lo = c.lo.sub(pad)
+    let size = c.hi.add(pad).sub(lo)
+    let nx = (size.x / c.cell).to_u32() + 1u32
+    let ny = (size.y / c.cell).to_u32() + 1u32
+    let nz = (size.z / c.cell).to_u32() + 1u32
+    let hi = lo.add(v3(nx.to_f32(), ny.to_f32(), nz.to_f32()).mul(c.cell))
+    let got = sdf_mesh_field(c, SdfGrid { min: lo, max: hi, nx, ny, nz, lipschitz: 3.0, mesher: .SurfaceNets })?
+    let m = got.mesh
+    let n = m.positions.len()
+    if n > 65535 { fail err(ErrorKind.Verify, "too many points in ${c.name}") }
+    let grain = Noise { seed: 11u32 }
+    let spots = Vec.with_capacity<V3>(n)
+    let faces = Vec.with_capacity<V3>(n)
+    let colors = Vec.with_capacity<V3>(n)
+    let looks = Vec.with_capacity<Look>(n)
+    for i in 0..n {
+        let p = m.positions[i]
+        let g = slope(c, p, c.cell * 0.4)
+        let l = std.f32.max(g.length(), 0.2)
+        p = p.sub(g.mul(std.num.clamp<f32>(c.at(p) / (l * l), 0.0 - c.cell, c.cell)))
+        let nrm = slope(c, p, c.cell * 0.5).unit()
+        let s = c.look(p)
+        let dark = std.f32.pow(shade(all, p, nrm), 0.85)
+        let k = bend(c, p, c.cell * 0.7)
+        // Worn, lighter ridges and deeper valleys, the way painted miniatures are done.
+        let lift = 1.0 + 0.26 * ramp(18.0, 110.0, k) - 0.42 * ramp(8.0, 90.0, 0.0 - k)
+        let tone = lift * (0.84 + 0.22 * ramp(0.0, 1.15, p.y)) * (1.0 + 0.16 * grain.perlin3(p.x * 13.0, p.y * 13.0, p.z * 13.0).value)
+        let warm: f32 = if s.mat == SKIN { 0.6 } else { 0.8 }
+        spots.push(p)
+        faces.push(nrm)
+        colors.push(v3(s.color.x * tone * (1.0 - warm * dark), s.color.y * tone * (1.0 - 0.8 * dark), s.color.z * tone * (1.0 - 0.8 * dark)))
+        looks.push(s)
+    }
+    let idx = thin(spots, colors, m.indices.clone(), (m.indices.len().to_f32() / 3.0 * c.keep).to_u64())
+    let row = Vec.filled<u32>(n, 65535u32)
+    let used: Vec<u64> = []
+    for i in 0..idx.len() {
+        let v = idx[i].to_u64()
+        if row[v] == 65535u32 {
+            row[v] = used.len().to_u32()
+            used.push(v)
+        }
+    }
+    let data: Vec<u8> = []
+    for i in 0..used.len() {
+        let p = spots[used[i]]
+        put_i16(mut data, p.x)
+        put_i16(mut data, p.y)
+        put_i16(mut data, p.z)
+    }
+    for i in 0..used.len() {
+        let f = faces[used[i]]
+        data.push(byte(f.x * 0.5 + 0.5))
+        data.push(byte(f.y * 0.5 + 0.5))
+        data.push(byte(f.z * 0.5 + 0.5))
+    }
+    for i in 0..used.len() {
+        let f = colors[used[i]]
+        data.push(byte(f.x))
+        data.push(byte(f.y))
+        data.push(byte(f.z))
+    }
+    for i in 0..used.len() {
+        let s = looks[used[i]]
+        data.push(s.bone)
+        data.push(s.second)
+        data.push(byte(s.weight))
+        data.push(s.mat)
+    }
+    for i in 0..idx.len() {
+        let v = row[idx[i].to_u64()]
+        data.push((v & 255u32).to_u8())
+        data.push((v >> 8u32).to_u8())
+    }
+    Cast { name: c.name.clone(), points: used.len(), tris: idx.len() / 3, data: move data }
+}
+
+/// Plain base64, so that the shapes travel in a script like every other game file.
+pub fn base64(data: [u8]) -> str fails { std.Malformed } {
+    let set = std.bytes.of_str("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+    let out = std.bytes.Bytes.with_capacity(data.len() * 4 / 3 + 4)
+    let i: u64 = 0
+    while i < data.len() {
+        let left = data.len() - i
+        let a = data[i].to_u32()
+        let b = if left > 1 { data[i + 1].to_u32() } else { 0u32 }
+        let c = if left > 2 { data[i + 2].to_u32() } else { 0u32 }
+        let v = (a << 16u32) | (b << 8u32) | c
+        out.push_byte(set[(v >> 18u32).to_u64()])
+        out.push_byte(set[((v >> 12u32) & 63u32).to_u64()])
+        if left > 1 { out.push_byte(set[((v >> 6u32) & 63u32).to_u64()]) } else { out.push_str("=") }
+        if left > 2 { out.push_byte(set[(v & 63u32).to_u64()]) } else { out.push_str("=") }
+        i += 3
+    }
+    out.to_str()?
+}

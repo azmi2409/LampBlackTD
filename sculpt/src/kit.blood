@@ -1,0 +1,31 @@
+/// The few Bloodshot types its SDF mesher needs, without the film engine around it.
+namespace bloodshot
+
+@derive(Copy, Eq)
+pub enum ErrorKind { Verify, Io }
+pub struct Error { pub kind: ErrorKind, pub detail: str }
+pub fn err(kind: ErrorKind, detail: str) -> Error { Error { kind, detail: detail.clone() } }
+
+@derive(Copy)
+pub struct UV3D { pub u: f32, pub v: f32 }
+pub struct Mesh3D {
+    pub positions: Vec<V3> = []
+    pub normals: Vec<V3> = []
+    pub uvs: Vec<UV3D> = []
+    pub indices: Vec<u32> = []
+}
+pub fn Mesh3D.vertex(mut m: Mesh3D, p: V3, n: V3, u: f32, v: f32) {
+    m.positions.push(p)
+    m.normals.push(n)
+    m.uvs.push(UV3D { u, v })
+}
+pub fn Mesh3D.triangle(mut m: Mesh3D, a: u64, b: u64, c: u64) {
+    m.indices.push(a.to_u32())
+    m.indices.push(b.to_u32())
+    m.indices.push(c.to_u32())
+}
+pub fn smoother(u: f32) -> f32 {
+    let x = std.num.clamp<f32>(u, 0.0, 1.0)
+    x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
+}
+@inline pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }

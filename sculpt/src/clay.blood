@@ -1,0 +1,294 @@
+/// The clay every living body is made of: soft shapes that melt together, with folds, cuts and paint.
+/// Bloodshot turns it into a surface. A pen holds the color, material and bone of whatever comes next.
+namespace bloodshot
+
+pub const SKIN: u8 = 0u8
+pub const CLOTH: u8 = 1u8
+pub const LEATHER: u8 = 2u8
+pub const METAL: u8 = 3u8
+pub const GLASS: u8 = 4u8
+pub const WAX: u8 = 5u8
+
+// The skeleton in js/figures.js. The second list is the one of the creatures.
+pub const HIPS: u8 = 0u8
+pub const CHEST: u8 = 1u8
+pub const HEAD: u8 = 2u8
+pub const ARM: u8 = 3u8
+pub const FORE: u8 = 4u8
+pub const HAND: u8 = 5u8
+pub const THIGH: u8 = 9u8
+pub const SHIN: u8 = 10u8
+pub const FOOT: u8 = 11u8
+pub const SKIRT: u8 = 15u8
+
+pub const BODY: u8 = 0u8
+pub const SNOUT: u8 = 1u8
+pub const LEG_F: u8 = 2u8
+pub const LEG_B: u8 = 4u8
+
+/// A leg bone on the right (`s > 0`) or on the left.
+pub fn leg(bone: u8, s: f32) -> u8 { if s > 0.0 { bone } else { bone + 3u8 } }
+/// The same for creatures, whose left legs follow the right ones directly.
+pub fn paw(bone: u8, s: f32) -> u8 { if s > 0.0 { bone } else { bone + 1u8 } }
+
+@derive(Copy, Eq)
+pub enum Form { Ball, Limb, Slab, Disc, Floor }
+
+@derive(Copy, Eq)
+pub enum Job { Add, Cut, Paint }
+
+@derive(Copy)
+pub struct Pen {
+    pub color: V3 = V3 { x: 0.5, y: 0.5, z: 0.5 }
+    pub mat: u8 = 0u8
+    pub bone: u8 = 0u8
+    pub melt: f32 = 0.02
+    pub edge: f32 = 0.004
+    pub flat: f32 = 1.0
+    pub turn: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+    pub job: Job = .Add
+}
+
+pub struct Part {
+    pub form: Form
+    pub a: V3
+    pub b: V3
+    pub ra: f32
+    pub rb: f32
+    pub pen: Pen
+    pub rx: V3
+    pub ry: V3
+    pub rz: V3
+}
+
+@derive(Copy, Eq)
+pub enum Fold {
+    /// Cloth hanging round the upright axis: `freq` folds, deeper towards `b.y`.
+    Drape
+    /// Wrinkles bunched up round the joint `a`, across the direction `b`.
+    Bunch
+    /// Locks of hair or fur running along `b`.
+    Lock
+    /// Uneven lumps, as in hide or old bone.
+    Lump
+}
+
+pub struct Crease {
+    pub fold: Fold
+    pub a: V3
+    pub b: V3
+    pub freq: f32
+    pub deep: f32
+    pub wide: f32
+    pub mat: u8
+}
+
+pub struct Clay {
+    pub name: str
+    pub cell: f32
+    pub soft: f32
+    /// The share of its triangles that stays after thinning.
+    pub keep: f32 = 0.25
+    pub pen: Pen = Pen {}
+    pub parts: Vec<Part> = []
+    pub cuts: Vec<Part> = []
+    pub paints: Vec<Part> = []
+    pub creases: Vec<Crease> = []
+    pub lo: V3 = V3 { x: 9.0, y: 9.0, z: 9.0 }
+    pub hi: V3 = V3 { x: -9.0, y: -9.0, z: -9.0 }
+}
+
+pub fn clay(name: str, cell: f32, soft: f32) -> Clay { Clay { name: name.clone(), cell, soft } }
+
+pub fn rgb(hex: u32) -> V3 {
+    v3(((hex >> 16u32) & 255u32).to_f32() / 255.0, ((hex >> 8u32) & 255u32).to_f32() / 255.0, (hex & 255u32).to_f32() / 255.0)
+}
+
+pub fn ramp(a: f32, b: f32, v: f32) -> f32 {
+    let t = std.num.clamp<f32>((v - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Color, material and bone for the shapes that follow. Turns and squeezes go back to none.
+pub fn Clay.ink(mut c: Clay, color: u32, mat: u8, bone: u8, melt: f32) {
+    c.pen = Pen { color: rgb(color), mat, bone, melt }
+}
+pub fn Clay.on(mut c: Clay, bone: u8) { c.pen.bone = bone }
+pub fn Clay.melt(mut c: Clay, k: f32) { c.pen.melt = k }
+pub fn Clay.turn(mut c: Clay, x: f32, y: f32, z: f32) { c.pen.turn = v3(x, y, z) }
+pub fn Clay.flat(mut c: Clay, k: f32) { c.pen.flat = k }
+pub fn Clay.cut(mut c: Clay, melt: f32) { c.pen = Pen { job: .Cut, melt, flat: 1.0, turn: v3(0.0, 0.0, 0.0), ..c.pen } }
+pub fn Clay.paint(mut c: Clay, color: u32, mat: u8, edge: f32) {
+    c.pen = Pen { color: rgb(color), mat, bone: c.pen.bone, edge, job: .Paint }
+}
+
+priv fn Clay.push(mut c: Clay, form: Form, a: V3, b: V3, ra: f32, rb: f32, lo: V3, hi: V3) {
+    let t = c.pen.turn
+    let sx = std.f32.sin(t.x)
+    let cx = std.f32.cos(t.x)
+    let sy = std.f32.sin(t.y)
+    let cy = std.f32.cos(t.y)
+    let sz = std.f32.sin(t.z)
+    let cz = std.f32.cos(t.z)
+    // The columns of three.js's XYZ Euler matrix: a point is turned back by projecting onto them.
+    let rx = v3(cy * cz, cx * sz + sx * cz * sy, sx * sz - cx * cz * sy)
+    let ry = v3(0.0 - cy * sz, cx * cz - sx * sz * sy, sx * cz + cx * sz * sy)
+    let rz = v3(sy, 0.0 - sx * cy, cx * cy)
+    let part = Part { form, a, b, ra, rb, pen: c.pen, rx, ry, rz }
+    match c.pen.job {
+        .Add => {
+            c.lo = c.lo.min(lo)
+            c.hi = c.hi.max(hi)
+            c.parts.push(move part)
+        }
+        .Cut => c.cuts.push(move part)
+        .Paint => c.paints.push(move part)
+    }
+}
+
+pub fn Clay.ball(mut c: Clay, p: V3, r: V3) {
+    let big = std.f32.max(r.x, std.f32.max(r.y, r.z))
+    let e = v3(big, big, big)
+    c.push(.Ball, p, r, 0.0, 0.0, p.sub(e), p.add(e))
+}
+pub fn Clay.orb(mut c: Clay, p: V3, r: f32) { c.ball(p, v3(r, r, r)) }
+/// A tapered rod with round ends.
+pub fn Clay.limb(mut c: Clay, a: V3, b: V3, ra: f32, rb: f32) {
+    let r = std.f32.max(ra, rb)
+    let e = v3(r, r, r)
+    c.push(.Limb, a, b, ra, rb, a.min(b).sub(e), a.max(b).add(e))
+}
+/// A rod through several points, one radius for each.
+pub fn Clay.cord(mut c: Clay, pts: [V3], ra: f32, rb: f32) {
+    let n = pts.len() - 1
+    for i in 0..n {
+        let t0 = i.to_f32() / n.to_f32()
+        let t1 = (i + 1).to_f32() / n.to_f32()
+        c.limb(pts[i], pts[i + 1], ra + (rb - ra) * t0, ra + (rb - ra) * t1)
+    }
+}
+/// A box of half size `h` with edges rounded by `r`.
+pub fn Clay.slab(mut c: Clay, p: V3, h: V3, r: f32) {
+    let big = h.length()
+    let e = v3(big, big, big)
+    c.push(.Slab, p, h, r, 0.0, p.sub(e), p.add(e))
+}
+/// A flat upright drum: a cuff, a band or a sole.
+pub fn Clay.disc(mut c: Clay, p: V3, r: f32, h: f32) {
+    let e = v3(r, h, r)
+    c.push(.Disc, p, v3(r, h, 0.0), std.f32.min(h * 0.45, 0.006), 0.0, p.sub(e), p.add(e))
+}
+/// Cuts away everything under `y`, along a hem that waves `n` times round the body by `amp`.
+pub fn Clay.hem(mut c: Clay, y: f32, n: f32, amp: f32) {
+    c.cut(0.004)
+    c.push(.Floor, v3(0.0, y, 0.0), v3(n, amp, 0.0), 0.0, 0.0, v3(0.0, y, 0.0), v3(0.0, y, 0.0))
+}
+
+pub fn Clay.crease(mut c: Clay, fold: Fold, a: V3, b: V3, freq: f32, deep: f32, wide: f32) {
+    c.creases.push(Crease { fold, a, b, freq, deep, wide, mat: c.pen.mat })
+}
+
+pub fn Part.dist(s: Part, p: V3) -> f32 {
+    match s.form {
+        .Limb => {
+            let d = s.b.sub(s.a)
+            let q = p.sub(s.a)
+            let t = std.num.clamp<f32>(q.dot(d) / std.f32.max(d.dot(d), 0.000000001), 0.0, 1.0)
+            let w = q.sub(d.mul(t))
+            v3(w.x, w.y, w.z / s.pen.flat).length() - (s.ra + (s.rb - s.ra) * t)
+        }
+        .Ball => {
+            let w = p.sub(s.a)
+            let q = v3(w.dot(s.rx), w.dot(s.ry), w.dot(s.rz))
+            let u = v3(q.x / s.b.x, q.y / s.b.y, q.z / s.b.z)
+            let k0 = u.length()
+            let g = v3(u.x / s.b.x, u.y / s.b.y, u.z / s.b.z).length()
+            if k0 < 0.00001 { 0.0 - std.f32.min(s.b.x, std.f32.min(s.b.y, s.b.z)) } else { k0 * (k0 - 1.0) / g }
+        }
+        .Slab => {
+            let w = p.sub(s.a)
+            sdf_round_box(v3(w.dot(s.rx), w.dot(s.ry), w.dot(s.rz)), s.b, s.ra)
+        }
+        .Disc => {
+            let q = v3(p.x - s.a.x, 0.0, p.z - s.a.z).length() - s.b.x + s.ra
+            let h = std.f32.abs(p.y - s.a.y) - s.b.y + s.ra
+            let o = v3(std.f32.max(q, 0.0), std.f32.max(h, 0.0), 0.0).length()
+            o + std.f32.min(std.f32.max(q, h), 0.0) - s.ra
+        }
+        .Floor => p.y - s.a.y - s.b.y * std.f32.sin(std.f32.atan2(p.x, p.z) * s.b.x + p.x * 9.0)
+    }
+}
+
+/// Ridges as cloth makes them: broad and round on top, narrow in the valley.
+priv fn ridge(v: f32) -> f32 {
+    let s = std.f32.abs(std.f32.sin(v * 0.5))
+    1.0 - 2.0 * s * std.f32.sqrt(s)
+}
+
+pub fn Crease.at(f: Crease, p: V3) -> f32 {
+    match f.fold {
+        .Drape => {
+            let grow = ramp(f.a.y, f.b.y, p.y)
+            if grow <= 0.0 { 0.0 } else {
+                let a = std.f32.atan2(p.x - f.a.x, p.z - f.a.z)
+                f.deep * grow * ridge(a * f.freq + 1.4 * std.f32.sin(p.y * 7.0 + a * 2.0))
+            }
+        }
+        .Bunch => {
+            let q = p.sub(f.a)
+            let near = 1.0 - ramp(f.wide * 0.35, f.wide, q.length())
+            if near <= 0.0 { 0.0 } else {
+                let side = 0.6 * std.f32.sin((p.x + p.z) * 31.0 + p.y * 9.0)
+                f.deep * near * ridge(q.dot(f.b) * f.freq + side * 2.0)
+            }
+        }
+        .Lock => {
+            let near = 1.0 - ramp(f.wide * 0.6, f.wide, p.sub(f.a).length())
+            if near <= 0.0 { 0.0 } else {
+                let along = p.dot(f.b)
+                let q = p.sub(f.b.mul(along))
+                let n = Noise { seed: 7u32 }
+                f.deep * near * ridge(std.f32.atan2(q.x - f.a.x, q.z - f.a.z) * f.freq + 3.0 * n.perlin3(p.x * 9.0, along * 14.0, p.z * 9.0).value)
+            }
+        }
+        .Lump => {
+            let near = 1.0 - ramp(f.wide * 0.6, f.wide, p.sub(f.a).length())
+            if near <= 0.0 { 0.0 } else {
+                let n = Noise { seed: 3u32 }
+                f.deep * near * n.perlin3(p.x * f.freq, p.y * f.freq, p.z * f.freq).value
+            }
+        }
+    }
+}
+
+/// The surface before any fold: what shades the folds is how far they rise above it.
+pub fn Clay.bare(c: Clay, p: V3) -> f32 {
+    let d: f32 = 9.0
+    for i in 0..c.parts.len() {
+        let e = c.parts[i].dist(p)
+        let k = c.parts[i].pen.melt
+        let h = k - std.f32.abs(d - e)
+        d = std.f32.min(d, e)
+        if h > 0.0 { d -= h * h / (4.0 * k) }
+    }
+    d
+}
+
+pub fn Clay.at(c: Clay, p: V3) -> f32 {
+    let d = c.bare(p)
+    if d < 0.06 && d > -0.06 {
+        for i in 0..c.creases.len() { d -= c.creases[i].at(p) }
+    }
+    for i in 0..c.cuts.len() {
+        let e = 0.0 - c.cuts[i].dist(p)
+        let k = c.cuts[i].pen.melt
+        let h = k - std.f32.abs(d - e)
+        d = std.f32.max(d, e)
+        if h > 0.0 { d += h * h / (4.0 * k) }
+    }
+    d
+}
+
+impl SdfField for Clay {
+    fn dist(c: Clay, p: V3) -> f32 { c.at(p) }
+}

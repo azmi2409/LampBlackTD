@@ -4,6 +4,7 @@ import Peoples from '../Peoples';
 import Head from '../Head.astro';
 import DecryptedText from '../bits/DecryptedText';
 import FadeContent from '../bits/FadeContent';
+import Clip from '../Clip.astro';
 import Still from '../Still.astro';
 import '../style.css';
 ---
@@ -46,11 +47,11 @@ import '../style.css';
         <Still scene="fight" />
         <FadeContent className="sheet" client:visible={{rootMargin:'180px'}}>
           <h2 id="match-title">Hold the roof</h2>
-          <dl>
-            <dt>Place fighters</dt><dd>Put a Guard up front and a Gunner behind. They fight on their own.</dd>
-            <dt>Spend oil</dt><dd>Upgrade your crew, build pumps for more income or send raiders to a rival.</dd>
-            <dt>Keep your lamp lit</dt><dd>Machines that slip through damage your lamp. If both lamps last, sudden death begins.</dd>
-          </dl>
+          <ol class="steps">
+            <li><Clip scene="place" alt="A crew of four holds the roof against two machines." /><div><h3>Place fighters</h3><p>Put a Guard up front and a Gunner behind. They fight on their own.</p></div></li>
+            <li><Clip scene="spend" alt="An orc grows from level one to five and gains new armor." /><div><h3>Spend oil</h3><p>Upgrade your crew, build pumps for more income or send raiders to a rival.</p></div></li>
+            <li><Clip scene="lamp" alt="The Bailiff and two small machines march out of the tollgate." /><div><h3>Keep your lamp lit</h3><p>Machines that slip through damage your lamp. If both lamps last, sudden death begins.</p></div></li>
+          </ol>
           <a class="guide-link" href="/guide/waves/">See all 25 waves and bosses</a>
         </FadeContent>
       </section>
