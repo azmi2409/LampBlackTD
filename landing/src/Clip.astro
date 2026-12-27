@@ -1,0 +1,28 @@
+---
+// A short, silent scene filmed in the game. It plays while in view, stops on a tap, and stays a still for visitors who ask for less motion or data.
+const { scene, alt } = Astro.props;
+---
+<button type="button" class="clip" aria-label={`${alt} Pause or play.`}>
+  <video src={`/clips/${scene}.mp4`} poster={`/clips/${scene}.jpg`} width="960" height="600" muted loop playsinline preload="none"></video>
+</button>
+<script>
+  const connection = (navigator as Navigator & { connection?: { saveData: boolean } }).connection;
+  const calm = connection?.saveData || matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)').matches;
+  const stopped = new WeakSet<Element>();
+  const seen = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting }) => {
+    const video = target as HTMLVideoElement;
+    if (!isIntersecting) video.pause();
+    else if (!calm && !stopped.has(video)) video.play().catch(() => {}); // refused in a phone's low power mode: the still stays
+  }), { threshold: 0.35 });
+  document.querySelectorAll<HTMLButtonElement>('.clip').forEach(clip => {
+    const video = clip.querySelector('video')!;
+    seen.observe(video);
+    clip.addEventListener('click', () => {
+      if (video.paused) { stopped.delete(video); video.play(); } else { stopped.add(video); video.pause(); }
+    });
+  });
+</script>
+<style>
+  .clip { display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: none; box-shadow: var(--edge); cursor: pointer; }
+  video { display: block; width: 100%; height: auto; }
+</style>
