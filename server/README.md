@@ -99,6 +99,12 @@ Run the binary as the service user with access to its state, for example `lampbl
 
 `lampblack-backup.timer` makes a daily online SQLite snapshot under `/var/backups/lampblack`, retained seven days. For a manual copy, run `sudo /opt/lampblack/sqlite-backup.sh backup`. Keep backups private: they contain account verifiers and may predate a deletion. To restore, stop the service, keep the original state separately and run `sudo /opt/lampblack/sqlite-backup.sh restore SNAPSHOT_DIR EMPTY_DATA_DIR` into a new physical directory, not a symlink. Verify the reported counts, restore service ownership, then start with that directory as state. Snapshots contain the database, not in-progress match logs.
 
+## Automatic deployment
+
+Push to `main` or run **Deploy Lampblack** from GitHub Actions on `main`. The workflow runs the Node tests first. The production host fetches that exact revision from GitHub, builds and tests changed Blood sources in isolation, backs up SQLite before replacing the binary, and checks `/ok`. Web-only changes do not restart the match server. The workflow verifies the public site and `/revision.txt`.
+
+The `production` environment allows only `main`. `LAMPBLACK_DEPLOY_KEY` is a dedicated SSH secret, and `LAMPBLACK_KNOWN_HOSTS` pins the host key. The SSH account can only request deployment of current `main`; it cannot upload files or run shell commands. The root-owned `/opt/lampblack/deploy-main` is installed separately from `server/deploy/deploy-main.sh`. Review and install hook, service, proxy and toolchain changes manually. The workflow does not reinstall the host or change its firewall.
+
 ## Put it online
 
 `deploy/setup.sh` puts the server on a new Ubuntu 24.04 machine of its own, with 1 GB of memory or more. Point an address at the machine, let in ports 80 and 443, then run this there:

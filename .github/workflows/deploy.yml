@@ -1,0 +1,56 @@
+name: Deploy Lampblack
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampblack-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - run: npm test
+      - run: node tests/replay-test.js
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    environment:
+      name: production
+      url: https://play.lampblack.web.id/
+    steps:
+      - name: Request deployment of tested main revision
+        env:
+          SSH_KEY: ${{ secrets.LAMPBLACK_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ vars.LAMPBLACK_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          unset SSH_KEY
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/hosts"
+          ssh -nT -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$dir/hosts" -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=20 \
+            lampblack-deploy@play.lampblack.web.id "$GITHUB_SHA"
+      - name: Verify public release
+        run: |
+          curl --fail --silent --show-error --max-time 15 https://play.lampblack.web.id/ -o /dev/null
+          test "$(curl -fsS --max-time 15 https://play.lampblack.web.id/revision.txt)" = "$GITHUB_SHA"
