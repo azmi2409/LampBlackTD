@@ -153,9 +153,11 @@ The music of a match is in a third file, `sounds/lampblack-music-calm-and-battle
 
 ### Boss scenes
 
-Each boss has a short scene made from the game's own figures, camera and light (`js/reel.js`), about 7 seconds in three shots. Watch them from the start page: **See their fighters**, then **Robots**, then a boss. A tap, Skip, Esc, Space or Enter ends one. They don't play during a match, because a match can't wait for one player.
+Each boss has two short scenes made from the game's own figures, camera and light (`js/reel.js`): one as it arrives (`SCENES`), and one as it falls (`FALLS`). A falling robot breaks into the real parts it was built from (`wreck` in `robots.js`).
 
-Their sound is one file, `sounds/lampblack-boss-scenes.mp3`, made with ElevenLabs and mixed to fit the pictures. `FILMS` in `audio.js` says where each scene starts. If the file isn't there, the scenes use sounds from the match.
+In a match the first plays as the boss wave opens: about 7 seconds the first time you meet a boss, 3 seconds after that. The second plays as the next build starts, 5 to 6 seconds, if you beat the boss on your roof. The match goes on underneath, with the build clock in view, and a tap, Skip, Esc, Space or Enter ends the scene at once. The help sheet has a switch for them, and the tutorial has none. From the start page, open **See their fighters**, then **Robots**, then a boss to watch either one. With reduced motion, a still picture takes their place.
+
+The arrivals' sound is one file, `sounds/lampblack-boss-scenes.mp3`, made with ElevenLabs and mixed to fit the pictures. `FILMS` in `audio.js` says where each scene starts. If the file isn't there, they use sounds from the match, as the falls do.
 
 Sound is on by default. Browsers keep a page silent until someone presses something, so the loading screen ends on one button, and that press starts the sound. The screen shows how much has really arrived. Once the game is ready it waits at most six seconds for the sounds, and a missing file never holds it back.
 

@@ -101,9 +101,9 @@
     g.gain.setValueAtTime(0.0001, t); g.gain.setTargetAtTime(T.v, t, T.up); s.connect(g); g.connect(out); s.start(t, at); song = { name, s, g, at, t };
   }
   // The sound of a boss's scene. The music stops for it, recorded or not; showing(true) starts it, showing(false) cuts it off and lets the music back in.
-  function showing(who, full) {
+  function showing(who, full, fall) { // fall: the scene of its end has no recording, so the match's own sounds go with it
     if (film && film.s) { const t = ctx.currentTime; film.g.gain.cancelScheduledValues(t); film.g.gain.setTargetAtTime(0, t, 0.09); film.s.stop(t + 0.6); }
-    film = who ? { who } : null; const c = who && FILMS[who][full ? 0 : 1];
+    film = who ? { who } : null; const c = who && !fall && FILMS[who][full ? 0 : 1];
     if (c && films && ctx && on && ctx.state === 'running') { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = films; g.gain.value = 1.15; s.connect(g); g.connect(out); film.s = s; film.g = g; film.t = ctx.currentTime + 0.02; s.start(film.t, c[0], c[1]); }
     scene(); return !!(film && film.s);
   }
