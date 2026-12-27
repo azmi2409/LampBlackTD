@@ -1,0 +1,14 @@
+# Lampblack
+
+> Lampblack is an online 3D lane defense game for two to four players in a web browser. Two roofs share a lamp. Place fighters, spend oil and keep your lamp lit longer than the other team's.
+
+- [Play Lampblack](https://play.lampblack.web.id/): The game and its three-minute tutorial. No account needed for the tutorial or private rooms.
+- [Official site](https://www.lampblack.web.id/): The Tally, four peoples and match overview.
+
+## Player guide
+
+- [How to play](https://www.lampblack.web.id/guide/): Controls, oil, pumps, placement and sudden death.
+- [Fighters](https://www.lampblack.web.id/guide/fighters/): All four peoples, six jobs each, upgrade costs and paths.
+- [Elements](https://www.lampblack.web.id/guide/elements/): Counters, effects and boss shards.
+- [Waves](https://www.lampblack.web.id/guide/waves/): Quick (15 waves), Full (25 waves), bosses, machines and raiders.
+- [Online play](https://www.lampblack.web.id/guide/online/): Private rooms, unranked and ranked searches, guest accounts, recovery and disputes.

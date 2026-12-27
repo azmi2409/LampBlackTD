@@ -1,0 +1,56 @@
+---
+import Guide from '../../Guide.astro';
+import { sim, info } from '../../game.mjs';
+const waves = Object.keys(sim.WAVES).map(i => Number(i)+1);
+---
+<Guide title="Waves and machines" description="Check each Lampblack wave, from the first swarm to the two final bosses. Compare machine stats, raider prices and damage to your lamp.">
+  <p>Quick ends at wave 15. Full continues through wave 25. If both lamps survive, <a href="/guide/#sudden-death">sudden death</a> starts. Counts below are per roof, before enemy raids.</p>
+  <div class="links"><a href="#machines">Machine stats</a><a href="#raiders">Raider prices</a><a href="#wave-16">Full only</a></div>
+  <h2>Wave order</h2>
+  <p>Pick a <a href="/guide/elements/">boss element</a> every fifth wave. Waves 20 and 25 each have two bosses. Stop both to earn the shard.</p>
+  {waves.map(n => {
+    const wave = sim.WAVES[n-1];
+    return <article id={`wave-${n}`}>
+      <h3>{n}. {wave.trait}</h3>
+      {wave.u.map(([type,count]: [string,number]) => <p>{count} × <a href={`#${type}`}>{sim.FOES[type].name}</a></p>)}
+      <p>{wave.tip} Bounty pool: {sim.bountyPool(n)} oil.</p>
+    </article>;
+  })}
+  <h2 id="machines">Machine stats</h2>
+  <p>Each machine gets a share of the wave bounty based on its base lamp damage. A wounded machine does less damage to the lamp. Tables show full-health hits and base stats before element or shard modifiers. Speed is in tiles per second.</p>
+  {Object.keys(sim.FOES).map(type => {
+    const m = info.machine(type,1);
+    return <article id={type}>
+      <h3>{m.name}</h3>
+      <p><strong>{m.boss ? 'Boss' : m.fly ? 'Flying' : 'Ground'}</strong> · {m.kind} · Speed {m.walk}</p>
+      <p>{m.how} Reach: {m.reach}. Detects targets within {m.aggro}. {m.every && `Attacks every ${m.every}.`}</p>
+      <details><summary>Stats by wave</summary>
+        <table><thead><tr><th>Wave</th><th>HP</th><th>Plate</th><th>Hit</th><th>Lamp</th></tr></thead>
+          <tbody>{m.waves.map((n: number) => {
+            const row = info.machine(type,n);
+            return <tr><th scope="row"><a href={`#wave-${n}`}>{n}</a></th><td>{row.hp}</td><td>{row.plate ?? 0}</td><td>{row.dmg}</td><td>{row.lamp}</td></tr>;
+          })}</tbody>
+        </table>
+      </details>
+    </article>;
+  })}
+  <h2 id="raiders">Send a raider</h2>
+  <p>Pick a rival roof. Buy during a build to join that wave, or during battle to join the next. The first arrival can be on wave two. A gate holds up to 14 incoming raiders. During sudden death, raiders arrive immediately.</p>
+  <p>Pay the price for the wave you order in. Stats use the wave of arrival. A raider that reaches the lamp brings back {info.pct(sim.CFG.PLUNDER)} of its price. Killing one pays the defender four oil. Each raider keeps its own element.</p>
+  {Object.keys(sim.RAIDERS).map(type => {
+    const r = info.raider(type,2);
+    return <article id={type}>
+      <h3>{r.name}</h3>
+      <p><strong>{sim.DEFAULT[type]}</strong> · {r.fly ? 'Flying' : 'Ground'} · {r.kind} · Speed {r.walk}</p>
+      <p>{r.how} Reach: {r.reach}. Detects targets within {r.aggro}. {r.every && `Attacks every ${r.every}.`}</p>
+      <details><summary>Price and stats by wave</summary>
+        <table><thead><tr><th>Wave</th><th>Oil</th><th>HP</th><th>Plate</th><th>Hit</th><th>Lamp</th></tr></thead>
+          <tbody>{waves.map(n => {
+            const row = info.raider(type,n);
+            return <tr><th scope="row">{n}</th><td>{sim.raidCost(type,n)}</td>{n === 1 ? <td colspan="4">Arrives on wave 2</td> : <><td>{row.hp}</td><td>{row.plate ?? 0}</td><td>{row.dmg}</td><td>{row.lamp}</td></>}</tr>;
+          })}</tbody>
+        </table>
+      </details>
+    </article>;
+  })}
+</Guide>

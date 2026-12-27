@@ -1,0 +1,22 @@
+---
+import Head from './Head.astro';
+import '@fontsource/barlow/latin-500.css';
+import '@fontsource/barlow/latin-700.css';
+import '@fontsource/saira-stencil-one/latin-400.css';
+import './guide.css';
+const { title, description } = Astro.props;
+const chapters = [ ['Basics', '/guide/'], ['Fighters', '/guide/fighters/'], ['Elements', '/guide/elements/'], ['Waves', '/guide/waves/'], ['Online', '/guide/online/'] ];
+---
+<!doctype html>
+<html lang="en">
+  <head><Head title={`${title} | Lampblack game guide`} description={description} /></head>
+  <body id="top">
+    <header>
+      <a href="/" class="brand"><img width="36" height="42" alt="" src="/game/lantern.svg" />Lampblack</a>
+      <a class="play" href="https://play.lampblack.web.id/">Play now</a>
+    </header>
+    <nav aria-label="Game guide">{chapters.map(([name, path]) => <a href={path} aria-current={Astro.url.pathname === path ? 'page' : undefined}>{name}</a>)}</nav>
+    <main><h1>{title}</h1><slot /></main>
+    <footer><a href="#top">Back to top</a><a href="/">Lampblack home</a></footer>
+  </body>
+</html>

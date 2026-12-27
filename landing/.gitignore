@@ -1,0 +1,4 @@
+dist/
+.astro/
+.taste-skill/
+public/game/

@@ -1,0 +1,25 @@
+{
+  "name": "lampblack-landing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro check && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.2.0",
+    "@fontsource/saira-stencil-one": "^5.2.0",
+    "astro": "^7.5.3",
+    "@astrojs/react": "^7.1.11",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "0.149.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "^6.0.0",
+    "@astrojs/check": "^0.9.12"
+  }
+}
