@@ -1,0 +1,11 @@
+namespace lampblack
+
+test "one early end cannot win while the connected rival keeps playing" {
+    let w = playing()
+    w.rooms[0].mode = "ranked"
+    w.rooms[0].seats[0].player = 1
+    w.rooms[0].seats[2].player = 2
+    assert w.hear(1, In { k: "end", h: "forged", win: 0 }, S, [])
+    w.tick(2 * S + LAST_NS + 30 * S, 30 * S)
+    assert w.results.len() == 1 && w.results[0].status == "disputed" && w.results[0].winner == 9
+}
