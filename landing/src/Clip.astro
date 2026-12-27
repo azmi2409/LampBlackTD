@@ -7,13 +7,19 @@ const { scene, alt } = Astro.props;
 </button>
 <script>
   const connection = (navigator as Navigator & { connection?: { saveData: boolean } }).connection;
-  const calm = connection?.saveData || matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)').matches;
+  const less = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)');
   const stopped = new WeakSet<Element>();
+  const inView = new Set<HTMLVideoElement>();
+  function autoplay(video: HTMLVideoElement) {
+    if (!inView.has(video) || less.matches || connection?.saveData) video.pause();
+    else if (!stopped.has(video)) video.play().catch(() => {}); // refused in a phone's low power mode: the still stays
+  }
   const seen = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting }) => {
     const video = target as HTMLVideoElement;
-    if (!isIntersecting) video.pause();
-    else if (!calm && !stopped.has(video)) video.play().catch(() => {}); // refused in a phone's low power mode: the still stays
+    if (isIntersecting) inView.add(video); else inView.delete(video);
+    autoplay(video);
   }), { threshold: 0.35 });
+  less.addEventListener('change', () => inView.forEach(autoplay));
   document.querySelectorAll<HTMLButtonElement>('.clip').forEach(clip => {
     const video = clip.querySelector('video')!;
     seen.observe(video);
