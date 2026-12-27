@@ -139,7 +139,9 @@ async function runQueue({ url, count = 200, wide = 1, seed = 1, accounts, secret
         interval = setInterval(() => { try {
           for (const q of crew) {
             const m = q.net && q.net.match; if (q.ended || q.loading || !m || !m.S) continue;
-            let steps = 0; while (m.behind > 0 && m.S.phase !== 'over' && steps++ < 2000) m.step();
+            // Yield to socket callbacks during catch-up, even on a loaded test host.
+            const until = performance.now() + 8;
+            while (m.behind > 0 && m.S.phase !== 'over' && performance.now() < until) m.step();
             if (!q.net.live || m.S.phase === 'over') continue;
             if (Date.now() >= q.nextMove) { q.nextMove = Date.now() + 300; const cmd = think(m, random); if (cmd && q.net.send(cmd).ok) stats.moves++; }
             if (disruptions && q.i % 4 === 0 && !q.dropped && m.S.tick >= 20) { q.dropped = true; stats.drops++; q.net.ws.close(); }

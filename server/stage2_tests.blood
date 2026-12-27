@@ -100,6 +100,22 @@ test "bots require explicit consent at 45 seconds and waiting preserves the plac
     }
 }
 
+test "a dropped rival can report the final fingerprint before queue retirement" {
+    let w = World.new()
+    enter_queue(mut w, 1, 1, S)
+    enter_queue(mut w, 2, 2, S)
+    let group = w.queue.pick(4 * S)
+    w.start_group(group, std.rand.stream_bytes(23, 72).view_of())
+    w.lost(2, 5 * S)
+    let report = In { k: "end", h: "abc", win: 1 }
+    assert w.hear(1, report, 6 * S, [])
+    w.tick(33 * S, 30 * S)
+    assert w.rooms[0].on && w.results.len() == 0
+    enter_queue(mut w, 2, 3, 34 * S)
+    assert w.hear(3, report, 35 * S, [])
+    assert w.results.len() == 1 && w.results[0].winner == 1 && text_for(w, 3).contains("done")
+}
+
 test "legacy running rooms upgrade without retaining plaintext seat keys" {
     let token = hex_bytes(std.rand.stream_bytes(6, 16).view_of())
     let w = playing()

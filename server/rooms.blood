@@ -14,7 +14,7 @@ pub const EMPTY_NS: u64 = 120_000_000_000u64
 pub const SEAT_NS: u64 = 60_000_000_000u64
 /// After a restart, a match waits this long for the others once the first player is back.
 pub const HOLD_NS: u64 = 8_000_000_000u64
-/// Once one browser has reached the end, how long the others may take.
+/// Catch-up time after the first end report, plus reconnect grace in queued matches.
 pub const LAST_NS: u64 = 20_000_000_000u64
 priv const PRINTS: u64 = 48u64
 priv const LETTERS: str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -239,7 +239,10 @@ priv fn settle(mut w: World, r: u64) {
     let waiting = false
     let any = false
     for s in w.rooms[r].seats { if s.slot is .Some(_) { if s.done { any = true } else { waiting = true } } }
-    if any && !waiting { finish(mut w, r, "done") }
+    if any && !waiting {
+        if w.rooms[r].mode == "queue" && expected(w.rooms[r]) { return }
+        finish(mut w, r, "done")
+    }
 }
 
 /// Someone leaves for good. In a match a computer player takes the seat at once.
@@ -427,7 +430,10 @@ pub fn World.tick(mut w: World, now: u64, grace: u64) {
             log(mut w, r, text)
             all(mut w, r, text)
         }
-        if w.rooms[r].last > 0 && now - w.rooms[r].last > LAST_NS { finish(mut w, r, "done") }
+        if w.rooms[r].last > 0 {
+            let limit = if w.rooms[r].mode == "queue" { grace + LAST_NS } else { LAST_NS }
+            if now - w.rooms[r].last > limit { finish(mut w, r, "done") }
+        }
     }
 }
 
