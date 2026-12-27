@@ -64,4 +64,9 @@ async function main() {
     console.log('100 SIGKILLs with writer locked: 50 account updates, 50 results replayed once, 200 seats, integrity ok');
   } finally { await server.close(); }
 }
-main().catch(e => { console.error(e.message); process.exitCode = 1; });
+if (process.argv[2] === '--help') {
+  console.log('node tests/interrupted.js /absolute/Linux/lampblack\nnode tests/interrupted.js --ranked /absolute/Linux/lampblack [cycles=50]\nNode 24/Linux, temporary DB. Ranked: SIGKILL saves with SQLite writer locked; check confirmations and replay once.');
+} else {
+  (process.argv[2] === '--ranked' ? require('./ranked-interrupted.js')(process.argv[3], process.argv[4]) : main())
+    .catch(e => { console.error(e.message); process.exitCode = 1; });
+}
