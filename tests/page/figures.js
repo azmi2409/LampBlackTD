@@ -1,6 +1,6 @@
 const ROOT=require('path').join(__dirname,'../..');
 // node figures.js SIZE out.png names [poses] [level]: fighters and hired creatures close up on their own roof, one row for each pose. Poses: stand, walk, hit, back, side, face, far, play (as seen in a match, from behind and above)
-const {make}=require('./shot.js'),{PNG}=require('pngjs'),fs=require('fs');const G=ROOT+'/js/';require(G+'sim.js');require(G+'ai.js');for(const f of['surface','light','models','robots','figures','fighters','world','wet','reel','view'])if(fs.existsSync(G+f+'.js'))require(G+f+'.js');
+const {make}=require('./shot.js'),{PNG}=require('pngjs'),fs=require('fs');const G=ROOT+'/js/';require(G+'sim.js');require(G+'ai.js');for(const f of['surface','light','models','robots','sculpt','figures','fighters','world','wet','reel','view'])if(fs.existsSync(G+f+'.js'))require(G+f+'.js');
 const [,,N,out,who,how,lvl]=process.argv,n=+N,names=who.split(','),poses=(how||'stand').split(','),lv=+(lvl||1);
 const o=make(n,n),v=new View(o.canvas,{context:o.gl});v.resize(n,n,{x:0,y:0,w:n,h:n},1);v.focus('mine',true);const S=Sim.solo(42,'normal',process.env.WHO||'kiln');v.world.dress(S.players.map(p=>p.people));
 const P=new PNG({width:names.length*n,height:poses.length*n});

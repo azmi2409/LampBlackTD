@@ -9,7 +9,7 @@ mkdirSync(game, { recursive: true });
 const three = new URL('./node_modules/three/', import.meta.url);
 copyFileSync(new URL('build/three.min.js', three), new URL('three.js', game));
 copyFileSync(new URL('LICENSE', three), new URL('three-license.txt', game));
-const scripts = ['sim', 'ai', 'surface', 'light', 'models', 'robots', 'figures', 'fighters', 'world', 'wet', 'view'];
+const scripts = ['sim', 'ai', 'surface', 'light', 'models', 'robots', 'sculpt', 'figures', 'fighters', 'world', 'wet', 'view'];
 for (const script of scripts) {
   copyFileSync(new URL(`../js/${script}.js`, import.meta.url), new URL(`${script}.js`, game));
 }

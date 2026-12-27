@@ -24,7 +24,7 @@
     const px = (a, b, e) => warp([a * W, b * (H - c), e * (D - c)]), py = (a, b, e) => warp([a * (W - c), b * H, e * (D - c)]), pz = (a, b, e) => warp([a * (W - c), b * (H - c), e * D]);
     for (const q of [-1, 1]) { s.poly([px(q, -1, -1), px(q, 1, -1), px(q, 1, 1), px(q, -1, 1)], 0, mid).poly([py(-1, q, -1), py(1, q, -1), py(1, q, 1), py(-1, q, 1)], 0, mid).poly([pz(-1, -1, q), pz(1, -1, q), pz(1, 1, q), pz(-1, 1, q)], 0, mid);
       for (const r of [-1, 1]) { s.poly([px(q, r, -1), px(q, r, 1), py(q, r, 1), py(q, r, -1)], 1, mid).poly([px(q, -1, r), px(q, 1, r), pz(q, 1, r), pz(q, -1, r)], 1, mid).poly([py(-1, q, r), py(1, q, r), pz(1, q, r), pz(-1, q, r)], 1, mid); for (const t of [-1, 1]) s.poly([px(q, r, t), py(q, r, t), pz(q, r, t)], 1, mid); } }
-    return s;
+    s.plated = true; return s;
   }
   const slab = (w, h, d) => { const s = new Shape(), W = w / 2, H = h / 2, D = d / 2, m = [0, 0, 0]; for (const q of [-1, 1]) s.poly([[q * W, -H, -D], [q * W, H, -D], [q * W, H, D], [q * W, -H, D]], 0, m).poly([[-W, q * H, -D], [W, q * H, -D], [W, q * H, D], [-W, q * H, D]], 0, m).poly([[-W, -H, q * D], [W, -H, q * D], [W, H, q * D], [-W, H, q * D]], 0, m); return s; }; // no bevel, for tiny or hidden parts
   // A flat outline [[x, y], ...] cut from thick plate, edges cut off on both sides.
@@ -35,7 +35,7 @@
     for (const q of [-1, 1]) { for (const t of tri) { const f = t.map(i => [inn[i][0], inn[i][1], q * D]); s.poly(f, 0, [f[0][0], f[0][1], 0]); }
       for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = pts[i], b = pts[j], z = q * (D - c), f = [[a[0], a[1], z], [b[0], b[1], z], [inn[j][0], inn[j][1], q * D], [inn[i][0], inn[i][1], q * D]]; s.poly(q > 0 ? f : f.reverse(), 1); } }
     for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; s.poly([[a[0], a[1], -D + c], [b[0], b[1], -D + c], [b[0], b[1], D - c], [a[0], a[1], D - c]], 0); }
-    return s;
+    s.plated = true; return s;
   }
   // Turned on a lathe round Y: [radius, y, 1 if a bevel starts here], from the bottom up. Smooth round the axis, hard along it.
   function turn(prof, n = 12) {
@@ -58,9 +58,10 @@
     constructor(o = {}) { this.pos = []; this.nor = []; this.col = []; this.pv = []; this.k = []; this.q = []; this.mt = []; this.parts = []; this.side = 1; this.o = Object.assign({ bob: 0, mid: 0.5, roll: 0, lean: 0 }, o); this.b = { k: 0 }; }
     add(s, look, p = [0, 0, 0], r = [0, 0, 0], sc) {
       this.parts.push(this.pos.length / 3);
+      if (s.plated && L[look][1] === 1 && !L[look][2]) s = armor(s);
       const m = r.isMatrix4 ? r : new T.Matrix4().compose(new T.Vector3(...p), new T.Quaternion().setFromEuler(new T.Euler(...r)), sc ? new T.Vector3(...sc) : new T.Vector3(1, 1, 1)), nm = new T.Matrix3().getNormalMatrix(m), v = new T.Vector3(), [c, mat, glow, tint] = L[look], col = new T.Color(c), f = this.side, b = this.b, O = this.o, pv = b.pv || [0, 0, 0], q = b.q || [0, 0, 0, 0], leg = b.k > 10.5 && b.k < 13.5, chain = b.k > 7.5 && b.k < 10.5;
       for (let i = 0; i < s.p.length; i++) { const j = f > 0 ? i : i - i % 3 + 2 - i % 3; v.set(...s.p[j]).applyMatrix4(m); this.pos.push(v.x * f, v.y, v.z); v.set(...s.n[j]).applyMatrix3(nm).normalize(); this.nor.push(v.x * f, v.y, v.z);
-        this.col.push(col.r, col.g, col.b); this.pv.push(pv[0] * f, pv[1], pv[2]); this.k.push(b.k, O.lean, tint || 0, glow || 0); this.q.push(q[0], q[1], q[2] + (f < 0 && b.turn ? PI : 0), q[3]); this.mt.push(mat + s.e[j] * 0.4, b.still ? 0 : O.bob, leg || chain ? b.end[0] : O.mid, leg || chain ? b.end[1] : b.still ? 0 : O.roll); }
+        const lit = s.dim ? s.dim[j] : 1; this.col.push(col.r * lit, col.g * lit, col.b * lit); this.pv.push(pv[0] * f, pv[1], pv[2]); this.k.push(b.k, O.lean, tint || 0, glow || 0); this.q.push(q[0], q[1], q[2] + (f < 0 && b.turn ? PI : 0), q[3]); this.mt.push(mat + s.e[j] * 0.4, b.still ? 0 : O.bob, leg || chain ? b.end[0] : O.mid, leg || chain ? b.end[1] : b.still ? 0 : O.roll); }
       return this;
     }
     on(bone, fn) { const was = this.b; this.b = bone; fn(this); this.b = was; return this; }
@@ -76,6 +77,36 @@
     // A leg in three pieces. hip, knee and ankle are [x, y, z]; the left one is half a step behind the right.
     leg(o, thigh, shin, foot) { const q = [o.knee[1], o.knee[2], o.ph || 0, o.stride], end = [o.ankle[1], o.ankle[2]], pv = [o.lift, o.hip[1], o.hip[2]], bone = k => ({ k, pv, q, end, turn: true }), f = this.side; this.side = 1; pv[0] = o.lift * f; this.side = f; this.on(bone(11), thigh).on(bone(12), shin).on(bone(13), foot); return this; }
     geo(more) { const g = new T.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new T.Float32BufferAttribute(a, s)); f('position', this.pos, 3); f('normal', this.nor, 3); f('color', this.col, 3); f('aPv', this.pv, 3); f('aK', this.k, 4); f('aQ', this.q, 4); f('aMt', this.mt, 4); if (more) for (const k in more) f(k, more[k], 4); return weld(g); }
+  }
+  /* Armor: every flat, painted side of a box or plate that is large enough gets a raised panel with a dark seam round it and a rivet in each corner.
+     A side is found by its plane. Wide ones are split across, as real plating is. */
+  function armor(s) {
+    const out = { p: s.p.slice(), n: s.n.slice(), e: s.e.slice(), dim: s.p.map(() => 1) }, sides = new Map(), V = a => new T.Vector3(...a), A = new T.Vector3(), B = new T.Vector3();
+    for (let i = 0; i < s.p.length; i += 3) {
+      const a = V(s.p[i]), n = A.subVectors(V(s.p[i + 1]), a).cross(B.subVectors(V(s.p[i + 2]), a)).clone(), area = n.length() / 2; if (area < 1e-7) continue; n.normalize();
+      const key = [n.x * 50, n.y * 50, n.z * 50, n.dot(a) * 500].map(Math.round).join(), q = sides.get(key) || { n, area: 0, pts: [] }; q.area += area; for (let j = 0; j < 3; j++) q.pts.push(V(s.p[i + j])); sides.set(key, q);
+    }
+    for (const { n, area, pts } of sides.values()) if (area > 0.002) {
+      const long = pts.reduce((m, v) => { const d = v.clone().sub(pts[0]); return d.lengthSq() > m.lengthSq() ? d : m; }, new T.Vector3()).normalize(), side = Math.abs(n.y) > 0.8 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0), u = (Math.abs(side.dot(n)) < 0.95 ? side : long).clone().addScaledVector(n, -side.dot(n)).normalize(), v = n.clone().cross(u), o = pts[0];
+      const flat = hull(pts.map(q => { const d = q.clone().sub(o); return [d.dot(u), d.dot(v)]; })); if (Math.abs(size(flat) - area) > area * 0.03) continue; // only sides without dents
+      const span = k => { const c = flat.map(q => q[k]); return [Math.min(...c), Math.max(...c)]; }, U = span(0), W = span(1), lu = U[1] - U[0], lw = W[1] - W[0], k = lu > lw ? 0 : 1, [lo, hi] = k ? W : U; if (Math.min(lu, lw) < 0.042) continue;
+      const rows = Math.min(3, Math.max(1, Math.round((hi - lo) / 0.3))), gap = Math.min(0.02, Math.min(lu, lw) * 0.12), rise = gap * 0.5, at = (q, h) => o.clone().addScaledVector(u, q[0]).addScaledVector(v, q[1]).addScaledVector(n, h).toArray();
+      const tri = (a, b, c, e, dim) => { const m = A.subVectors(V(b), V(a)).cross(B.subVectors(V(c), V(a))).normalize().toArray(); out.p.push(a, b, c); out.n.push(m, m, m); out.e.push(e, e, e); out.dim.push(...dim); };
+      for (let r = 0; r < rows; r++) {
+        const cut = (hi - lo) / rows, from = lo + r * cut, to = from + cut, part = shrink(clip(clip(flat, k, from, 1), k, to, -1), gap), top = shrink(part, rise * 0.8); if (part.length < 3 || top.length !== part.length || size(top) < 0.0008) continue;
+        for (let i = 0; i < part.length; i++) { const j = (i + 1) % part.length, a = at(part[i], 0), b = at(part[j], 0), c = at(top[j], rise), d = at(top[i], rise); tri(a, b, c, 1, [0.3, 0.3, 1.35]); tri(a, c, d, 1, [0.3, 1.35, 1.35]); if (i > 1) tri(at(top[0], rise), at(top[i - 1], rise), at(top[i], rise), 0, [1, 1, 1]); }
+        const nails = shrink(top, 0.02); if (nails.length === top.length && size(nails) > 0.002 && nails.length < 7) for (const c of nails) { const R = 0.0075, ring = [0, 1, 2, 3, 4].map(i => [c[0] + Math.cos(i * 1.2566) * R, c[1] + Math.sin(i * 1.2566) * R]); for (let i = 0; i < 5; i++) tri(at(ring[i], rise), at(ring[(i + 1) % 5], rise), at(c, rise + 0.006), 1, [0.4, 0.4, 1.25]); }
+      }
+    }
+    return out;
+  }
+  // Flat outlines, counter-clockwise: the area, the outline round some points, one side of a line, and the same outline drawn further in.
+  const size = q => q.reduce((s, a, i) => { const b = q[(i + 1) % q.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+  function hull(pts) { const q = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = l => { const h = []; for (const c of l) { while (h.length > 1 && (h[h.length - 1][0] - h[h.length - 2][0]) * (c[1] - h[h.length - 2][1]) - (h[h.length - 1][1] - h[h.length - 2][1]) * (c[0] - h[h.length - 2][0]) < 1e-7) h.pop(); h.push(c); } h.pop(); return h; }; return half(q).concat(half(q.reverse())); }
+  function clip(q, k, at, way) { const out = []; q.forEach((a, i) => { const b = q[(i + 1) % q.length], x = (a[k] - at) * way, y = (b[k] - at) * way; if (x >= 0) out.push(a); if (x * y < -1e-12) { const t = x / (x - y); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); return hull(out); }
+  function shrink(q, by) { // move every side in; an outline too thin for that comes back empty
+    const n = q.length, L = q.map((a, i) => { const b = q[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l; return [nx, ny, nx * a[0] + ny * a[1] + by]; });
+    const out = L.map((a, i) => { const b = L[(i + n - 1) % n], d = b[0] * a[1] - b[1] * a[0]; return Math.abs(d) < 1e-4 ? null : [(b[2] * a[1] - b[1] * a[2]) / d, (b[0] * a[2] - b[2] * a[0]) / d]; }); return out.every(c => c && L.every(l => l[0] * c[0] + l[1] * c[1] > l[2] - 1e-6)) ? out : [];
   }
   // Shared corners only once: the graphics chip then works each out a single time.
   function weld(g) { const names = Object.keys(g.attributes), n = g.attributes.position.count, seen = new Map(), keep = [], idx = []; for (let i = 0; i < n; i++) { let key = ''; for (const k of names) { const a = g.attributes[k], s = a.itemSize; for (let j = 0; j < s; j++) key += Math.round(a.array[i * s + j] * 4000) + ','; } let at = seen.get(key); if (at == null) { seen.set(key, at = keep.length); keep.push(i); } idx.push(at); }
