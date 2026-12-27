@@ -10,17 +10,17 @@
     constructor(canvas, opts) {
       const r = this.r = new T.WebGLRenderer(Object.assign({ canvas, antialias: typeof WebGL2RenderingContext === 'undefined', powerPreference: 'high-performance' }, opts));
       r.outputEncoding = T.LinearEncoding;
-      this.scene = new T.Scene(); this.scene.fog = new T.Fog('#4a2a22', 48, 190);
+      this.scene = new T.Scene(); this.scene.fog = new T.Fog('#4a2a22', 30, 0.0075); // where the haze starts and how thick it is: see surface.js
       this.cam = new T.PerspectiveCamera(36, 1, 0.5, 420);
-      this.scene.add(new T.HemisphereLight('#b9b2c4', '#6a4a3e', 0.74));
+      this.scene.add(new T.HemisphereLight(new T.Color('#c2bccb').convertSRGBToLinear(), new T.Color('#7a5444').convertSRGBToLinear(), 0.62));
       // One low sun throws soft shadows. Its box follows the camera, so the shadow map stays sharp where you look.
-      const sun = this.sun = new T.DirectionalLight('#ffc79a', 0.82), sh = sun.shadow; sun.castShadow = true; sh.mapSize.set(1024, 1024); sh.camera.near = 1; sh.camera.far = 90; sh.bias = -0.0012; sh.normalBias = 0.035; this.scene.add(sun, sun.target);
+      const sun = this.sun = new T.DirectionalLight(new T.Color('#ffc592').convertSRGBToLinear(), 1.75), sh = sun.shadow; sun.castShadow = true; sh.mapSize.set(1024, 1024); sh.camera.near = 1; sh.camera.far = 90; sh.bias = -0.0012; sh.normalBias = 0.035; this.scene.add(sun, sun.target);
       r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; this.sunDir = new T.Vector3(8, 11, 6.5).normalize(); sun.position.copy(this.sunDir);
       this.scene.traverse(o => { if (o.isLight) o.layers.enable(2); }); this.world = W.build(this.scene);
       this.t = 0; this.look = new Map(); this.ghosts = []; this.beams = []; this.waves = []; this.shake = 0;
       this.mat = M.creatureMaterial(); this.matDepth = M.creatureDepth(); this.ink = M.outlineMaterial(); this.metal = B.material(); this.metalDepth = B.depth(); this.kinds = {}; this.ao = new root.Surface.Occlusion(r);
       // The finishing steps need a buffer that can hold more than white. Without one the game still runs, drawn straight to the screen.
-      const L = root.Light, type = L.format(r); if (type) { this.film = new L.Film(r, type); this.mirror = new L.Mirror(r, type); this.fog = new L.Fog(r, type, this.ao.depth.texture, sun, this.sunDir); this.mirror.off(); } this.top = this.level = type ? 4 : 2;
+      const L = root.Light, type = L.format(r); if (type) { this.film = new L.Film(r, type, this.ao.depth.texture); this.mirror = new L.Mirror(r, type); this.fog = new L.Fog(r, type, this.ao.depth.texture, sun, this.sunDir); this.mirror.off(); } this.top = this.level = type ? 5 : 2;
       this.initExtras(); this.ash(); this.wet = new root.Wet.Spill(this.scene);
       this.rect = { x: 0, y: 0, w: 1, h: 1 }; this.pan = { x: 0, z: 0, zoom: 1 }; this.spot = 'mine'; this.goal = null; this.at = null;
       this.dpr = 1; this.slow = 0;
@@ -265,7 +265,7 @@
       const cx = reel ? W.toWorld(0, reel.look[0], reel.look[2]).x : a.x + this.pan.x, cz = reel ? W.toWorld(0, reel.look[0], reel.look[2]).z : a.z + this.pan.z, cd = reel ? 18 : a.d * this.pan.zoom, title = ui && ui.title && !reel;
       if (reel) this.film_(reel, t); else if (this.reeled) { this.reeled = false; this.resize(this.w, this.h, this.rect, this.dpr); Object.assign(a, this.goal); this.place(this.cam, { x: cx, z: cz, d: cd, pitch: a.pitch, yaw: a.yaw }); }
       this.world.sky.position.copy(this.cam.position); const du = this.dust.material.uniforms; du.t.value = t; du.k.value = this.sparks.material.uniforms.k.value; du.c.value.set(title ? 0 : cx, 0.2, title ? 2 : cz); this.cam.updateMatrixWorld();
-      this.wet.draw(dt, t, title ? { x: 0, z: 0, wide: 46 } : { x: cx, z: cz, wide: Math.max(18, Math.min(52, cd * 0.95)) }, du.k.value, { calm: !battle, still: ui && ui.still, level: this.level });
+      this.wet.draw(dt, t, title ? { x: 0, z: 0, wide: 46 } : { x: cx, z: cz, wide: Math.max(18, Math.min(52, cd * 0.95)) }, du.k.value, { calm: !battle, still: ui && ui.still, level: Math.min(4, this.level) });
       if (this.level > 0) {
         // Move in whole shadow-map steps, so edges do not crawl while the camera glides.
         const s = this.sun, lamp = !title && !reel && /core/.test(this.spot), ahead = lamp ? -9 * Math.cos(a.yaw) : 0, half = title || lamp ? 24 : Math.min(26, Math.max(11, cd * 0.56)), c = s.shadow.camera, stp = half * 2 / s.shadow.mapSize.x, X = v.set(1, 0, 0).cross(this.sunDir).normalize().clone(), Y = this.sunDir.clone().cross(X);
@@ -278,8 +278,11 @@
       const U = root.Surface.uniforms(), F = this.film, L = this.level; U.time.value = ui && ui.still ? 0 : t; U.hot.value = F ? 1 : 0; this.world.clouds.visible = !F || L < 2; const first = !this.sun.shadow.map;
       if (F && L > 3 && !first) this.mirror.draw(this.scene, this.cam);
       if (L > 1) this.ao.draw(this.scene, this.cam, this.world.solids, L > 2 || !F);
+      const far = title ? this.cam.position.distanceTo(v.set(0, 0, 2)) : reel ? this.cam.position.distanceTo(v.set(cx, reel.look[1], cz)) : cd; this.scene.fog.near = reel ? 14 : far * 0.85; root.Surface.lamps(this.world.lamps, title ? { x: 0, z: 0 } : { x: cx, z: cz }, t); U.lampOn.value = L > (F ? 2 : 1) ? 1 : 0;
       this.r.shadowMap.needsUpdate = L > 0; this.r.setRenderTarget(F ? F.scene : null); this.r.render(this.scene, this.cam); if (!F) return;
-      if (L > 1) this.fog.draw(this.cam, this.world.lamps, title ? { x: 0, z: 0 } : { x: cx, z: cz }); F.draw(L > 1 && this.fog.out); U.hot.value = 0;
+      if (L > 1) this.fog.draw(this.cam, reel ? 0.6 : 1);
+      // The whole roof you play on stays sharp; the street and the far roofs go soft. A boss's scene and the start page use a stronger lens.
+      F.draw(L > 1 && this.fog.out, this.cam, L > 4 && (reel ? { at: far, keep: Math.max(3.4, far * 0.4), k: 1.5 } : title ? { at: far, keep: 17, k: 1.7 } : { at: far, keep: Math.max(13, far * 0.48), k: 1.9 })); U.hot.value = 0;
     }
     // The camera of a scene. fov is for the short side of the screen, so an upright phone sees as much of the boss as a wide one.
     film_(reel, t) {
@@ -297,7 +300,7 @@
         if (what === 'alarm') { p.z = W.toWorld(0, c.x, c.y).z; this.wave(p, '#ff4a3a', 5, 0.9); this.wave(p, '#ffc86a', 3.4, 0.7); }
       }
     }
-    // For a device that falls behind. 4: everything, 3: no reflections, 2: no ambient occlusion, 1: no fog, 0: no shadows either. Glow and the film curve always stay.
+    // For a device that falls behind. 5: everything, 4: no depth of field, 3: no reflections, 2: no ambient occlusion and no lamplight on surfaces, 1: no fog, 0: no shadows either. Glow and the film curve always stay.
     // Where the picture is drawn straight to the screen: 2 is everything, 1 no ambient occlusion, 0 no shadows.
     detail(level) { this.level = level; if (level < (this.film ? 3 : 2)) this.ao.off(); if (this.mirror && level < 4) this.mirror.off(); this.sun.castShadow = level > 0; this.shadow.material.opacity = level ? 0.2 : 0.45; }
   }

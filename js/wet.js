@@ -46,13 +46,13 @@
           float d = pool(w.xz); if (d < .015) discard; vec3 l = laneOf(w.xz);
           vec2 a = texture2D(tWater, w.xz * .19 + time * vec2(.010, .016)).rg + texture2D(tWater, w.zx * .37 - time * vec2(.018, .008)).rg - 1.; a *= .55;
           if (rain > 0.) a += (rings(w.xz * 1.35, time * 1.5) + rings(w.zx * 1.9 + 7.3, time * 1.9)) * rain;
-          vec3 n = normalize(vec3(a.x * .5, 1., a.y * .5)), v = normalize(cameraPosition - w), body = l.z < .5 ? tint[0] : l.z < 1.5 ? tint[1] : l.z < 2.5 ? tint[2] : tint[3];
-          float f = .16 + .84 * pow(1. - max(0., dot(n, v)), 4.); vec3 sky = mix(vec3(.17,.13,.14), vec3(.50,.27,.19), pow(1. - max(0., n.y * v.y), 2.));
-          vec3 seen = mix(sky, texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + a * .05).rgb, mirrorOn);
+          vec3 n = normalize(vec3(a.x * .34, 1., a.y * .34)), v = normalize(cameraPosition - w), body = l.z < .5 ? tint[0] : l.z < 1.5 ? tint[1] : l.z < 2.5 ? tint[2] : tint[3];
+          float f = .42 + .58 * pow(1. - max(0., dot(n, v)), 5.); vec3 sky = mix(vec3(.032,.028,.036), vec3(.22,.06,.028), pow(1. - max(0., n.y * v.y), 2.));
+          vec3 seen = mix(sky, pow(texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + a * vec2(.020, .034)).rgb, vec3(2.2)), mirrorOn);
           vec2 c = w.xz + a * .3; float net = min(texture2D(tWater, c * .26 + time * vec2(.017, .011)).b, texture2D(tWater, c.yx * .33 - time * vec2(.013, .019)).b);
-          float in_ = smoothstep(.10, .30, d), glint = pow(max(0., dot(n, normalize(v + vec3(.53, .73, .43)))), 160.), lap = smoothstep(.10, .20, d) * smoothstep(.42, .24, d) * (.45 + a.x * 1.6);
-          vec3 col = seen * (.10 + f) * 1.9 + body * (.7 + d * 1.1) + vec3(.34, .46, .46) * net * d * .6 + vec3(1., .86, .68) * glint * 1.3 + vec3(.40, .42, .42) * max(0., lap) * .5 + vec3(.55, .62, .66) * max(0., a.x + a.y) * .34;
-          float thick = mix(.30, .40 + .34 * d + f * .5, in_); gl_FragColor = vec4(col * in_, min(1., thick) * smoothstep(.015, .10, d)); // the rim is only a dark, wet edge
+          float in_ = smoothstep(.10, .30, d), glint = pow(max(0., dot(n, normalize(v + vec3(.53, .73, .43)))), 240.), lap = smoothstep(.10, .20, d) * smoothstep(.42, .24, d) * (.45 + a.x * 1.6);
+          vec3 col = seen * f * 1.8 + pow(body * (1.5 + d * 1.6), vec3(2.2)) * (1. - f) + (vec3(.02) + body) * 1.5 * net * d * (1. - f) + vec3(1., .72, .45) * glint * 2.4 + vec3(.12, .13, .13) * max(0., lap) * .5 + vec3(.22, .28, .32) * max(0., a.x + a.y) * .16;
+          float thick = mix(.30, .52 + .34 * d + f * .5, in_); gl_FragColor = vec4(pow(col, vec3(1. / 2.2)) * in_, min(1., thick) * smoothstep(.015, .10, d)); // the rim is only a dark, wet edge
         }` }));
     mesh.frustumCulled = false; mesh.renderOrder = -3; scene.add(mesh);
     const F = { mesh, turn: 0,

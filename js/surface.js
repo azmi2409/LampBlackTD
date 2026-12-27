@@ -50,22 +50,68 @@
   }
 
   /* ---- shader pieces shared by the city and the figures ---- */
+  const LAMPS = 8;
   let U = null; // one set of uniforms for every surface
-  const uniforms = () => { if (U) return U; const m = maps(); return U = { tGrit: { value: m.grit }, tStreak: { value: m.streak }, tHide: { value: m.hide }, tWater: { value: m.water }, tMirror: { value: null }, mirrorOn: { value: 0 }, under: { value: 0 }, hot: { value: 0 }, time: { value: 0 }, tAO: { value: null }, aoOn: { value: 0 }, aoRes: { value: new T.Vector2(1, 1) } }; };
+  const uniforms = () => { if (U) return U; const m = maps(); return U = { tGrit: { value: m.grit }, tStreak: { value: m.streak }, tHide: { value: m.hide }, tWater: { value: m.water }, tMirror: { value: null }, mirrorOn: { value: 0 }, under: { value: 0 }, hot: { value: 0 }, time: { value: 0 }, tAO: { value: null }, aoOn: { value: 0 }, aoRes: { value: new T.Vector2(1, 1) },
+    lampOn: { value: 0 }, lampP: { value: Array.from({ length: LAMPS }, () => new T.Vector4(0, -999, 0, 1)) }, lampC: { value: Array.from({ length: LAMPS }, () => new T.Vector3()) }, lampS: { value: Array.from({ length: LAMPS }, () => new T.Vector4()) } }; };
+  // The nearest lamps and fires, for the surfaces and for the air. s: where a beam points and how narrow it is; w 0 shines all round, -1 through the bars of the big lamp.
+  function lamps(list, at, t) {
+    const near = list.map(l => [(l.x - at.x) ** 2 + (l.z - at.z) ** 2 - (l.beam ? 60 : 0), l]).sort((a, b) => a[0] - b[0]), u = uniforms();
+    for (let i = 0; i < LAMPS; i++) {
+      const l = near[i] && near[i][1]; if (!l) { u.lampP.value[i].set(0, -999, 0, 1); u.lampC.value[i].set(0, 0, 0); u.lampS.value[i].set(0, 0, 0, 0); continue; }
+      const f = l.fire ? 0.86 + 0.14 * Math.sin(t * 11 + l.x * 3.1) * Math.sin(t * 7.3 + l.z * 1.7) : 1, a = l.beam ? l.turn : 0;
+      u.lampP.value[i].set(l.x, l.y, l.z, l.r); u.lampC.value[i].set(l.c.r, l.c.g, l.c.b).multiplyScalar(l.p * f); u.lampS.value[i].set(l.beam ? Math.cos(a) * 0.95 : 0, l.beam ? -0.3 : 0, l.beam ? -Math.sin(a) * 0.95 : 0, l.beam || (l.cage ? -1 : 0));
+    }
+  }
   const PARS = `
     uniform sampler2D tGrit, tStreak, tHide, tAO; uniform float aoOn, hot; uniform vec2 aoRes; // hot: fire and lamps go past white, for the glow
     varying vec3 vPo; vec3 sT, sB; vec2 sN; float sR, sF; // tangents, slope, roughness, mirror strength
     vec2 facet(vec3 n) { // lay the map on the side of the shape that faces most this way
       vec3 a = abs(n); float y = step(max(a.x, a.z), a.y), x = (1. - y) * step(a.z, a.x), z = 1. - x - y;
-      sT = vec3(y + z, 0., x); sB = vec3(0., x + z, y); return vec2(dot(vPo, sT), dot(vPo, sB)); }
-    // The smoke-lit sky, blurred by roughness, so smooth places catch the glow.
-    vec3 skyGlint(vec3 n, vec3 v, float r, float f0) {
-      vec3 d = (vec4(reflect(-v, n), 0.) * viewMatrix).xyz; float up = d.y, s = 1. - r;
-      vec3 c = mix(vec3(.62,.34,.24), vec3(.30,.22,.27), smoothstep(0., .9, up)); c = mix(vec3(.16,.12,.12), c, smoothstep(-.35, .2, up)); c += vec3(.9,.5,.3) * pow(max(0., dot(d, normalize(vec3(.34,.5,-.8)))), 8.);
-      float f = f0 + (1. - f0) * pow(1. - max(0., dot(n, v)), 5.); return c * f * s * s; }`;
-  const SHADE = `
-    float ao = mix(1., texture2D(tAO, gl_FragCoord.xy / aoRes).r, aoOn);
-    reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= mix(1., ao, .4); reflectedLight.directSpecular *= ao;`;
+      sT = vec3(y + z, 0., x); sB = vec3(0., x + z, y); return vec2(dot(vPo, sT), dot(vPo, sB)); }`;
+  /* ---- atmospheric perspective: the farther away something is, the more smoke stands before it. Blue light is lost first, so distance turns red;
+     the smoke itself glows toward the dead sun and is cool away from it. The sky starts from the same colors, so far towers melt into it.
+     This takes the place of three.js's flat fog, in every material that has fog. fogNear: where it starts, fogFar: how thick it is. ---- */
+  const SMOKE = `
+    vec3 smoke(vec3 d) { float s = max(0., dot(normalize(vec3(d.x, 0., d.z) + .0001), vec3(.322, 0., -.947))); return mix(vec3(.034,.026,.038), vec3(.24,.066,.027), pow(.5 + .5 * dot(normalize(vec3(d.x, 0., d.z) + .0001), vec3(.322, 0., -.947)), 2.)) + vec3(.30,.09,.03) * pow(s, 14.); }`;
+  const C = T.ShaderChunk;
+  C.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogD;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\nvFogD = (vec4(mvPosition.xyz, 0.) * viewMatrix).xyz;\n#endif';
+  C.fog_pars_fragment = `#ifdef USE_FOG
+    uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec3 vFogD;` + SMOKE + `
+    vec3 haze(vec3 g, vec3 v) {
+      float L = length(v), y0 = abs(cameraPosition.y), dy = cameraPosition.y < 0. ? 0. : clamp(v.y, -70., 70.); vec3 d = v / L; const float A = .04; // thinner the higher you look
+      float mean = abs(dy) > .05 ? (exp(-A * y0) - exp(-A * (y0 + dy))) / (A * dy) : exp(-A * y0); vec3 keep = exp(-fogFar * max(0., L - fogNear) * mean * vec3(.74, 1., 1.3));
+      return pow(pow(max(g, 0.), vec3(2.2)) * keep + smoke(d) * (1. - keep), vec3(1. / 2.2)); }
+    #endif`;
+  C.fog_fragment = '#ifdef USE_FOG\ngl_FragColor.rgb = haze(gl_FragColor.rgb, vFogD);\n#endif';
+
+  /* ---- one lighting model for everything solid. Colors are painted by eye (sRGB); light is added up in linear numbers and turned back at the end.
+     Sun: GGX, from three.js. Sky: a rough mirror sees it blurred, and the split-sum fit says how much of it comes back. Lamps and fires: GGX again. ---- */
+  // The smoke overhead has holes. gap: how much sun comes through to a place; the same holes light the ground, the fighters and the air, so a beam ends in its own patch of light.
+  const SHAPE = `
+    float gap(vec3 p, float t) { vec2 q = (p.xz - p.y * vec2(.727, .591)) * 1.7; q += vec2(t * .21, t * .07); q += 1.3 * sin(q.yx * .31 + 1.7); float n = sin(q.x * .52 + q.y * .23) + sin(q.x * -.37 + q.y * .61 + 2.1) + .6 * sin(q.x * .93 - q.y * .71 + 4.); return smoothstep(.7, 1.7, n); }
+    float shape(vec3 q, vec4 s, float t) { // q: from the lamp to the place it lights
+      if (s.w > .5) { return pow(abs(dot(normalize(q), s.xyz)), s.w); }
+      if (s.w < -.5) { float a = atan(q.x, q.z) * 4. / 3.14159 + .5; return .12 + .88 * smoothstep(.12, .42, abs(fract(a) - .5) * 2.) * (.75 + .25 * sin(a * 7. + t * 1.3)); }
+      return 1.; }`;
+  const PBR = SHAPE + `
+    uniform float lampOn, time; uniform vec4 lampP[${LAMPS}], lampS[${LAMPS}]; uniform vec3 lampC[${LAMPS}];
+    vec3 toLin(vec3 c) { return pow(max(c, 0.), vec3(2.2)); } vec3 toEye(vec3 c) { return pow(max(c, 0.), vec3(1. / 2.2)); }
+    vec3 around(vec3 d, float r) { // the world a rough mirror sees: black roofs below, a band of fire along the horizon, cold smoke above
+      float w = .04 + r * .6, up = d.y; vec3 c = mix(vec3(.020,.017,.019), vec3(.20,.19,.25), smoothstep(-w, w, up)); c = mix(c, vec3(.155,.155,.205), smoothstep(.2 - w, .95 + w, up));
+      return c + vec3(1.15,.40,.13) * exp(-pow((up - .06) / (.10 + r * .36), 2.)) * (.35 + .65 * smoothstep(-.6, .8, -d.z)) * (1. - r * .5); }
+    vec3 envBRDF(vec3 f0, float r, float nv) { vec4 q = r * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; vec2 k = vec2(-1.04, 1.04) * a + q.zw; return f0 * k.x + k.y; }`;
+  const LINEAR = '\n vec3 dG = diffuseColor.rgb; diffuseColor.rgb = toLin(dG);';
+  // after three.js has added up the sun: hollows, the sky's reflection, the lamps. floor: how dark a hollow may get
+  const SHADE = (floor = 0) => `
+    float ao = ${floor.toFixed(2)} + ${(1 - floor).toFixed(2)} * mix(1., texture2D(tAO, gl_FragCoord.xy / aoRes).r, aoOn), nv = max(.001, dot(geometry.normal, geometry.viewDir)); vec3 iN = (vec4(geometry.normal, 0.) * viewMatrix).xyz, iV = (vec4(geometry.viewDir, 0.) * viewMatrix).xyz;
+    reflectedLight.indirectDiffuse *= ao * ao; vec3 wp = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz; float through = lampOn > .5 ? .84 + .46 * gap(wp, time) : 1.; reflectedLight.directDiffuse *= mix(1., ao, .35) * through; reflectedLight.directSpecular *= ao * through;
+    float hole = clamp(pow(nv + ao, exp2(-16. * material.roughness - 1.)) - 1. + ao, 0., 1.);
+    reflectedLight.indirectSpecular = around(reflect(-iV, iN), material.roughness) * envBRDF(material.specularColor, material.roughness, nv) * hole;
+    if (lampOn > .5) { float a2 = max(.0025, material.roughness * material.roughness); a2 *= a2;
+      for (int k = 0; k < ${LAMPS}; k++) { vec3 L = lampP[k].xyz - wp; float dd = dot(L, L), far = max(0., 1. - dd / (lampP[k].w * lampP[k].w)); if (far <= 0.) continue; float sh = shape(-L, lampS[k], time); L *= inversesqrt(dd);
+        vec3 e = lampC[k] * far * far * sh * max(0., dot(iN, L)) * 5. / (.8 + dd), H = normalize(L + iV); float nh = max(0., dot(iN, H)), q = nh * nh * (a2 - 1.) + 1.;
+        reflectedLight.directDiffuse += e * material.diffuseColor * mix(1., ao, .5); reflectedLight.directSpecular += e * material.specularColor * min(24., a2 / (q * q) * (.25 + .25 * material.roughness)) * ao; } }`;
   // Light that sinks in, spreads and comes back out: past the edge of the shadow, and through thin parts from behind. k says how much of it a surface lets in.
   const SINK = (k, tone, n) => `
     #if NUM_DIR_LIGHTS > 0
@@ -81,29 +127,29 @@
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, uniforms());
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aMat; varying vec3 vMat; varying vec3 vPo, vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat; vPo = position; vNo = normal;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform mat3 normalMatrix; uniform sampler2D tWater, tMirror; uniform float mirrorOn, under, time; varying vec3 vMat; varying vec3 vNo; vec3 sW; // puddle, damp, canal\n' + PARS)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform mat3 normalMatrix; uniform sampler2D tWater, tMirror; uniform float mirrorOn, under; varying vec3 vMat; varying vec3 vNo; vec3 sW; // puddle, damp, canal\n' + PARS + PBR)
         .replace('#include <color_fragment>', `#include <color_fragment>
           if (under > .5 && vPo.y < -.02) discard; // in the mirror, nothing hangs below the roofs
           vec3 no = normalize(vNo); vec2 q = facet(no); float flatUp = step(.9, no.y);
           vec4 g = texture2D(tGrit, q * .21), m = texture2D(tStreak, q * vec2(.42, .55)), far = texture2D(tGrit, q * .037 + .31), s = mix(g, m, max(0., vMat.y));
           float metal = max(0., vMat.y), calm = max(0., -vMat.y), stain = mix(far.a, g.a, .25), wet = smoothstep(.53, .60, far.a + (g.a - .5) * .25) * flatUp * (1. - metal);
-          sN = (s.xy * 2. - 1.) * mix(1., .25, wet) * mix(1., .6, calm) * smoothstep(110., 30., vViewPosition.z); sR = mix(s.b, .2, wet); sF = mix(mix(.04, .3, metal), .07, wet);
+          sN = (s.xy * 2. - 1.) * mix(1., .25, wet) * mix(1., .6, calm) * smoothstep(110., 30., vViewPosition.z); sR = mix(s.b, .2, wet); sF = metal;
           float bay = abs(abs(vPo.z + 26.) - 25.6), canal = step(abs(vPo.x), 1.5) * step(bay, 11.9) * smoothstep(-.12, -.2, vPo.y) * step(-1.7, vPo.y);
           sW = vec3(wet * (1. - calm * .55), flatUp * (1. - metal) * smoothstep(.40, .60, stain) * (1. - calm * .6), canal); diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.75,.95,.92), vec3(.30,.62,.60), clamp(-vPo.y / 1.3, 0., 1.)), canal);
-          diffuseColor.rgb *= mix(1., mix(.62 + s.a * .72, .78 + s.a * .38, calm) * mix(.78 + stain * .4, .88 + stain * .2, calm) * mix(1., mix(.72, .86, calm), wet), 1. - vMat.x);`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;')
+          diffuseColor.rgb *= mix(1., mix(.62 + s.a * .72, .78 + s.a * .38, calm) * mix(.78 + stain * .4, .88 + stain * .2, calm) * mix(1., mix(.66, .80, calm), wet), 1. - vMat.x);` + LINEAR)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sF * .85;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + normalMatrix * (sT * sN.x + sB * sN.y));')
-        .replace('#include <aomap_fragment>', SHADE + SINK('vMat.z', 'vec3(1.15,.8,.5)', 'normal') + `
+        .replace('#include <aomap_fragment>', SHADE() + SINK('vMat.z', 'vec3(1.15,.8,.5)', 'normal') + `
           { // caustics: two drifting copies of the net, bright only where both agree. The sun carries it sideways on the way down.
             vec2 c = vPo.xz - vPo.y * vec2(.73, .59); float net = min(texture2D(tWater, c * .23 + time * vec2(.017, .011)).b, texture2D(tWater, c.yx * .29 - time * vec2(.013, .019)).b);
             #if NUM_DIR_LIGHTS > 0
             reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.85,1.,.86) * net * (sW.z * 4.2 + sW.x * smoothstep(.56, .7, stain) * 1.6) * directLight.color * RECIPROCAL_PI;
             #endif
           }`)
-        .replace('#include <output_fragment>', `vec3 eye = normalize(vViewPosition); float fres = pow(1. - max(0., dot(normal, eye)), 4.);
-          vec3 glint = skyGlint(normal, eye, sR, sF) * ao, seen = texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + sN * mix(.05, .012, sW.x), mix(4., .6, sW.x)).rgb;
-          outgoingLight += mix(glint, seen * (sW.x * (.62 + .60 * fres) + sW.y * (1. - sW.x) * (.07 + .45 * fres)), mirrorOn * max(sW.x, sW.y));
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1. + hot * .7 * smoothstep(.7, 1., vMat.x)), vMat.x);\n#include <output_fragment>`);
+        .replace('#include <output_fragment>', `float f5 = pow(1. - nv, 5.), sees = max(sW.x, sW.y * .5) * mirrorOn; // standing water is a flat mirror; damp ground a blurred, weaker one
+          vec3 seen = toLin(texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + sN * mix(.045, .008, sW.x), mix(4., 0., sW.x)).rgb);
+          vec3 lin = totalDiffuse * (1. - .2 * sW.x * mirrorOn) + reflectedLight.directSpecular + mix(reflectedLight.indirectSpecular, seen * mix(.05 + .6 * f5, .42 + .58 * f5, sW.x) * mix(.6, 1., ao), sees);
+          outgoingLight = mix(toEye(lin), dG * (1. + hot * .7 * smoothstep(.7, 1., vMat.x)), vMat.x);\n#include <output_fragment>`);
     };
     return m;
   }
@@ -121,30 +167,21 @@
           #endif
           vRx = normalMatrix * ex; vRy = normalMatrix * ey;`)
         .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec3(aK.w, iAnim.w, aMt);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGl, vRx, vRy;' + PARS)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGl, vRx, vRy;' + PARS + PBR)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal);
           vec2 q = facet(vec3(dot(n0, rx), dot(n0, ry), dot(n0, rz)));
           vec4 s = mix(texture2D(tHide, q * 1.15), texture2D(tStreak, q * vec2(.9, 1.2)), vGl.z);
-          sN = (s.xy * 2. - 1.) * .9; sR = s.b; sF = mix(.045, .42, vGl.z);
-          diffuseColor.rgb *= mix(1., .68 + s.a * .64, 1. - vGl.x);`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;')
+          sN = (s.xy * 2. - 1.) * .9; sR = s.b; sF = vGl.z;
+          diffuseColor.rgb *= mix(1., .68 + s.a * .64, 1. - vGl.x);` + LINEAR)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sF * .8;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(rx, ry, rz) * (sT * sN.x + sB * sN.y));')
-        .replace('#include <aomap_fragment>', SHADE.replace('float ao = mix(1.,', 'float ao = .25 + .75 * mix(1.,') + SINK('(1. - vGl.z) * (1. - vGl.x)', 'vec3(1.35,.62,.45)', 'n0'))
-        .replace('#include <output_fragment>', `vec3 v = normalize(vViewPosition); float rim = pow(1. - abs(dot(v, n0)), 2.8); // Fresnel light: surfaces seen edge on catch the burning sky behind them, or the cold smoke on the other side
-          vec3 back = mix(vec3(.20,.25,.34), vec3(1.05,.50,.24), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz))));
-          outgoingLight += (diffuseColor.rgb * .45 + back * .55) * rim * mix(.6, 1., ao) + skyGlint(normal, v, sR, sF) * mix(vec3(1.), diffuseColor.rgb * 1.6, vGl.z) * ao;
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * .55 * smoothstep(.7, 1., vGl.x)), vGl.x); outgoingLight = mix(outgoingLight, vec3(1.,.97,.9), vGl.y * .42);\n#include <output_fragment>`);
+        .replace('#include <aomap_fragment>', SHADE(0.25) + SINK('(1. - vGl.z) * (1. - vGl.x)', 'vec3(1.35,.62,.45)', 'n0'))
+        .replace('#include <output_fragment>', `outgoingLight = toEye(outgoingLight + diffuseColor.rgb * .25 * pow(1. - abs(dot(geometry.viewDir, n0)), 2.8));
+          outgoingLight = mix(outgoingLight, dG * (1.15 + hot * .55 * smoothstep(.7, 1., vGl.x)), vGl.x); outgoingLight = mix(outgoingLight, vec3(1.,.97,.9), vGl.y * .42);\n#include <output_fragment>`);
     };
     return m;
   }
-  const FORGE = `
-          // What the metal sees: black roofs below, a band of fire along the horizon, cold smoke above, and the low sun.
-          vec3 forge(vec3 n, vec3 v, float r) {
-            vec3 d = (vec4(reflect(-v, n), 0.) * viewMatrix).xyz; float w = .04 + r * .55, up = d.y;
-            vec3 c = mix(vec3(.05,.045,.055), vec3(.34,.33,.40), smoothstep(-w, w, up)); c = mix(c, vec3(.17,.18,.25), smoothstep(.25 - w, .95 + w, up));
-            c += vec3(1.05,.50,.20) * exp(-pow((up - .06) / (.10 + r * .34), 2.)) * (.45 + .55 * smoothstep(-.5, .8, -d.z)) * (1. - r * .45);
-            return c + vec3(1.5,1.1,.75) * pow(max(0., dot(d, normalize(vec3(8.,11.,6.5)))), mix(90., 5., sqrt(r))) * (1. - r * .8); }`;
   // The robots: hard metal and paint. aMt.x says what a part is made of (0 rubber, 1 paint, 2 bare steel, 3 polished), plus .4 on cut edges, where the paint chips off first.
   function robot(RIG) {
     const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
@@ -158,7 +195,7 @@
           #endif
           vRx = normalMatrix * ex; vRy = normalMatrix * ey; vGl.w = abs((modelMatrix * instanceMatrix * vec4(rigP, 1.)).z + 26.) - 15.; // how far out of the tollgate`)
         .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec4(aK.w, iAnim.w, aMt.x, 0.);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGl; varying vec3 vRx, vRy; float sM;' + PARS + `` + FORGE)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGl; varying vec3 vRx, vRy; float sM;' + PARS + PBR)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal), no = vec3(dot(n0, rx), dot(n0, ry), dot(n0, rz)); vec2 q = facet(no);
           float kind = floor(vGl.z + .05), cut = step(.2, vGl.z - kind), paint = step(abs(kind - 1.), .5), steel = step(abs(kind - 2.), .5), slick = step(2.5, kind), lum = dot(diffuseColor.rgb, vec3(.33));
@@ -169,15 +206,13 @@
           diffuseColor.rgb *= mix(1., .9 + (fine.a - .5) * .3 + (st.a - .5) * mix(.12, .7, steel), 1. - vGl.x); diffuseColor.rgb = mix(diffuseColor.rgb, bare, chip * .9);
           diffuseColor.rgb = mix(diffuseColor.rgb * mix(1., 1.3, paint * (1. - vGl.x)), vec3(.15,.12,.10), grime); // soot, mud and what drips down
           sM = max(max(steel * .8, chip * .7), slick * smoothstep(.2, .5, lum)) * (1. - grime * .7); sN = ((st.xy * 2. - 1.).yx * mix(.05, .3, steel) + (fine.xy * 2. - 1.) * (.10 + chip * .4) + (gr.xy * 2. - 1.) * .10) * (1. - slick);
-          sR = clamp(mix(mix(mix(.95, .42, paint), .36, steel), .10, slick) + ((fine.b - .7) * .35 + grime * .45) * (1. - slick) - chip * .06, .08, 1.); sF = mix(.045, .75, sM);`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sM * .75;')
+          sR = clamp(mix(mix(mix(.95, .42, paint), .36, steel), .10, slick) + ((fine.b - .7) * .35 + grime * .45) * (1. - slick) - chip * .06, .08, 1.);` + LINEAR)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sM * .92;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(rx, ry, rz) * (sT * sN.x + sB * sN.y));')
-        .replace('#include <aomap_fragment>', SHADE.replace('float ao = mix(1.,', 'float ao = .15 + .85 * mix(1.,'))
-        .replace('#include <output_fragment>', `vec3 v = normalize(vViewPosition); float gz = 1. - max(0., dot(v, normal)), f5 = gz * gz * gz * gz * gz, rim = pow(1. - abs(dot(v, n0)), 3.);
-          vec3 F = mix(vec3(sF), diffuseColor.rgb * 1.5, sM); F += (1. - F) * f5 * (1. - sR * .7);
-          vec3 back = mix(vec3(.16,.21,.30), vec3(.95,.44,.20), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz))));
-          outgoingLight += forge(normal, v, sR) * F * mix(.35, 1., ao) + back * rim * .5 * mix(.5, 1., ao);
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * 1.1), vGl.x); outgoingLight = mix(outgoingLight * (1. + vGl.y * .3), vec3(1.,.97,.9), vGl.y * .07); // a hit lights the metal up without hiding it
+        .replace('#include <aomap_fragment>', SHADE(0.15))
+        .replace('#include <output_fragment>', `vec3 back = mix(vec3(.02,.035,.075), vec3(.85,.16,.03), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz)))); // light from behind catches the edges
+          outgoingLight = toEye(outgoingLight + back * pow(1. - abs(dot(geometry.viewDir, n0)), 3.) * .5 * ao);
+          outgoingLight = mix(outgoingLight, dG * (1.15 + hot * 1.1), vGl.x); outgoingLight = mix(outgoingLight * (1. + vGl.y * .3), vec3(1.,.97,.9), vGl.y * .07); // a hit lights the metal up without hiding it
           outgoingLight = mix(vec3(.09,.02,.02), outgoingLight, smoothstep(-.7, .5, vGl.w)); // they come out of the dark behind the tollgate\n#include <output_fragment>`);
     };
     return m;
@@ -196,7 +231,7 @@
           #endif
           vRx = normalMatrix * ex; vRy = normalMatrix * ey;`)
         .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(color.rgb, iTint.rgb * color.rgb, aM.z); vM = vec4(aM.x, aM.y, iAnim.w - 2. * floor(iAnim.w * .5), 0.);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vM; varying vec3 vNo, vRx, vRy; float sM, sS, sW;' + PARS + FORGE)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vM; varying vec3 vNo, vRx, vRy; float sM, sS, sW;' + PARS + PBR)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal), no = normalize(vNo); vec2 q = facet(no); float near = smoothstep(1.7, .9, vViewPosition.z);
           float kind = floor(vM.x + .05), cut = step(.2, vM.x - kind), skin = step(kind, .5), cloth = step(abs(kind - 1.), .5), hide = step(abs(kind - 2.), .5), metal = step(abs(kind - 3.), .5), glass = step(abs(kind - 4.), .5), wax = step(abs(kind - 5.), .5), wood = step(5.5, kind);
@@ -206,15 +241,13 @@
           diffuseColor.rgb *= mix(1., .95 + (h.a - .5) * (skin * .22 + hide * .7 + cloth * .10 + wax * .2 + wood * .3) + (g.a - .5) * .34 * cloth + (st.a - .5) * (metal * .35 + wood * .9) + (fine.a - .5) * .16 + weave * .07, 1. - vM.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.60,.58,.56), chip * .7);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13,.095,.075), dirt); sM = metal * (1. - dirt * .7); sS = (skin + wax * 1.25 + cloth * .22) * (1. - vM.y);
           sN = (h.xy * 2. - 1.) * (skin * .07 + hide * .42 + wax * .06) + (g.xy * 2. - 1.) * cloth * .28 + (fine.xy * 2. - 1.) * (.10 + metal * .12) * (1. - glass) + (st.xy * 2. - 1.).yx * (metal * .16 + wood * .6) + vec2(cos(th.x), cos(th.y)) * .22 * near * cloth;
-          sR = clamp(skin * .50 + cloth * .92 + hide * .42 + metal * .34 + glass * .08 + wax * .36 + wood * .7 + (fine.b - .7) * .3 * (1. - glass) + dirt * .4, .06, 1.); sF = mix(.04, .72, sM) + glass * .10; sW = glass;`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sM * .7;')
+          sR = clamp(skin * .50 + cloth * .92 + hide * .42 + metal * .34 + glass * .08 + wax * .36 + wood * .7 + (fine.b - .7) * .3 * (1. - glass) + dirt * .4, .06, 1.); sW = glass;` + LINEAR)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sM * .92;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + mat3(rx, ry, rz) * (sT * sN.x + sB * sN.y));')
-        .replace('#include <aomap_fragment>', SHADE.replace('float ao = mix(1.,', 'float ao = .2 + .8 * mix(1.,') + SINK('sS', 'vec3(1.35,.62,.45)', 'n0'))
-        .replace('#include <output_fragment>', `vec3 v = normalize(vViewPosition); float gz = 1. - max(0., dot(v, normal)), f5 = gz * gz * gz * gz * gz, rim = pow(1. - abs(dot(v, n0)), 2.8);
-          vec3 F = mix(vec3(sF), diffuseColor.rgb * 1.5, sM); F += (1. - F) * f5 * (1. - sR * .8);
-          vec3 back = mix(vec3(.18,.23,.32), vec3(1.05,.50,.24), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz))));
-          outgoingLight += forge(normal, v, sR) * F * mix(.35, 1., ao) + (diffuseColor.rgb * .5 + back * .42) * rim * mix(.5, 1., ao) * (1. - sM * .5) + diffuseColor.rgb * sW * .22;
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * (1.15 + hot * .75 * smoothstep(.7, 1., vM.y)), vM.y); outgoingLight = mix(outgoingLight * (1.14 + vM.z * .35), vec3(1.,.97,.9), vM.z * .16);\n#include <output_fragment>`);
+        .replace('#include <aomap_fragment>', SHADE(0.2) + SINK('sS', 'vec3(1.35,.62,.45)', 'n0'))
+        .replace('#include <output_fragment>', `vec3 back = mix(vec3(.025,.045,.09), vec3(.95,.20,.04), smoothstep(-.25, .65, dot(n0, normalize((viewMatrix * vec4(.45, .55, -1., 0.)).xyz)))); // light from behind catches the edges
+          outgoingLight = toEye(outgoingLight + (diffuseColor.rgb * .6 + back * .45) * pow(1. - abs(dot(geometry.viewDir, n0)), 2.8) * mix(.5, 1., ao) + diffuseColor.rgb * sW * .12);
+          outgoingLight = mix(outgoingLight, dG * (1.15 + hot * .75 * smoothstep(.7, 1., vM.y)), vM.y); outgoingLight = mix(outgoingLight * (1. + vM.z * .35), vec3(1.,.97,.9), vM.z * .16);\n#include <output_fragment>`);
     };
     m.customProgramCacheKey = () => rigKey(RIG);
     return m;
@@ -229,11 +262,11 @@
       vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
       fragmentShader: `varying vec3 w; uniform sampler2D tWater, tMirror; uniform float mirrorOn, time; uniform vec2 aoRes;
         void main() {
-          vec2 a = texture2D(tWater, w.xz * .17 + time * vec2(.012, .02)).rg + texture2D(tWater, w.zx * .31 - time * vec2(.021, .009)).rg - 1.; vec3 n = normalize(vec3(a.x * .5, 1., a.y * .5)), v = normalize(cameraPosition - w);
-          float f = .24 + .76 * pow(1. - max(0., dot(n, v)), 4.); vec3 sky = mix(vec3(.16,.12,.13), vec3(.46,.24,.17), pow(1. - max(0., v.y), 2.));
-          vec3 seen = mix(sky, texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + a * .045).rgb, mirrorOn);
-          float spark = pow(max(0., dot(n, normalize(v + vec3(.53,.73,.43)))), 220.) * 1.6;
-          gl_FragColor = vec4(seen * f * 1.5 + vec3(.012,.035,.034) + vec3(1.,.78,.55) * spark, min(1., .16 + f));
+          vec2 a = texture2D(tWater, w.xz * .17 + time * vec2(.012, .02)).rg + texture2D(tWater, w.zx * .31 - time * vec2(.021, .009)).rg - 1.; vec3 n = normalize(vec3(a.x * .34, 1., a.y * .34)), v = normalize(cameraPosition - w);
+          float f = .46 + .54 * pow(1. - max(0., dot(n, v)), 5.); vec3 sky = mix(vec3(.030,.026,.034), vec3(.20,.05,.022), pow(1. - max(0., v.y), 2.));
+          vec3 seen = mix(sky, pow(texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + a * vec2(.022, .036)).rgb, vec3(2.2)), mirrorOn);
+          float spark = pow(max(0., dot(n, normalize(v + vec3(.53,.73,.43)))), 320.) * 3.;
+          vec3 c = pow(seen * f * 1.7 + vec3(.0020,.0095,.0088) + vec3(1.,.72,.45) * spark, vec3(1. / 2.2)); gl_FragColor = vec4(c, min(1., .22 + f));
         }` });
   }
   // Fire: upright cards that turn to the camera. Noise climbs through a flame shape; the core is far brighter than white, so it glows.
@@ -251,7 +284,7 @@
   // Depth only, for the shadow map and for ambient occlusion. Figures need their own so shadows walk and swing with them.
   const plainDepth = () => new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking });
   function figureDepth(RIG) {
-    const m = plainDepth(); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + RIG).replace('#include <begin_vertex>', 'vec3 transformed = position, rigN = vec3(0.,1.,0.); rig(transformed, rigN);'); }; return m;
+    const m = plainDepth(); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + RIG).replace('#include <begin_vertex>', 'vec3 transformed = position, rigN = vec3(0.,1.,0.); rig(transformed, rigN);'); }; m.customProgramCacheKey = () => rigKey(RIG); return m; // without its own key a robot could get the pump's joints
   }
 
   /* ---- ambient occlusion: draw depth small, look around each point for things close by, blur, and hand it to the surfaces ---- */
@@ -291,5 +324,5 @@
     off() { uniforms().aoOn.value = 0; }
   }
 
-  root.Surface = { maps, city, water, fire, figure, robot, living, livingDepth, figureDepth, plainDepth, Occlusion, uniforms };
+  root.Surface = { maps, city, water, fire, figure, robot, living, livingDepth, figureDepth, plainDepth, Occlusion, uniforms, lamps, LAMPS, SHAPE, SMOKE };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
