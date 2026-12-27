@@ -270,7 +270,7 @@
       rig0(p, n); lean(p, n); float t = iTint.x - aS.w; if (t <= 0.) return;
       vec3 c = aC.xyz, m = vec3(0., 1.25, .1), k = vec3(0., 1., 0.); rig0(c, k); lean(c, k); k = vec3(0., 1., 0.); lean(m, k);
       vec3 d = normalize(c - m + vec3(aS.x - .5, .2, aS.y - .5) * .7); float rest = .05 + .09 * aS.x; const float G = 9.8;
-      vec3 v = vec3(d.x * (1.1 + 2.3 * aS.y), 1.3 + 2.6 * aS.x + 1.6 * max(0., d.y), d.z * (1.1 + 2.3 * aS.y)) * aC.w;
+      vec3 v = vec3(d.x * (1.1 + 2.3 * aS.y), 1.3 + 2.6 * aS.x + 1.6 * max(0., d.y), d.z * (1.1 + 2.3 * aS.y)) * aC.w; if (v.z > 0.) v.z *= .4; /* not into the camera */
       float land = (v.y + sqrt(v.y * v.y + 2. * G * max(0., c.y - rest))) / G, u = min(t, land), after = max(0., t - land), hop = (.22 + .12 * aS.y) * abs(v.y - G * land), q = min(after, 2. * hop / G);
       vec3 to = vec3(c.x + v.x * (u + .16 * (1. - exp(-3.5 * after))), max(rest, c.y + v.y * u - .5 * G * u * u) + hop * q - .5 * G * q * q, c.z + v.z * (u + .16 * (1. - exp(-3.5 * after))));
       vec3 a = normalize(vec3(aS.y - .5, .35 * (aS.x - .5), .5 - aS.x) + .001); float turn = (4. + 9. * fract(aS.x * 7.3)) * (u + .10 * (1. - exp(-4. * after)));
