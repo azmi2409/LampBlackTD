@@ -23,8 +23,14 @@
     G = window.Lampblack; box = $('online');
     net = new Net(URL_, { get: () => get(KEEP, TAB), set: v => set(KEEP, v, TAB) }, {
       card: c => { busy = false; wait = null; set(QUEUE, null, TAB); claim(scope({ mode: c.mode, room: c.id, you: c.you })); if (c.on) return; note = ''; if (!playing()) show(); },
-      credentials: m => { account = { id: m.id, key: m.key, name: m.name }; set(ACCOUNT, account); credentials = { recovery: m.recovery }; recoverText = ''; busy = false; screen = ''; note = ''; if (channel) channel.postMessage({ k: 'credentials', id: m.id }); show(); },
-      account: m => { account = { ...account, id: m.id, name: m.name }; set(ACCOUNT, account); if (!net.queued) busy = false; },
+      credentials: m => {
+        account = { id: m.id, key: m.key, name: m.name }; set(ACCOUNT, account); credentials = { recovery: m.recovery };
+        recoverText = ''; busy = false; screen = ''; note = '';
+        if (get(ACCOUNT)?.key !== account.key) note = 'This browser could not save your sign-in key. Keep the code to recover after leaving.';
+        else if (channel) channel.postMessage({ k: 'credentials', id: m.id });
+        show();
+      },
+      account: m => { account = { ...net.identity, name: m.name }; set(ACCOUNT, account); if (!net.queued) busy = false; },
       waiting: m => { wait = { seconds: m.seconds, offer: m.offer, at: Date.now() }; busy = false; screen = ''; note = ''; show(); },
       cancelled: () => { wait = null; owns = ''; set(QUEUE, null, TAB); busy = false; note = 'Search cancelled.'; show(); },
       deleted: () => { if (channel && account) channel.postMessage({ k: 'deleted', id: account.id }); account = null; credentials = null; owns = ''; set(ACCOUNT, null); set(KEEP, null, TAB); screen = ''; busy = false; deleteConfirm = false; note = 'Guest account deleted. Its name and credentials can no longer be used.'; show(); },
@@ -39,7 +45,9 @@
         const m = e.data;
         if (m && (m.k === 'credentials' || m.k === 'deleted')) {
           if (account && account.id === m.id && owns === `account:${m.id}`) { net.leave(false); owns = ''; wait = null; busy = false; if (playing()) stop(); }
-          account = get(ACCOUNT); credentials = null; if (!box.hidden) show();
+          account = get(ACCOUNT); credentials = null; set(QUEUE, null, TAB);
+          if (!net.card && !net.queued) { net.leave(false); net.identity = account; }
+          if (!box.hidden) show();
         }
         if (m && m.k === 'probe' && owns && m.scope === owns) channel.postMessage({ k: 'owned', owner, to: m.owner });
         if (m && ((m.k === 'claim' && m.owner !== owner && owns && m.scope === owns) || (m.k === 'owned' && m.to === owner))) {
@@ -87,7 +95,7 @@
       <div class="acts">${btn('id="closeB" class="plain"', 'Main menu')}</div>`;
     else {
       const host = c.host === c.you, here = c.seats.filter(s => s.here).length, seat = i => { const s = c.seats[i], own = i === c.you;
-        return s.on ? `<li class="${own ? 'own' : ''}${s.here ? '' : ' off'}"><canvas width="88" height="88" data-pic="${face(s.people)}"></canvas><span><b>${Match.plain(s.name)}</b><small>${s.here ? `${(KIN[s.people] || KIN.night).kin}${own ? ', you' : i === c.host ? ', host' : ''}` : 'Reconnecting…'}</small></span></li>`
+        return s.on ? `<li class="${own ? 'own' : ''}${s.here ? '' : ' off'}"><canvas width="88" height="88" data-pic="${face(s.people)}"></canvas><span><b>${escape(Match.plain(s.name))}</b><small>${s.here ? `${(KIN[s.people] || KIN.night).kin}${own ? ', you' : i === c.host ? ', host' : ''}` : 'Reconnecting…'}</small></span></li>`
           : `<li class="free">${btn(`data-sit="${i}"`, `<b>Sit here</b><small>Or a computer player</small>`)}</li>`; };
       const side = (t, name) => `<section><h3>${name}</h3><ul>${seat(t * 2)}${seat(t * 2 + 1)}</ul></section>`, mine = c.you >> 1;
       box.innerHTML = `<div class="code"><div><small>Room code</small><strong id="roomId">${c.id}</strong></div>${btn('id="shareB"', navigator.share ? 'Send link' : 'Copy link')}</div>
@@ -95,7 +103,7 @@
         <div class="sides">${side(mine, 'Your side')}${side(1 - mine, 'Rivals')}</div>
         <div id="roomKin" role="radiogroup" aria-label="Your people">${Object.entries(KIN).map(([k, v]) => btn(`role="radio" data-kin="${k}" aria-checked="${c.seats[c.you].people === k}"`, v.kin)).join('')}</div>
         <div id="roomLen" role="radiogroup" aria-label="Match length">${[[15, 'Quick', '17–20 minutes'], [25, 'Full', '30 minutes']].map(([n, t, m]) => btn(`role="radio" data-len="${n}" aria-checked="${c.waves === n}" ${host ? '' : 'disabled'}`, `${t} · ${n} waves<small>About ${m}</small>`)).join('')}</div>
-        <div class="acts">${btn(`id="goB" class="big" ${host && here > 1 ? '' : 'disabled'}`, here < 2 ? 'Waiting for a friend…' : host ? 'Start match' : `Waiting for ${Match.plain(c.seats[c.host] ? c.seats[c.host].name : '')} to start`)}${btn('id="outB" class="plain"', 'Leave')}</div>`;
+        <div class="acts">${btn(`id="goB" class="big" ${host && here > 1 ? '' : 'disabled'}`, here < 2 ? 'Waiting for a friend…' : host ? 'Start match' : `Waiting for ${escape(Match.plain(c.seats[c.host] ? c.seats[c.host].name : ''))} to start`)}${btn('id="outB" class="plain"', 'Leave')}</div>`;
       G.paintAll(box);
     }
     if (focus && $(focus) && !$(focus).disabled) { $(focus).focus(); if ($(focus).setSelectionRange) $(focus).setSelectionRange(99, 99); }
@@ -110,14 +118,15 @@
     const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset; Sound.play('tap');
     if (b.id === 'credentialsDoneB') { credentials = null; note = ''; show(); }
     else if (b.id === 'copyRecoveryB') {
-      navigator.clipboard?.writeText(credentials.recovery).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Select the code to copy'; });
-      if (!navigator.clipboard) b.textContent = 'Select the code to copy';
+      const select = () => { b.textContent = 'Select the code to copy'; if ($('recoveryCode')) window.getSelection()?.selectAllChildren($('recoveryCode')); };
+      if (navigator.clipboard) navigator.clipboard.writeText(credentials.recovery).then(() => { b.textContent = 'Copied'; }, select);
+      else select();
     }
     else if (b.id === 'accountB') { screen = 'account'; deleteConfirm = false; note = ''; show(); }
     else if (b.id === 'onlineBackB') { if (busy) net.leave(); busy = false; screen = ''; recoverText = ''; note = ''; show(); }
     else if (b.id === 'deleteB') { deleteConfirm = true; show(); }
     else if (b.id === 'deleteConfirmB') { claim(`account:${account.id}`); busy = true; note = ''; net.deleteAccount(); show(); }
-    else if (b.id === 'queueB') { account = get(ACCOUNT); if (!account) { show(); return; } claim(`account:${account.id}`); set(QUEUE, { people: G.pref.people }, TAB); busy = true; note = ''; if (!net.identity || net.identity.id !== account.id || net.identity.key !== account.key) net.auth(account); net.queue(G.pref.people); show(); }
+    else if (b.id === 'queueB') { claim(`account:${account.id}`); set(QUEUE, { people: G.pref.people }, TAB); busy = true; note = ''; if (!net.identity || net.identity.id !== account.id || net.identity.key !== account.key) net.auth(account); net.queue(G.pref.people); show(); }
     else if (b.id === 'cancelB') { busy = true; note = 'Leaving search…'; net.cancel(); show(); }
     else if (b.id === 'acceptBotsB') { busy = true; note = 'Starting match…'; net.acceptBots(); show(); }
     else if (b.id === 'waitMoreB') { net.waitMore(); if (wait) wait.offer = false; show(); }
