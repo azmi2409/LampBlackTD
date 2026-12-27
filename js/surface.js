@@ -110,7 +110,7 @@
     float hole = clamp(pow(nv + ao, exp2(-16. * material.roughness - 1.)) - 1. + ao, 0., 1.);
     reflectedLight.indirectSpecular = around(reflect(-iV, iN), material.roughness) * envBRDF(material.specularColor, material.roughness, nv) * hole;
     if (lampOn > .5) { float a2 = max(.0025, material.roughness * material.roughness); a2 *= a2;
-      for (int k = 0; k < ${LAMPS}; k++) { vec3 L = lampP[k].xyz - wp; float dd = dot(L, L), far = max(0., 1. - dd / (lampP[k].w * lampP[k].w)); if (far <= 0.) continue; float sh = shape(-L, lampS[k], time); L *= inversesqrt(dd);
+      for (int k = 0; k < 5; k++) { vec3 L = lampP[k].xyz - wp; float dd = dot(L, L), far = max(0., 1. - dd / (lampP[k].w * lampP[k].w)); if (far <= 0.) continue; float sh = shape(-L, lampS[k], time); L *= inversesqrt(dd);
         vec3 e = lampC[k] * far * far * sh * max(0., dot(iN, L)) * 5. / (.8 + dd), H = normalize(L + iV); float nh = max(0., dot(iN, H)), q = nh * nh * (a2 - 1.) + 1.;
         reflectedLight.directDiffuse += e * material.diffuseColor * mix(1., ao, .5); reflectedLight.directSpecular += e * material.specularColor * min(24., a2 / (q * q) * (.25 + .25 * material.roughness)) * ao; } }`;
   // Light that sinks in, spreads and comes back out: past the edge of the shadow, and through thin parts from behind. k says how much of it a surface lets in.
