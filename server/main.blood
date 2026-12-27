@@ -19,11 +19,11 @@ const MAX_MISSES: u64 = 10u64
 enum Phase { Free, Hello, Open }
 
 struct Conn { rx: std.bytes.Bytes, tx: std.bytes.Bytes, off: u64 = 0, phase: Phase = Phase.Free, heard: u64 = 0, ws: WsPeer, want: bool = false, shut: bool = false, dead: bool = false, second: u64 = 0, count: u64 = 0, misses: u64 = 0,
-    addr: str = "", nonce: str = "", user: Identity = Identity {} }
+    addr: str = "", nonce: str = "", user: Identity = Identity {}, board_at: u64 = 0 }
 
 struct Stats { bad: u64 = 0, ticks: u64 = 0, late_max: u64 = 0, moves: u64 = 0, splits: u64 = 0 }
 
-struct Net { fds: Vec<Option<std.os.Fd>>, conns: Vec<Conn>, free: Vec<u64>, poller: std.sys.Poller, limits: Limits = Limits { buckets: [] } }
+struct Net { fds: Vec<Option<std.os.Fd>>, conns: Vec<Conn>, free: Vec<u64>, poller: std.sys.Poller, limits: Limits = Limits { buckets: [] }, board: Board = Board {}, version: i64 = -1 }
 
 priv fn soft(e: std.sys.IoError) -> bool {
     if e.kind is std.sys.IoKind.WouldBlock { return true }
@@ -98,13 +98,27 @@ priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats
     w.rows.clear()
     // Commit before retiring logs or sending done. A crash between these steps is safe:
     // startup checks the persisted match ID, not its reusable five-character code.
-    for outcome in w.results { save_result(outcome)? }
+    for outcome in w.results {
+        save_result(outcome)?
+        if outcome.mode == "ranked" {
+            net.board.top = ""
+            let bytes = std.sys.Fs.read(log_path(dir, outcome.room))?
+            let raw = std.bytes.to_str(bytes.view_of()) catch { std.Malformed { .. } => fail sql.Error.Internal }
+            archive(dir, raw, outcome)?
+        }
+    }
     w.results.clear()
     for id in w.drop { std.sys.Fs.remove(log_path(dir, id))? }
     w.drop.clear()
     for id in w.keep { st.splits += 1; std.sys.Fs.rename(log_path(dir, id), "$dir/$id-$now.split")? }
     w.keep.clear()
-    for o in w.out { queue(mut net, o.slot, frame_text(o.text).view_of()) }
+    for o in w.out {
+        if o.game == "" { queue(mut net, o.slot, frame_text(o.text).view_of()) }
+        else if net.conns[o.slot].user.id == o.player {
+            let reply = terminal(o.game, o.player)?
+            if reply != "" { queue(mut net, o.slot, frame_text(reply).view_of()) }
+        }
+    }
     for o in w.out { if o.slot < net.conns.len() && !(net.conns[o.slot].phase is Phase.Free) { flush(mut net, o.slot) } }
     w.out.clear()
 }
@@ -181,8 +195,38 @@ priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st:
         }
         net.conns[slot].user = if reply.revoke && msg.k == "delete" { Identity {} } else { reply.who.clone() }
         queue(mut net, slot, frame_text(reply.text).view_of())
+        if msg.k == "delete" && reply.revoke { net.board.top = "" }
+        else if reply.who.id != 0 { queue(mut net, slot, frame_text(rating_text(reply.who.id)?).view_of()) }
         challenge(mut net, slot)?
         return
+    }
+    let id = net.conns[slot].user.id
+    if msg.k == "leaderboard" {
+        if id == 0 { no(mut w, slot, "invalid"); return }
+        if now < net.conns[slot].board_at { no(mut w, slot, "limited"); return }
+        net.conns[slot].board_at = now + 2 * SECOND
+        let version = ladder_version()?
+        let board = leaderboard(mut net.board, id, version)?
+        say(mut w, slot, board)
+        return
+    }
+    if msg.k == "back" && id != 0 && word(msg.game, 32) {
+        let reply = terminal(msg.game, id)?
+        if reply != "" { say(mut w, slot, reply); return }
+    }
+    if msg.k == "queue" {
+        msg.mmr = 1000
+        msg.limits = []
+        if msg.mode == "ranked" && id != 0 {
+            let p = profile(id)?
+            if p.blocked || p.paused {
+                let playing = false
+                for room in w.rooms { if room.on && queued(room.mode) { for seat in room.seats { if seat.player == id { playing = true } } } }
+                if !playing { no(mut w, slot, if p.blocked { "rankedBlocked" } else { "rankedPaused" }); return }
+            }
+            msg.mmr = p.mmr
+            msg.limits = capped_rivals(id, w.wall, now)?
+        } else if msg.mode != "queue" { no(mut w, slot, "invalid"); return }
     }
     let dice: Vec<u8> = if msg.k == "new" || msg.k == "join" || msg.k == "go" || msg.k == "queue" { std.sys.Random.bytes(24)? } else if msg.k == "acceptBots" { std.sys.Random.bytes(48)? } else { [] }
     if !w.handle(slot, msg, now, dice.view_of(), net.conns[slot].user, net.conns[slot].nonce) { net.conns[slot].dead = true; st.bad += 1 }
@@ -224,6 +268,7 @@ priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs, sql.Db
         if split { continue }
         if pending_result(raw) is .Some(outcome) {
             save_result(outcome)?
+            if outcome.mode == "ranked" { archive(dir, raw, outcome)? }
             if outcome.status == "split" { std.sys.Fs.rename(path, "$dir/${outcome.room}-$now.split")? }
             else { std.sys.Fs.remove(path)? }
             continue
@@ -247,6 +292,7 @@ priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs, sql.Db
         // The last row may have been cut off; what follows starts on a row of its own.
         let id = w.rooms[w.rooms.len() - 1].id.clone()
         w.rows.push(Row { id: move id, text: "" })
+        if w.rooms[r].mode == "ranked" && w.rooms[r].split > 0 { mismatch(mut w, r) }
     }
 }
 
@@ -254,7 +300,13 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.os.Libc, sql.Db, sql.sqlite.Sqlite } fails { std.sys.IoError, std.os.Errno, sql.Error }
 {
     let w = World.new()
+    w.wall = std.sys.Clock.wall().ns.to_u64() / SECOND
+    let folder = "$dir/ranked"
+    if !std.sys.Fs.exists(folder)? { std.sys.Fs.create_dir_mode(folder, 448u32)? }
+    let info = std.sys.Fs.lstat(folder)?
+    if !(info.kind is .Dir) || (info.mode & 63u16) != 0 { fail sql.Error.Usage }
     restore_all(mut w, dir, std.sys.Clock.now())?
+    prune(dir, w.wall)?
     let bind = if any { 0u32 } else { 0x7f00_0001u32 }
     let listener = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(bind), port), std.sys.ListenOptions { backlog: 4096 })?
     defer std.sys.Net.close_quiet(move listener)
@@ -269,6 +321,7 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
     let due = std.sys.Clock.now() + step
     let greet = std.sys.Clock.now() + HI_NS
     let sweep = greet + 55 * SECOND
+    let expiry = greet + 3600 * SECOND
     while true {
         let before = std.sys.Clock.now()
         let _ = std.sys.Poll.wait(mut net.poller, mut events, .Some(if due > before { due - before } else { 0 }))?
@@ -321,19 +374,16 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
             if !(net.conns[slot].phase is Phase.Free) { flush(mut net, slot) }
         }
         let clock = std.sys.Clock.now()
-        if clock >= due {
+        let ticking = clock >= due
+        if ticking {
             let late = clock - due
             st.ticks += 1
             if late > st.late_max { st.late_max = late }
             // After a long stop the clock moves on from here; it never races to catch up.
             due = if late > 1_000_000_000 { clock + step } else { due + step }
             w.tick(clock, grace)
-            if w.queue.tickets.len() > 0 {
-                w.queue.advance(clock, mut w.out)
-                let group = w.queue.pick(clock)
-                if group.len() > 0 { w.start_group(group, std.sys.Random.bytes((group.len() + 1) * 24)?.view_of()) }
-            }
         }
+        if clock >= expiry { expiry = clock + 3600 * SECOND; prune(dir, w.wall)? }
         if clock >= sweep {
             sweep = clock + 60 * SECOND
             net.limits.expire(clock)
@@ -354,6 +404,17 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
             let stale = (net.conns[slot].phase is Phase.Hello && quiet > HELLO_NS) || (net.conns[slot].phase is Phase.Open && quiet > SILENT_NS)
             if net.conns[slot].dead || stale { drop_conn(mut net, mut w, slot, clock) }
         }
+        if ticking && w.queue.tickets.len() > 0 {
+            w.queue.advance(clock, mut w.out)
+            let group = w.queue.pick(clock)
+            if group.len() > 0 {
+                let version = ladder_version()?
+                if group[0].mode == "ranked" && net.version != version {
+                    refresh_queue(mut w, clock)?
+                    net.version = version
+                } else { w.start_group(group, std.sys.Random.bytes((group.len() + 1) * 24)?.view_of()) }
+            }
+        }
         settle_out(mut net, mut w, dir, clock, mut st)?
     }
 }
@@ -370,8 +431,16 @@ pub fn main() fails { std.sys.IoError, std.os.Errno, sql.Error } {
             durable()?
             migrate()?
             if command {
+                if arg(2, "") == "settle" {
+                    if !settle_dispute(arg(3, ""), arg(4, ""), std.sys.Clock.wall().ns.to_u64() / SECOND)? {
+                        std.sys.Stdio.eprintln("Expected unsettled match: lampblack admin DIR settle MATCH_ID 0|1|void")
+                        fail sql.Error.Usage
+                    }
+                    std.sys.Stdio.eprintln("Dispute settled")
+                    return
+                }
                 let id = std.num.parse_u64(arg(3, "")) ?? 0
-                if !admin(arg(2, ""), id, arg(4, ""))? { std.sys.Stdio.eprintln("Usage: lampblack admin DIR rename|block|unblock ID [NAME]; check ID and name"); fail sql.Error.Usage }
+                if !admin(arg(2, ""), id, arg(4, ""))? { std.sys.Stdio.eprintln("Usage: lampblack admin DIR rename|block|unblock|ranked-block|ranked-unblock ID [NAME]; check ID and name"); fail sql.Error.Usage }
                 std.sys.Stdio.eprintln("Updated player $id")
             } else { run(port, dir, arg(2, "*"), grace, arg(4, "") == "any", step)? }
         }

@@ -9,3 +9,42 @@ test "one early end cannot win while the connected rival keeps playing" {
     w.tick(2 * S + LAST_NS + 30 * S, 30 * S)
     assert w.results.len() == 1 && w.results[0].status == "disputed" && w.results[0].winner == 9
 }
+
+test "reports persist independently of the replay cursor and restart is not a departure" {
+    let w = World.new()
+    for id in 1..3 { assert w.handle(id, In { mode: "ranked", ..ask("queue") }, S, dice(id).view_of(), Identity { id, name: "Private$id" }, "") }
+    w.start_group(w.queue.pick(4*S), std.rand.stream_bytes(23,72).view_of())
+    assert w.hear(1, In { k: "cmd", s: "{\"k\":\"mill\",\"name\":\"Private\"}" }, 5*S, [])
+    assert w.hear(1, In { k: "fp", w: 2, h: "abcd" }, 5*S, [])
+    assert w.hear(1, In { k: "end", win: 1, h: "final" }, 6*S, [])
+    let raw = ""
+    for row in w.rows { raw.push(row.text); raw.push("\n") }
+    let back = World.new()
+    assert back.restore(raw, 7*S)
+    assert back.rooms[0].seats[0].done && back.rooms[0].lines.len() == 2
+    assert back.rooms[0].seats[2].restoring && back.rooms[0].prints[2] == "abcd"
+    let game = sample_result("test", "done", 1, 0)
+    let clean = archive_text(raw, game)
+    assert !clean.contains("Private") && !clean.contains("keys") && clean.contains("abcd") && clean.contains("final")
+}
+
+test "a full team leaving ends ranked without requiring a simulated final" {
+    let w = playing()
+    w.rooms[0].mode = "ranked"
+    w.wall = 10
+    assert w.hear(2, ask("out"), S, [])
+    assert w.results.len() == 1 && w.results[0].winner == 0 && w.results[0].reason == "forfeit"
+    assert w.results[0].seats[0].left == 0 && w.results[0].seats[2].left == 10
+}
+
+test "ranked disagreement keeps the conflicting report and has no winner" {
+    for mismatch in ["winner", "hash", "wave"] {
+        let w = playing()
+        w.rooms[0].mode = "ranked"
+        let k = if mismatch == "wave" { "fp" } else { "end" }
+        assert w.hear(1, In { k: k.clone(), h: "left", w: 2, win: 0 }, S, [])
+        assert w.hear(2, In { k: k.clone(), h: if mismatch == "winner" { "left" } else { "right" }, w: 2, win: if mismatch == "winner" { 1 } else { 0 } }, S, [])
+        assert w.results.len() == 1 && w.results[0].winner == 9 && w.results[0].status == "disputed"
+        assert text_for(w,1).contains("disputed") && w.rows[w.rows.len()-2].text.contains("\"p\":2")
+    }
+}
