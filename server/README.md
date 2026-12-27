@@ -6,9 +6,9 @@ Written in [Blood](https://github.com/anomalyco/blood) 0.0.23. It opens rooms, s
 - `ws.blood` the server side of one WebSocket connection, which Blood doesn't have yet.
 - `main.blood` the loop that owns every socket, and the logs.
 
-Guest accounts are optional for private rooms and required for the unranked Quick queue. Keep the data folder private. `lampblack.db` uses Blood's `sql.sqlite` adapter over `bsqlite`, WAL and `synchronous=FULL`. `sql.migrate` records numbered, checksummed migrations. `players` holds case-folded unique names and credential verifiers. `matches` holds one outcome per random match ID, not per reusable room code. `match_players` records sides, seats, players, computer seats and departures. Display deleted IDs as **Deleted player**; never use a name as an ID.
+Guest accounts are optional for private rooms and required for the unranked Quick queue. Keep the data folder private. `lampblack.db` uses Blood's `sql.sqlite` adapter over `bsqlite`, WAL and `synchronous=FULL`. `sql.migrate` records numbered, checksummed migrations. `players` holds case-folded unique names and credential verifiers. `matches` holds one outcome per random match ID, not per reusable room code. `match_players` records sides, seats, players, computer seats and departures. `match_history` joins seats with current names and shows **Deleted player** after deletion.
 
-A running match has a log with seat verifiers, starting names and ordered moves. On restart the server upgrades old seat keys in place, resumes active matches and ignores already committed results. It commits a match and all four seat rows together before retiring the log and sending `done`. A disagreement stops the match and keeps the log as `*.split`. A draw is `-1`; `NULL` means no agreed winner. Results come from browsers, not an authoritative game simulation. No ranking uses them.
+A running match has a log with seat verifiers, account IDs or private guest names, and ordered moves. On restart the server upgrades old seat keys in place, resumes active matches and retries any terminal result interrupted before commit. Replaying a committed result cannot replace or duplicate it. It commits a match and all four seat rows together before retiring the log and sending `done`. A disagreement stops the match and keeps the log as `*.split`. A draw is `-1`; `NULL` means no agreed winner. Results come from browsers, not an authoritative game simulation. No ranking uses them.
 
 ## Run it
 
@@ -62,10 +62,11 @@ server/lampblack 8123 /tmp/lampblack-test '*' 30000 own 1
 # In a second terminal, from the project root:
 node tests/online.js --queue ws://127.0.0.1:8123/ws 200 2
 node tests/durability.js "$PWD/server/lampblack" 50 1
+node tests/interrupted.js "$PWD/server/lampblack"
 sh server/deploy/backup_test.sh
 ```
 
-The Linux durability test starts its own isolated server, checks confirmed accounts and results after SIGKILL, and scans logs, SQLite files and non-issuance frames. For real browser testing, install Playwright, Google Chrome, Playwright Firefox and `three@0.149.0` locally. Run `node tests/browser-queue.js ws://127.0.0.1:8123/ws` with a separate local server. Screenshots go to a private temporary folder.
+The Linux durability test starts its own isolated server, checks confirmed accounts and results after SIGKILL, and scans logs, SQLite files and non-issuance frames. `interrupted.js` holds the SQLite writer lock during 50 account updates and 50 result saves, kills the process and checks replay, seat counts and integrity after restart. For real browser testing, install Playwright, Google Chrome, Playwright Firefox and `three@0.149.0` locally. Run `node tests/browser-queue.js ws://127.0.0.1:8123/ws` with a separate local server. Screenshots go to a private temporary folder.
 
 ## Administration and backups
 

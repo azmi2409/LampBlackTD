@@ -33,8 +33,8 @@ apt() { apt-get -yq -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confol
 apt update
 apt install git curl ca-certificates clang lld sqlite3
 
-# Building takes about 650 MB of memory, which a 1 GB machine only has with some swap.
-if [ ! -f /swapfile ]; then fallocate -l 1G /swapfile; chmod 600 /swapfile; mkswap /swapfile; swapon /swapfile; echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
+# Blood with SQLite can use over 1.5 GB while the old server is still running.
+if [ ! -f /swapfile ]; then fallocate -l 2G /swapfile; chmod 600 /swapfile; mkswap /swapfile; swapon /swapfile; echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
 
 # Build away from the running binary and its state. Failed downloads/tests leave both intact.
 source_dir=$(mktemp -d /opt/lampblack-src.XXXXXX)

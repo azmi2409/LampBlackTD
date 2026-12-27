@@ -21,6 +21,8 @@ function watch(net, secrets, wires) {
   net.take = m => {
     const copy = { ...m };
     if (m.k === 'credentials') {
+      assert(!issued.has('credentials') && !secrets.has(m.key) && !secrets.has(m.recovery), 'Repeated credential issuance');
+      issued.add('credentials');
       for (const key of ['key', 'recovery']) if (m[key]) { secrets.add(m[key]); delete copy[key]; }
     }
     if (m.k === 'room' && m.key) {
@@ -41,7 +43,7 @@ function scanBytes(bytes, secrets, label) {
   const b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
   for (const secret of secrets) for (const v of variants(secret)) assert(!b.includes(v), `Plaintext credential found in ${label} (value withheld)`);
 }
-function scanWires(wires, secrets) { for (const wire of wires) scanBytes(wire, secrets, 'non-issuance WebSocket traffic'); }
+function scanWires(wires, secrets) { scanBytes(wires.join('\n'), secrets, 'non-issuance WebSocket traffic'); }
 async function request(url, action, credential, secrets = new Set(), wires = []) {
   let net, timer;
   try {
