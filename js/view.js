@@ -281,8 +281,8 @@
       const far = title ? this.cam.position.distanceTo(v.set(0, 0, 2)) : reel ? this.cam.position.distanceTo(v.set(cx, reel.look[1], cz)) : cd; this.scene.fog.near = reel ? 14 : far * 0.85; root.Surface.lamps(this.world.lamps, title ? { x: 0, z: 0 } : { x: cx, z: cz }, t); U.lampOn.value = L > (F ? 2 : 1) ? 1 : 0;
       this.r.shadowMap.needsUpdate = L > 0; this.r.setRenderTarget(F ? F.scene : null); this.r.render(this.scene, this.cam); if (!F) return;
       if (L > 1) this.fog.draw(this.cam, reel ? 0.6 : 1);
-      // The whole roof you play on stays sharp; the street and the far roofs go soft. A boss's scene and the start page use a stronger lens.
-      F.draw(L > 1 && this.fog.out, this.cam, L > 4 && (reel ? { at: far, keep: Math.max(3.4, far * 0.4), k: 1.5 } : title ? { at: far, keep: 17, k: 1.7 } : { at: far, keep: Math.max(13, far * 0.48), k: 1.9 })); U.hot.value = 0;
+      // The whole roof you play on stays sharp; the street and the far roofs go soft. A boss's scene and the start page use a stronger lens. An upright phone shows little but the roof, so it saves the time during play.
+      F.draw(L > 1 && this.fog.out, this.cam, L > 4 && (reel ? { at: far, keep: Math.max(3.4, far * 0.4), k: 1.5 } : title ? { at: far, keep: 17, k: 1.7 } : this.w > this.h && { at: far, keep: Math.max(13, far * 0.48), k: 1.9 })); U.hot.value = 0;
     }
     // The camera of a scene. fov is for the short side of the screen, so an upright phone sees as much of the boss as a wide one.
     film_(reel, t) {

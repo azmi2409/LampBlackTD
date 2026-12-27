@@ -84,7 +84,7 @@
   }
 
   /* ---- depth of field: a lens keeps one distance sharp. Half size: first color and blur width, then a disc of samples as wide as the blur. ---- */
-  const TAPS = 26;
+  const TAPS = 22;
   class Lens {
     constructor(r, type, depth, scene, none) {
       this.r = r; const rt = () => new T.WebGLRenderTarget(4, 4, { type, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false }); this.a = rt(); this.out = rt(); this.f = { value: new T.Vector4(30, 10, 0, 0) }; // sharp distance, how far around it stays sharp, strength
