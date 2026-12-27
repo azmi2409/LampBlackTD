@@ -3,3 +3,9 @@ node_modules/
 server/lampblack
 server/data/
 server/.blood*
+server/backups/
+*.db
+*.db-*
+*.sqlite*
+*.split
+server/*.log
