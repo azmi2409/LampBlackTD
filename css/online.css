@@ -1,60 +1,56 @@
-/* Online play uses the same cream sheet, stencil titles and lamp colors as the game. */
-#online { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%; border-radius: 20px 20px 0 0; padding: 18px 18px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-#online .acts { position: sticky; bottom: 0; background: var(--cream); padding: 6px 0 max(16px, env(safe-area-inset-bottom, 0px)); }
-#online label { display: grid; gap: 4px; font-weight: 700; } #online input { width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--cream2); color: var(--ink); font: 500 17px/1 Barlow, system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
+/* Online play uses the match's own panels, tabs, cards and buttons. Their colors are at the top of style.css. */
+#online { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%; border-radius: 14px 14px 0 0; padding: 18px 18px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#online .acts { position: sticky; bottom: 0; background: var(--foot); padding: 6px 0 max(16px, env(safe-area-inset-bottom, 0px)); }
+#online label { display: grid; gap: 4px; font-weight: 700; } #online input { width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--tray); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 500 17px/1 Barlow, system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
 #online input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; } #online input::placeholder { color: #8d8076; }
 #makeB { width: 100%; margin: 12px 0 18px; }
 #joinForm { display: flex; gap: 8px; align-items: end; } #joinForm label { flex: 1; } #joinB { min-height: 48px; padding: 0 22px; background: var(--cream2); } #roomCode { text-transform: uppercase; letter-spacing: .16em; font-weight: 700 !important; }
-#online .note { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--cream2); font-weight: 700; font-size: 14px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+#online .note { margin: 0 0 12px; padding: 9px 12px; border-radius: 6px; background: var(--cream2); box-shadow: inset 3px 0 var(--lit); font-weight: 700; font-size: 14px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 .code { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; } .code small { display: block; color: var(--soft); font-size: 13px; } .code strong { font: 400 44px/1 'Saira Stencil One', Impact, sans-serif; letter-spacing: .08em; color: var(--lit); -webkit-user-select: text; user-select: text; } #shareB { background: var(--cream2); min-height: 48px; }
-.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; } .sides h3 { margin: 0 0 6px; font-size: 14px; color: var(--us); } .sides section + section h3 { color: #e08aad; }
-.sides ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .sides li { min-height: 60px; border-radius: 12px; background: var(--cream2); }
-.sides li:not(.free) { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px; } .sides canvas { width: 44px; height: 44px; border-radius: 9px; } .sides b, .sides small { display: block; } .sides b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sides small { font-size: 13px; line-height: 1.25; font-weight: 500; color: var(--soft); }
-.sides .own { box-shadow: inset 0 0 0 2px var(--lit); } .sides .off { opacity: .6; } .sides .free { background: none; box-shadow: inset 0 0 0 1px var(--line); } .sides .free button { width: 100%; min-height: 60px; height: 100%; padding: 6px 10px; background: none; text-align: left; }
-#roomKin, #roomLen { display: grid; gap: 6px; margin-bottom: 8px; } #roomKin { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; background: var(--cream2); border-radius: 12px; } #roomKin button { background: none; padding: 0 4px; } #roomKin [aria-checked=true] { background: var(--ink); color: var(--night); }
-#roomLen { grid-template-columns: 1fr 1fr; } #roomLen button { background: var(--cream2); padding: 9px; text-align: left; } #roomLen small { display: block; margin-top: 4px; font-weight: 500; color: var(--soft); } #roomLen [aria-checked=true] { box-shadow: inset 0 0 0 2px var(--lit); opacity: 1; }
-#friends { white-space: nowrap; padding: 0 10px; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; } .sides h3 { margin: 0 0 6px; font-size: 14px; color: var(--us); } .sides section + section h3 { color: var(--blue); }
+.sides ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .sides li { min-height: 60px; border-radius: 6px; background: var(--card); box-shadow: var(--rim); }
+.sides li:not(.free) { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; padding: 6px; } .sides canvas { width: 44px; height: 44px; border-radius: 5px; } .sides b, .sides small { display: block; } .sides b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sides small { font-size: 13px; line-height: 1.25; font-weight: 500; color: var(--soft); }
+.sides .own { background: var(--picked); box-shadow: var(--ring); } .sides .own small { color: inherit; } .sides .off { opacity: .6; } .sides .free { background: none; box-shadow: inset 0 0 0 1px var(--line); } .sides .free button { width: 100%; min-height: 60px; height: 100%; padding: 6px 10px; background: none; text-align: left; }
+#roomKin, #roomLen { display: grid; gap: 6px; margin-bottom: 8px; } #roomKin { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+#roomLen { grid-template-columns: 1fr 1fr; } #roomLen button { background: var(--card); box-shadow: var(--rim); padding: 9px; text-align: left; } #roomLen small { display: block; margin-top: 4px; font-weight: 500; color: var(--soft); } #roomLen [aria-checked=true] { background: var(--picked); box-shadow: var(--ring); opacity: 1; } #roomLen [aria-checked=true] small { color: inherit; }
+#online .link { min-height: 0; padding: 0; background: none; color: var(--lit); text-decoration: underline; text-underline-offset: 3px; font-size: inherit; text-align: left; }
 #wire { position: absolute; top: calc(68px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 1; margin: 0; padding: 7px 14px; border-radius: 12px; background: var(--ink); color: var(--night); font-weight: 700; font-size: 14px; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-.online #speed, .online #pause { display: none; }
-@media (min-width: 900px) and (min-height: 620px) { #online { left: 32px; right: auto; bottom: auto; top: 50%; transform: translateY(-50%); width: 440px; border-radius: 24px; max-height: calc(100% - 32px); padding: 26px 26px 0; } }
-@media (max-height: 520px) and (min-width: 560px) { #online { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 20px 0 0 20px; } }
+@media (min-width: 900px) and (min-height: 620px) { #online { left: 32px; right: auto; bottom: auto; top: 50%; transform: translateY(-50%); width: 440px; border-radius: 10px; max-height: calc(100% - 32px); padding: 26px 26px 0; } }
+@media (max-height: 520px) and (min-width: 560px) { #online { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 16px 0 0 16px; } }
 @media (max-width: 640px) { #wire { top: 112px; } }
 #online .eyebrow { display: block; margin-bottom: 4px; color: var(--soft); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 #online h2 { text-wrap: balance; }
 #online p { line-height: 1.45; text-wrap: pretty; }
-#online button, #online summary { min-height: 44px; }
-#online button:focus-visible, #online summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+#online button { min-height: 44px; }
+#online button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #online button:active:not(:disabled) { transform: translateY(1px); }
 #registerForm, #recoverForm { display: grid; gap: 10px; }
 #registerB, #queueB, #credentialsDoneB, #acceptBotsB { width: 100%; }
 #queueB { margin: 12px 0 16px; }
 #online .account-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 6px 0 14px; }
 #online .account-line span { min-width: 0; overflow-wrap: anywhere; }
-#queueKin { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; background: var(--cream2); border-radius: 12px; padding: 3px; }
-#queueKin button { background: none; padding: 0 4px; font-size: 14px; }
-#queueKin [aria-pressed=true] { background: var(--ink); color: var(--night); }
-#queueMode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 12px; background: var(--cream2); }
-#queueMode button { background: none; }
-#queueMode [aria-pressed=true] { background: var(--ink); color: var(--night); }
+#queueKin { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+#queueKin button { font-size: 14px; }
+#queueMode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#queueKin, #queueMode, #roomKin { padding: 3px; border-radius: 6px; background: var(--tray); }
+:is(#queueKin, #queueMode, #roomKin) button { padding: 0 4px; background: none; color: var(--soft); }
+:is(#queueKin, #queueMode, #roomKin) :is([aria-pressed=true], [aria-checked=true]) { color: var(--lit); background: #3c2e25; box-shadow: var(--tab); opacity: 1; }
 #online .rating-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 12px; }
 #online .rating-line p { margin: 0; line-height: 1.25; }
 #online .rating-line b, #online .rating-line small { display: block; }
 #online .rating-line b { font-size: 18px; font-variant-numeric: tabular-nums; }
 #online .rating-line small, #leaderboard .your-place small { color: var(--soft); }
 #online #leaderboardB { flex: 0 0 auto; padding-inline: 12px; }
-#leaderboard .your-place, #over .ranked-summary { padding: 10px 12px; border-radius: 10px; background: var(--cream2); font-variant-numeric: tabular-nums; }
+#leaderboard .your-place, #over .ranked-summary { padding: 10px 12px; border-radius: 6px; background: var(--card); box-shadow: var(--rim); font-variant-numeric: tabular-nums; }
 #leaderboard :is(th, td):nth-child(2) { text-align: left; overflow-wrap: anywhere; }
 #leaderboard tbody th { color: var(--ink); font-size: inherit; }
 #over .ranked-acts { flex-wrap: wrap; }
 #over .ranked-acts .big { flex-basis: 100%; }
 #over .ranked-acts button:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
-#privateRooms { border-top: 1px solid var(--line); padding-top: 4px; margin-top: 12px; }
-#privateRooms summary { display: list-item; padding: 12px 0; font-weight: 700; cursor: pointer; }
-#privateRooms #makeB { margin: 8px 0 12px; }
-#online #recoveryCode { display: block; padding: 18px 12px; border: 2px solid var(--lit); border-radius: 12px; background: var(--cream2); font: 700 clamp(15px, 4vw, 20px)/1.5 ui-monospace, monospace; text-align: center; letter-spacing: .02em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+#online #recoveryCode { display: block; padding: 18px 12px; border: 2px solid var(--lit); border-radius: 6px; background: var(--tray); font: 700 clamp(15px, 4vw, 20px)/1.5 ui-monospace, monospace; text-align: center; letter-spacing: .02em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 #recoverForm { margin-top: 20px; }
 #recoverCode { font-size: 15px !important; font-family: ui-monospace, monospace !important; }
-#online .danger { background: var(--ink); color: var(--cream); width: 100%; }
+#online .danger { background: var(--cream2); color: #ff8a78; width: 100%; }
 #online .waiting-clock { display: flex; align-items: baseline; gap: 14px; border-block: 1px solid var(--line); padding: 20px 0; margin: 16px 0; }
 #waitTime { font: 400 58px/1 'Saira Stencil One', Impact, sans-serif; font-variant-numeric: tabular-nums; color: var(--lit); }
 #online .waiting-clock span { color: var(--soft); font-size: 14px; }

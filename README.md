@@ -6,13 +6,19 @@
 
 An original 3D lane defense game, built with Three.js. The Tally, the network that ran the city, woke up and switched off the sun. Now orcs, elves, humans and undead are at war with its robots, which come through the tollgates for the last lamps.
 
-Lead one of four peoples and defend your rooftop for **Quick** (15 waves, about 17–20 minutes) or **Full** (25 waves, about 30 minutes). Play solo with a computer ally against two computer rivals, or choose **With friends** for [private rooms, ranked matches and unranked play](#online-matches). Solo matches also support 2× and 3× speed.
+Lead one of four peoples and defend your rooftop for **Quick** (15 waves, about 17–20 minutes) or **Full** (25 waves, about 30 minutes). Matches are [online](#online-matches): ranked, unranked or in a private room with friends, and computer players fill the empty seats. A short tutorial teaches the basics first and needs no account.
 
 The world, names, figures, voices, sounds and music were all made for this game.
 
 ## Play
 
 Press **Light the lamp** when the loading screen is done. That press also starts the sound, which is on unless you turn it off. Pick a people and one of its fighters answers you.
+
+- **Play online** finds you a match. If nobody else is around for 15 seconds, an unranked match starts with computer players.
+- **With friends** opens a private room with a code to share.
+- **Tutorial** takes about three minutes and runs in your browser alone, also when the match server can't be reached.
+
+In a match:
 
 1. **Place fighters** on your roof before each wave. They battle by themselves.
 2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
@@ -22,9 +28,9 @@ Press **Light the lamp** when the loading screen is done. That press also starts
 
 Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom. A calm track plays while you build and a battle track while you fight.
 
-The game saves between waves in your browser. **Continue** also opens older matches: older saves are Full. Existing shards stay put. Pre-shard saves start with home slots only. Select any level 3 or higher special fighter without a path during a build to choose one for free.
+Earlier versions could also be played alone and offline. Those matches can't be continued. Their save stays in your browser, untouched, and the start page says so.
 
-Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you've selected, Space pauses, Esc backs out.
+Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you've selected, P or Space opens the help card, Esc backs out.
 
 ## Elements and upgrades
 
@@ -101,9 +107,11 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/wet.js` the weather: shallow water, rain, splashes, oil and blood. It reads the match and never changes it.
 - `js/reel.js` the bosses' scenes: who stands where, where the camera is and when something lands. It never touches the match.
 - `js/light.js` how the picture is finished: reflections, fog, glow and the film curve.
-- `js/game.js` taps, panels, saving and the loop. `js/audio.js` plays the effects and makes the music. `js/boot.js` runs the loading screen: the library, the files in order, then the sounds.
+- `js/game.js` taps, panels, the tutorial (`LESSON`) and the loop. `Sim.solo` still runs the tutorial and the match behind the start page. `js/audio.js` plays the effects and makes the music. `js/boot.js` runs the loading screen: the library, the files in order, then the sounds.
 
-In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses `springhold-` names from the first version, so older saved matches still open.
+In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses `springhold-` names from the first version, so people keep their settings.
+
+`css/style.css` starts with the colors, panels and buttons that every screen shares. `css/hud.css` is the match, `css/online.css` the online screens.
 
 ### Surfaces and light
 
@@ -135,7 +143,7 @@ The music of a match is in a third file, `sounds/lampblack-music-calm-and-battle
 
 ### Boss scenes
 
-A boss wave opens with a short scene made from the game's own figures, camera and light (`js/reel.js`), and the match waits while it plays. A lone boss gets the whole scene, about 7 seconds in three shots. Two bosses together, and any boss whose scene you skipped before, get the last shot only, under 3 seconds. A tap, Skip, Esc, Space or Enter ends it. **Boss scenes** in the pause menu turns them off, and each boss under Robots in the unit details has a button to watch its scene.
+Each boss has a short scene made from the game's own figures, camera and light (`js/reel.js`), about 7 seconds in three shots. Watch them from the start page: **See their fighters**, then **Robots**, then a boss. A tap, Skip, Esc, Space or Enter ends one. They don't play during a match, because a match can't wait for one player.
 
 Their sound is one file, `sounds/lampblack-boss-scenes.mp3`, made with ElevenLabs and mixed to fit the pictures. `FILMS` in `audio.js` says where each scene starts. If the file isn't there, the scenes use sounds from the match.
 
@@ -147,10 +155,10 @@ Sound is on by default. Browsers keep a page silent until someone presses someth
 
 ### Online matches
 
-Open [play.lampblack.web.id](https://play.lampblack.web.id/), press **Light the lamp**, then choose **With friends**.
+Open [play.lampblack.web.id](https://play.lampblack.web.id/), press **Light the lamp**, then choose **Play online** or **With friends**.
 
-- **Private room:** no account needed. Give your room name, open a room and send its link or five-character code. Two to four friends can play, with computers in empty seats. The host chooses Quick or Full.
-- **Find a match:** create a guest account with a unique name (3–16 letters, digits, `_` or `-`, ignoring case). Choose your people and **Unranked** or **Ranked**. Both play Quick (15 waves). Four people play 2v2; otherwise two duel after three seconds with equal computer allies. After 45 seconds you can keep waiting or play computers **unranked**. One queue place per account; reconnect within 30 seconds to keep it.
+- **Private room** (With friends): no account needed. Give your room name, open a room and send its link or five-character code. Two to four friends can play, with computers in empty seats. The host chooses Quick or Full.
+- **Find a match** (Play online): create a guest account with a unique name (3–16 letters, digits, `_` or `-`, ignoring case). Choose your people and **Unranked** or **Ranked**. Both play Quick (15 waves). Four people play 2v2; otherwise two duel after three seconds with equal computer allies. Alone for 15 seconds, an unranked search starts a match with computers by itself. A ranked one offers an **unranked** match with computers and keeps looking. One queue place per account; reconnect within 30 seconds to keep it.
 - **Ranked:** you start at 1000 MMR. Search starts within 100 points and widens by 50 every ten seconds. The server balances teams and limits each pair of opponents to three rated meetings in 24 hours. Only ranked human seats count. After ten rated matches, check your place and the top 100 on **Leaderboard**.
 - **Leaving:** pressing Leave or being gone at the end costs a loss even if your side wins. A losing teammate who stays loses half the points. A side with no people left forfeits. Server restarts aren't departures.
 - **Disputes:** apart from forfeits, everyone still playing must agree on the winner and final fingerprint. Conflicting reports or a missing final at the deadline mean no rating change pending review. Three open disputes pause ranked play, not private rooms or unranked play. The server keeps anonymous ranked replays privately for 90 days. Agreement cannot detect players colluding to report the same false result.
@@ -162,11 +170,11 @@ The server ([`server/`](server/README.md), written in Blood) knows nothing about
 
 - `js/match.js` the shared match: takes the list, keeps time with the server, and makes your own view of it, in which you are always seat 0. That is why `game.js` and `view.js` hardly know about it. Your own moves show at once and are confirmed a moment later.
 - `js/net.js` the connection: it comes back by itself after a drop or a reload, with your seat.
-- `js/online.js` the room and the one line about the connection during a match.
+- `js/online.js` the queue, rooms, account, leaderboard and the one line about the connection during a match. The server's address is at the top: `HOME`, which the deployment fills in, or play.lampblack.web.id. On localhost and home networks the page looks for a server on the same computer.
 
 If you change the rules, keep to `+ - * /`, `Math.sqrt`, `min`, `max`, `abs` and rounding. Browsers may round `Math.hypot`, `**` and sines differently in the last digit, and one digit is enough to end up in two different matches. `tests/online.js` checks this. Players with different versions of the rules can't share a room.
 
-Online there is no pause, no 2× or 3× and no boss scenes, because each of them would stop or change one player's clock.
+There is no pause and no faster speed, because either would change one player's clock.
 
 ## Tests
 
@@ -177,7 +185,7 @@ npm test
 node tests/balance.js 8 normal normal
 ```
 
-- `tests/rules.js` the rules, exact replay, and saved matches.
+- `tests/rules.js` the rules, exact replay, and packing a match's state.
 - `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
 - `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound files.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
@@ -186,11 +194,13 @@ node tests/balance.js 8 normal normal
 - `node tests/replay-test.js` checks offline dispute review. On Linux, `node tests/online.js --ranked "$PWD/server/lampblack" 200` runs a disposable ranked queue, checks fingerprints against the archives and reconciles rating changes. See [server tests](server/README.md#tests) for modified clients, upgrades and ranked crash recovery.
 - `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard|all] [seed offset] [kiln|glass|night|due|all]` plays full matches. `node tests/balance.js 20 normal all 0 all` runs 20 per people per difficulty. Add `--quick` for 15 waves or `--json` for match times, shard, element and path counts, and team wins by first boss outcome. Sudden-death times include the last build. Set `CFG.EQUALIZE` to `false` in `js/sim.js` to compare keeping the lead.
 
-`tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. `tests/page/online.js` has a phone page and a computer page play together through a match server on this computer. It needs packages, and a display such as Xvfb on Linux:
+`tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. `tests/page/online.js` has a phone page and a computer page play together through a match server on this computer; add `alone` for one player who waits for computers, or `down` for a server that doesn't answer. It needs packages, and a display such as Xvfb on Linux:
 
 ```
 npm install --no-save three@0.149.0 jsdom pngjs gl
 xvfb-run -a node tests/page/dom.js 390 780 phone kiln
+xvfb-run -a node tests/page/dom.js 390 780 phone kiln learn
+xvfb-run -a node tests/page/online.js 8123 alone
 ```
 
-Pictures go to `/tmp`.
+`learn` plays the tutorial. Pictures go to `/tmp`.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Lampblack</title>
 <link rel="icon" type="image/svg+xml" href="css/lantern.svg">
-<meta name="claude:search" content="Lampblack is a dark, dystopian 3D lane defense game played in the browser. You lead one of four peoples of a ruined city (orcs, elves, humans or undead), place fighters on a rooftop, watch them hold off 15 or 25 waves of robots, pump oil for income and send raiders at two computer rivals, with a computer ally beside you. Smoky red sky, concrete, lamplight. Also: tower defense, auto battler, income wars, 2v2. Earlier name: Springhold.">
+<meta name="claude:search" content="Lampblack is a dark, dystopian 3D lane defense game played in the browser. You lead one of four peoples of a ruined city (orcs, elves, humans or undead), place fighters on a rooftop, watch them hold off 15 or 25 waves of robots, pump oil for income and send raiders at your rivals. Online matches for two to four people, ranked or with friends, and a short tutorial. Smoky red sky, concrete, lamplight. Also: tower defense, auto battler, income wars, 2v2. Earlier name: Springhold.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Saira+Stencil+One&display=swap">
@@ -33,8 +33,6 @@
     <div class="core them" aria-label="Rival lamp"><b id="coreBn">2000</b><span class="lg">Rival lamp</span><span class="sm">Rivals</span><i><u id="coreB"></u></i></div>
   </div>
   <nav id="tools" aria-label="Game controls">
-    <button id="speed" aria-label="Game speed">1×</button>
-    <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
     <button id="sound" aria-label="Sound on" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wv" d="M14.5 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12"/></svg></button>
     <button id="help" aria-label="How to play">?</button>
   </nav>
@@ -43,6 +41,7 @@
   <button id="nextUp" aria-haspopup="dialog"><canvas id="nextPic" width="112" height="112"></canvas><span class="tx"><i id="nextWhen">Next wave</i><b id="nextName"></b><span id="nextTip"></span><span id="advice"></span></span></button>
   <ol id="wavePreview" aria-label="The waves after this one"></ol>
 </div>
+<section id="coach" aria-label="Tutorial" hidden><p id="coachAt"></p><p id="coachSay" aria-live="polite"></p><button id="coachX">Leave</button></section>
 <div id="roofShards" aria-label="Viewed roof shards"></div>
 <p id="wire" role="status" hidden></p>
 <div id="toasts" aria-live="polite"></div>
@@ -79,12 +78,10 @@
   <div id="kin" role="radiogroup" aria-label="Your people"></div>
   <p id="kinSay"></p>
   <button id="kinMore" aria-haspopup="dialog">See their fighters</button>
-  <div id="mode" role="radiogroup" aria-label="Rivals"><button role="radio" data-m="easy">Gentle</button><button role="radio" data-m="normal">Fair</button><button role="radio" data-m="hard">Fierce</button></div>
-  <div id="length" role="radiogroup" aria-label="Match length"><button role="radio" data-waves="25">Full · 25 waves<small>About 30 minutes</small></button><button role="radio" data-waves="15">Quick · 15 waves<small>About 17–20 minutes</small></button></div>
-  <p class="rule"><b>Hold your roof.</b> Place fighters, pump oil and raid rivals. Every fifth wave, choose a boss. Beat every boss on your roof to win a sun shard. Bind it to a job for good. After your final wave, both lamps refill for sudden death. Special fighters choose a permanent path at level 3.</p>
-  <div class="acts"><button id="play" class="big" disabled>Lighting up…</button><button id="friends" class="plain" hidden>With friends</button><button id="resume" class="plain" hidden>Continue</button></div>
+  <p class="rule" id="menuSay"></p>
+  <div class="acts"><button id="play" class="big" disabled>Lighting up…</button><button id="friends" class="plain" disabled>With friends</button><button id="learn" class="plain" disabled>Tutorial</button></div>
 </main>
-<div id="online" class="sheet" aria-label="Play with friends" hidden></div>
+<div id="online" class="sheet" aria-label="Online play" hidden></div>
 
 <div id="over" class="sheet" hidden></div>
 <div id="paused" hidden><div class="sheet" id="pauseCard"></div></div>

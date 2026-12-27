@@ -1,12 +1,34 @@
-const path=require('path'),ROOT=path.join(__dirname,'../..'),fs=require('fs'),cp=require('child_process');
+const path=require('path'),ROOT=process.env.PAGE||path.join(__dirname,'../..'),fs=require('fs'),cp=require('child_process');
 // node online.js [port]: two real pages, a phone and a computer, each in its own process with its own pictures, play a friend match through a server on this computer.
 // They open a room, join by link, change sides, start, place fighters by tapping, reload in the middle of a fight, and leave. Pictures and pages go to /tmp/online-*.
+// node online.js [port] alone: one page on its own finds a match with computer players after 15 seconds. PAGE=another copy of the game tests that page instead.
+// node online.js [port] down: nothing answers at that port, and the start page still leads somewhere.
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 if(!process.send){
   const port=process.argv[2]||8123,make=(tag,w,h,env)=>{const c=cp.fork(__filename,[],{env:{...process.env,TAG:tag,W:w,H:h,PORT:port,...env}});c.on('message',m=>{const f=c.want;c.want=null;f&&f(m)});c.ask=(js,...a)=>new Promise((ok,no)=>{c.want=m=>m.err?no(new Error(tag+': '+m.err)):ok(m.v);c.send({js:`(${js})(...${JSON.stringify(a)})`})});return c};
   const bad=[],ok=(n,v)=>{console.log(v?'ok':'FAIL',n);if(!v)bad.push(n)},until=async(c,js,ms=20000,...a)=>{const end=Date.now()+ms;while(Date.now()<end){if(await c.ask(js,...a))return true;await wait(60)}return false};
-  (async()=>{
-    const A=make('phone',390,780);ok('the phone opens',await until(A,()=>!$('friends').hidden));await A.ask(()=>snap('menu'));
+  const finish=()=>{console.log(bad.length?'FAIL '+bad.join('; '):'online pages ok');process.exit(bad.length?1:0)},what=process.argv[3];
+  const sign=async(A,name)=>{await A.ask(n=>{click($(w.Lampblack.learn?'play':'friends'));$('myName').value=n;$('myName').dispatchEvent(new w.Event('input',{bubbles:true}));snap('new');$('registerForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}))},name);ok('a guest account is made',await until(A,()=>!!$('credentialsDoneB')));await A.ask(()=>click($('credentialsDoneB')));await until(A,()=>!!$('queueB')&&!$('queueB').disabled&&!!$('rankedB'))};
+  if(what==='alone')(async()=>{
+    const A=make('solo',390,780),name='Solo'+Date.now()%1e6;await until(A,()=>!$('friends').hidden&&!$('friends').disabled);await sign(A,name);await A.ask(()=>snap('lobby'));
+    await A.ask(()=>click($('leaderboardB')));ok('the leaderboard opens',await until(A,()=>!!$('boardTitle')&&!!$('leaderboard')));await A.ask(()=>snap('board'));await A.ask(()=>click($('closeB')||$('boardBackB')||$('online').querySelector('.acts button')));await until(A,()=>!!$('accountB'));await A.ask(()=>click($('accountB')));ok('and the account',await until(A,()=>!!$('online').querySelector('.danger')||!!$('recoverForm')));await A.ask(()=>{snap('account');click($('online').querySelector('.acts button'))});await until(A,()=>!!$('queueB'));
+    let t=Date.now();await A.ask(()=>click($('queueB')));ok('the search starts',await until(A,()=>!!$('waitTime')));await wait(2500);console.log('waiting screen says:',await A.ask(()=>$('fillSay')?$('fillSay').textContent:'(nothing about computer players)'));await A.ask(()=>snap('waiting'));
+    const most=+process.env.MOST||17,least=+process.env.LEAST||14;ok('a match begins by itself',await until(A,()=>G.playing&&S().players.every((p,i)=>i?!!p.ai:!p.ai),most*1000));const s=(Date.now()-t)/1000;ok('with three computer players, after '+s.toFixed(1)+' s',s>=least&&s<=most+1);ok('of 15 waves',await A.ask(()=>S().waves===15));
+    await A.ask(()=>{click(d.querySelector('[data-f=guard]'));tap(2,0);click($('go'))});ok('and it plays',await until(A,()=>S().phase==='battle',9000));await A.ask(()=>{click($('help'));click($('quit'))});ok('leaving it is free',await until(A,()=>!G.playing&&!$('menu').hidden));
+    await A.ask(()=>{click($(w.Lampblack.learn?'play':'friends'))});await until(A,()=>!!$('rankedB')&&!$('rankedB').disabled);await A.ask(()=>click($('rankedB')));t=Date.now();await A.ask(()=>click($('queueB')));ok('ranked offers computers',await until(A,()=>!!$('acceptBotsB'),most*1000));console.log('offered after',((Date.now()-t)/1000).toFixed(1),'s');await A.ask(()=>snap('offer'));await wait(4000);ok('but never starts them by itself',await A.ask(()=>!G.playing&&!!$('waitTime')));
+    await A.ask(()=>click($('waitMoreB')));ok('waiting on keeps the search',await until(A,()=>!$('acceptBotsB')&&!!$('cancelB')));await A.ask(()=>click($('cancelB')));ok('and it can be left',await until(A,()=>!!$('queueB')));
+    const e=await A.ask(()=>errs);ok('no page errors',!e.length);if(e.length)console.log(e);A.kill();finish();
+  })().catch(e=>{console.error(e);process.exit(1)});
+  else if(what==='down')(async()=>{
+    let A=make('down',390,780);await until(A,()=>!$('play').disabled);const says=()=>/isn.t answering/.test($('online').textContent)&&!!$('learnB');
+    for(const [n,go]of[['a new guest',()=>{click($('play'));$('myName').value='Ash';$('registerForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}))}],['a private room',()=>{click($('friends'));click($('makeB'))}],['a search',()=>{click($('play'));click($('queueB'))}]]){
+      if(n==='a search'){const was=A;A=make('down',390,780,{ACCOUNT_:JSON.stringify({id:7,key:'ab'.repeat(32),name:'Ash'})});await until(A,()=>!$('play').disabled);was.kill()} // now with an account
+      await A.ask(go);const t=Date.now();ok(n+' is told the server is away',await until(A,says,15000));console.log('after',((Date.now()-t)/1000).toFixed(1),'s');await A.ask(()=>snap('away'));ok(n+' can try again',await A.ask(()=>!($('registerB')||$('makeB')||$('queueB')).disabled));
+      await A.ask(()=>click($('learnB')));ok(n+' can play the tutorial',await until(A,()=>G.playing&&!!G.lesson&&$('online').hidden));await A.ask(()=>click($('coachX')));}
+    const e=await A.ask(()=>errs);ok('no page errors',!e.length);if(e.length)console.log(e);A.kill();finish();
+  })().catch(e=>{console.error(e);process.exit(1)});
+  else (async()=>{
+    const A=make('phone',390,780);ok('the phone opens',await until(A,()=>!$('friends').disabled));await A.ask(()=>snap('menu'));
     await A.ask(()=>{click($('friends'));$('roomName').value='Dewi <b>';$('roomName').dispatchEvent(new w.Event('input',{bubbles:true}));snap('join');click($('makeB'))});
     ok('a room opens with a code',await until(A,()=>!!$('roomId')));const code=await A.ask(()=>$('roomId').textContent);ok('five letters, and nobody to start with yet',/^[A-Z2-9]{5}$/.test(code)&&await A.ask(()=>$('goB').disabled&&/Waiting for a friend/.test($('goB').textContent)));
     const X=make('desk',1280,800,{ROOM:'ZZZZZ'});ok('a link opens the join screen',await until(X,()=>$('roomCode')&&$('roomCode').value==='ZZZZZ'));await X.ask(()=>click($('joinB')));ok('a wrong code says so',await until(X,()=>/No room has that code/.test($('online').textContent)));
@@ -17,7 +39,7 @@ if(!process.send){
     await X.ask(()=>click($('online').querySelector('[data-kin=glass]')));await A.ask(()=>click($('online').querySelector('[data-len="15"]')));ok('people and length show for both',await until(A,()=>/Elves/.test(d.querySelectorAll('.sides section')[1].textContent))&&await until(X,()=>$('online').querySelector('[data-len="15"]').getAttribute('aria-checked')==='true'));
     await A.ask(()=>snap('room'));await X.ask(()=>snap('room'));await until(A,()=>!$('goB').disabled,60000);await A.ask(()=>click($('goB')));
     ok('both are in the match',await until(A,()=>G.playing)&&await until(X,()=>G.playing));ok('you are first on your own screen, the friend is a rival',await A.ask(()=>S().players[0].name==='You'&&S().players[2].name==='Raka'&&S().players[1].ai==='normal'&&S().players[1].people===S().players[3].people)&&await X.ask(()=>S().players[0].name==='You'&&S().players[0].people==='glass'&&S().players[2].name==='Dewi b'));
-    ok('the roofs carry the names',await A.ask(()=>/Raka/.test($('views').textContent)));ok('no pause and no speed online',await A.ask(()=>d.body.classList.contains('online')));
+    ok('the roofs carry the names',await A.ask(()=>/Raka/.test($('views').textContent)));ok('no pause and no speed online',await A.ask(()=>!$('speed')&&!$('pause')));
     const buy=(k,c,r)=>{click(d.querySelector('[data-f='+k+']'));tap(c,r);return S().units.some(u=>u.f&&u.lane===0&&u.c===c&&u.r0===r)};
     ok('a tapped fighter stands at once',await A.ask(buy,'guard',2,0)&&await X.ask(buy,'guard',3,0));ok('and gets its real number from the server',await until(A,()=>S().units.some(u=>u.f&&u.lane===0&&u.id<1e5)));ok('the friend sees it on the rival roof',await until(X,()=>S().units.some(u=>u.f&&u.lane===2&&u.type==='guard')));
     await A.ask(buy,'gun',2,3);await X.ask(buy,'blade',3,1);
@@ -34,17 +56,17 @@ if(!process.send){
     await B.ask(()=>click($('toRoom')));await X.ask(()=>click($('toRoom')));ok('back in the same room together',await until(B,c=>$('roomId')&&$('roomId').textContent===c&&!$('goB').disabled,5000,code)&&await until(X,()=>/Dewi b/.test($('online').textContent)));
     await B.ask(()=>click($('goB')));ok('and a second match starts from the beginning',await until(B,()=>G.playing&&S().wave===1&&S().phase==='build')&&await until(X,()=>G.playing&&S().wave===1&&S().teams[0].core===2000));
     await B.ask(()=>{click($('help'));click($('quit'))});ok('leaving goes to the menu',await until(B,()=>!G.playing&&!$('menu').hidden&&$('online').hidden&&$('paused').hidden));ok('and a computer player takes the seat',await until(X,()=>S().players[2].ai==='normal'&&/away/.test(S().players[2].name),5000));
-    for(const c of[B,X]){const e=await c.ask(()=>errs);ok('no page errors',!e.length);if(e.length)console.log(e);c.kill()}console.log(bad.length?'FAIL '+bad.join('; '):'online pages ok');process.exit(bad.length?1:0);
+    for(const c of[B,X]){const e=await c.ask(()=>errs);ok('no page errors',!e.length);if(e.length)console.log(e);c.kill()}finish();
   })().catch(e=>{console.error(e);process.exit(1)});
 }else{
-  const {JSDOM}=require('jsdom'),{make}=require('./shot.js'),{TAG:tag,PORT,ROOM,SEAT}=process.env,W=+process.env.W,H=+process.env.H;
+  const {JSDOM}=require('jsdom'),{make}=require('./shot.js'),{TAG:tag,PORT,ROOM,SEAT,ACCOUNT_}=process.env,W=+process.env.W,H=+process.env.H;
   const dom=new JSDOM(fs.readFileSync(ROOT+'/index.html','utf8').replace('<script src="js/boot.js"></script>',''),{url:'http://localhost:'+PORT+'/'+(ROOM?'?room='+ROOM:''),pretendToBeVisual:false,runScripts:'outside-only'});
-  const w=dom.window,d=w.document,o=make(W,H),errs=[];w.HTMLElement.prototype.scrollIntoView=()=>{};w.onerror=m=>errs.push(m);process.on('uncaughtException',e=>errs.push(String(e&&e.stack||e)));if(SEAT)w.sessionStorage.setItem('lampblack-seat',SEAT);
+  const w=dom.window,d=w.document,o=make(W,H),errs=[];w.HTMLElement.prototype.scrollIntoView=()=>{};w.onerror=m=>errs.push(m);process.on('uncaughtException',e=>errs.push(String(e&&e.stack||e)));if(SEAT)w.sessionStorage.setItem('lampblack-seat',SEAT);if(ACCOUNT_)w.localStorage.setItem('lampblack-account',ACCOUNT_);
   const own={window:w,document:d,localStorage:w.localStorage,sessionStorage:w.sessionStorage,HTMLElement:w.HTMLElement,location:w.location,history:w.history};for(const k in own)Object.defineProperty(global,k,{value:own[k],configurable:true,writable:true});Object.defineProperty(global,'navigator',{value:{clipboard:{writeText:async()=>{}}},configurable:true});
   if(PORT!=='8123'){const S0=global.WebSocket;global.WebSocket=class extends S0{constructor(u){super(u.replace(':8123',':'+PORT))}}}
-  global.innerWidth=w.innerWidth=W;global.innerHeight=w.innerHeight=H;global.devicePixelRatio=1;global.screen={width:W,height:H};global.matchMedia=w.matchMedia=q=>({matches:/coarse/.test(q)&&W<700});global.ResizeObserver=class{observe(){}};global.requestAnimationFrame=()=>0;global.addEventListener=(t,f)=>w.addEventListener(t,f);
+  global.innerWidth=w.innerWidth=W;global.innerHeight=w.innerHeight=H;global.devicePixelRatio=1;global.screen={width:W,height:H};global.matchMedia=w.matchMedia=q=>({matches:/coarse/.test(q)&&W<700});global.ResizeObserver=class{observe(){}};global.requestAnimationFrame=()=>0;global.addEventListener=(t,f)=>w.addEventListener(t,f);global.removeEventListener=(t,f)=>w.removeEventListener(t,f);
   w.HTMLCanvasElement.prototype.getContext=function(t){if(this.id==='stage')return /^webgl$|^experimental/.test(t)?o.gl:null;return t==='2d'?{drawImage(){}}:null};const stage=d.getElementById('stage');stage.setPointerCapture=()=>{};
-  const dockTop=W<641?H-236:H-222;d.getElementById('dock').getBoundingClientRect=()=>({top:dockTop,left:W<641?0:(W-880)/2,height:H-dockTop,bottom:H});d.getElementById('top').getBoundingClientRect=()=>({top:8,bottom:W<641?52:60});d.getElementById('info').getBoundingClientRect=()=>W<641?{top:58,bottom:104,right:W-6}:{top:8,bottom:130,right:326};
+  const dockTop=W<641?H-236:H-222;d.getElementById('dock').getBoundingClientRect=()=>({top:dockTop,left:W<641?0:(W-880)/2,height:H-dockTop,bottom:H});d.getElementById('top').getBoundingClientRect=()=>({top:8,bottom:W<641?52:60});d.getElementById('info').getBoundingClientRect=()=>W<641?{top:58,bottom:104,right:W-6}:{top:8,bottom:130,right:326};d.getElementById('coach').getBoundingClientRect=()=>W<641?{top:58,bottom:160,right:W-6}:{top:68,bottom:182,right:344};
   let NET;const see=()=>{const N=global.Net;global.Net=class extends N{constructor(...a){super(...a);NET=this}}};
   for(const f of['sim','ai','match','net','info','audio','surface','light','models','robots','figures','fighters','world','wet','reel','view','game','online']){require(ROOT+'/js/'+f+'.js');if(f==='net')see()}global.View=globalThis.View;d.body.classList.remove('loading');w.startLampblack();
   const buyB=(k,c,r)=>{click(d.querySelector('[data-f='+k+']'));tap(c,r)};

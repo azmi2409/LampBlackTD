@@ -1,10 +1,10 @@
-/* Lampblack: the player's seat. Turns taps into commands, runs the clock, fills the panels. */
+/* Lampblack: the player's seat. Turns taps into commands, fills the panels, and teaches the tutorial. */
 window.startLampblack = ready => {
   'use strict';
-  const $ = id => document.getElementById(id), { CFG, FIGHTERS, FOES, RAIDERS, WAVES } = Sim, PEOPLES = Sim.PEOPLES, SAVE = 'springhold-match', PREF = 'springhold-prefs'; // kept from the first version, so saved matches still open
+  const $ = id => document.getElementById(id), { CFG, FIGHTERS, FOES, RAIDERS, WAVES } = Sim, PEOPLES = Sim.PEOPLES, PREF = 'springhold-prefs'; // the name is from the first version, so people keep their settings
   const ME = 0, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-  const pref = Object.assign({ mode: 'easy', sound: true, speed: 1, people: 'kiln', waves: 25, scenes: true, brief: {} }, store.get(PREF));
+  const pref = Object.assign({ sound: true, people: 'kiln', waves: 15 }, store.get(PREF));
   const phone = Math.min(screen.width, screen.height) < 600 || matchMedia('(pointer: coarse)').matches;
   let dprCap = phone ? 1.75 : 2;
 
@@ -13,7 +13,8 @@ window.startLampblack = ready => {
   drawPortraits();
 
   let S = Sim.solo(7, 'normal'), playing = false, paused = false, acc = 0, lastT = 0, tab = 'fight', type = null, picked = null, target = 2, hover = null, cursor = null, last = 0, demo = true, saveT = 0, hinted = store.get('springhold-hinted');
-  let net = null; // set during an online match: S is then your own view of the shared one, and moves go through it (js/online.js)
+  let net = null; // set during a match: S is then your own view of the shared one, and moves go through it (js/online.js)
+  let lesson = null; // set during the tutorial, the only thing that plays without the server
   Sound.on = pref.sound;
 
   /* ---- portraits: each creature photographed once by the same renderer ---- */
@@ -49,7 +50,7 @@ window.startLampblack = ready => {
       const own = tab === 'fight' && !picked && !shardPick, kept = S.phase === 'build' ? base : fray;
       if (!side && !own && kept.w === w && kept.h === h) dt = kept.top; else if (S.phase === 'build') base = { top: dt, w, h }; else fray = { top: dt, w, h };
       // On phones and tablets the boxes reach over the roof. The roof starts below them, so nothing covers the front row.
-      const phone = side || w <= 1240, box = $('info').getBoundingClientRect(), roofTop = 4 + (phone ? Math.max(top, box.bottom) : top);
+      const phone = side || w <= 1240, box = $(lesson ? 'coach' : 'info').getBoundingClientRect(), roofTop = 4 + (phone ? Math.max(top, box.bottom) : top);
       R = side ? { x: 0, y: roofTop, w: d.left, h: h - 6 - roofTop } : { x: 0, y: roofTop, w, h: dt - roofTop - 8 - bar };
       if (side && w >= 780) { const y = $('cores').getBoundingClientRect().bottom + 4, x = box.right + 4; R = { x, y, w: d.left - 4 - x, h: h - 6 - y }; } // wide enough for a box beside the roof
       R.phone = phone; R.battle = S.phase !== 'build';
@@ -62,23 +63,19 @@ window.startLampblack = ready => {
   function send(cmd, quiet) {
     const r = net ? net.send(cmd) : Sim.command(S, ME, cmd); if (net) S = net.view;
     if (!r.ok) { if (!quiet) { toast(r.why, 'bad'); Sound.play('no'); if (/oil/.test(r.why)) bump($('purse'), 'short'); } }
-    else { Sound.play({ build: 'build', up: 'up', sell: 'sell', mill: 'mill', raid: 'raid', ready: 'tap', boss: 'tap', shard: 'up', path: 'up' }[cmd.k]); if (S.phase === 'build') save(); }
-    drain(); refresh(); return r;
+    else { Sound.play({ build: 'build', up: 'up', sell: 'sell', mill: 'mill', raid: 'raid', ready: 'tap', boss: 'tap', shard: 'up', path: 'up' }[cmd.k]); }
+    drain(); if (lesson) teach(); refresh(); return r;
   }
-  function save() { if (net) return; clearTimeout(saveT); saveT = setTimeout(() => { if (playing && S.phase === 'build') store.set(SAVE, { S: pack(), mode: pref.mode }); }, 250); }
-  const pack = () => { const { events, ...rest } = S; return JSON.parse(JSON.stringify(rest)); };
-  const unpack = o => Object.assign(Sim.upgrade(o), { events: [] });
 
-  /* ---- a boss's scene: the match waits while it plays ---- */
+  /* ---- a boss's scene, from the unit details. A match can't wait for one, so it never opens by itself. ---- */
   let reel = null; const CUE = { step: 'thud', knock: 'thud', grind: 'thud', bolt: 'build', slam: 'slam', alarm: 'wave' }, DIP = 0.22; // CUE: from the match's own sounds, until the scenes' recording is there
-  function watch(types, full, shown) {
-    end(); const p = Reel.plan(types, full && !still), name = types.length < 2 ? FOES[types[0]].name : types[0] === types[1] ? 'Two ' + FOES[types[0]].name.replace('The ', '') + 's' : types.map(k => FOES[k].name).join(' and ');
-    reel = { p, t: p.from - DIP, b: 0, heard: false, on: false, back: document.activeElement, own: !shown }; const at = shown ? '' : ` · wave ${S.wave}`, el = shown ? '' : badge(Sim.waveElement(S, ME));
-    $('reelName').textContent = name; $('reelKick').innerHTML = `Boss${at} ${el}`; $('reelSay').textContent = p.says; $('reelText').className = 'bar'; $('reelDark').style.opacity = 0; $('reel').hidden = false; $('reelSkip').focus({ preventScroll: true }); Sound.showing(null);
+  function watch(boss) {
+    end(); const p = Reel.plan([boss], !still);
+    reel = { p, t: p.from - DIP, b: 0, heard: false, on: false, back: document.activeElement };
+    $('reelName').textContent = FOES[boss].name; $('reelKick').textContent = 'Boss'; $('reelSay').textContent = p.says; $('reelText').className = 'bar'; $('reelDark').style.opacity = 0; $('reel').hidden = false; $('reelSkip').focus({ preventScroll: true }); Sound.showing(null);
   }
-  function skip() { if (!reel) return; if (reel.own && reel.p.full && !pref.brief[reel.p.types[0]]) { pref.brief = { ...pref.brief, [reel.p.types[0]]: 1 }; store.set(PREF, pref); } end(); }
   function end() {
-    if (!reel) return; const r = reel; reel = null; acc = 0; Sound.showing(null); if (r.own) Sound.tense = S.phase === 'battle';
+    if (!reel) return; const r = reel; reel = null; acc = 0; Sound.showing(null);
     if (r.on) { view.waves = []; $('veil').hidden = true; void $('veil').offsetWidth; $('veil').hidden = false; } document.body.classList.remove('reel'); $('reel').classList.remove('on'); $('reel').hidden = true; if (r.back && r.back !== document.body && r.back.isConnected) r.back.focus({ preventScroll: true }); else document.activeElement && document.activeElement.blur();
   }
   function roll(dt) { // one picture of the scene
@@ -104,7 +101,7 @@ window.startLampblack = ready => {
         case 'die': if (e.lane === ME && !demo) Sound.play(e.boss ? 'bossdie' : 'die'); break;
         case 'rise': if (e.lane === ME && !demo) Sound.play('rise'); break;
         case 'blast': if (e.lane === ME) Sound.play('blast'); break;
-        case 'wave': if (demo) break; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1]; const bosses = w.u.flatMap(q => FOES[q[0]].boss ? Array(q[1]).fill(q[0]) : []); if (pref.scenes && !net && !S.sudden && bosses.length) { watch(bosses, bosses.length < 2 && !pref.brief[bosses[0]]); } else { Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); Sound.tense = 1; toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } } last = 0; picked = null; type = null; hover = cursor = null; panel(); break;
+        case 'wave': if (demo) break; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1]; Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); Sound.tense = 1; toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } last = 0; picked = null; type = null; hover = cursor = null; panel(); break;
         case 'leak': if (e.lane === ME && !demo) { Sound.play('leak'); toast((FOES[e.type] || RAIDERS[e.type]).name + ' got past you', 'bad'); } break;
         case 'bite': if (!demo) { bump(document.querySelector(e.team ? '.them' : '.us'), 'bump'); if (!e.team) Sound.play('bite'); } break;
         case 'raid': if (!demo && S.players[e.from].team === 1 && e.to === ME) toast(S.players[e.from].name + ' sent a ' + RAIDERS[e.type].name + ' at you', 'bad'); break;
@@ -112,8 +109,8 @@ window.startLampblack = ready => {
         case 'shard': if (e.lane === ME && !demo) { Sound.play('up'); justWon = true; wonShard = shardPick = e.element; shardJob = type = picked = null; $('tell').textContent = `You won the ${e.element} shard.`; } break;
         case 'pay': if (e.lane === ME && !demo) { toast('Wave pay: +' + e.got + ' oil', 'good'); Sound.play('pay'); } break;
         case 'bolt': if (!demo) toast('Time is up. What is left runs for the lamp.'); break;
-        case 'build-phase': Sound.tense = 0; $('dockBody').scrollTop = 0; if (!demo) { if (S.sudden) toast('Last build. Sudden death starts next: finish upgrades and bind your saved shards.', 'bad'); save(); panel(); } break;
-        case 'over': if (!demo) { if (!net) store.set(SAVE, null); setTimeout(finish, 900); } break;
+        case 'build-phase': Sound.tense = 0; $('dockBody').scrollTop = 0; if (!demo) { if (S.sudden) toast('Last build. Sudden death starts next: finish upgrades and bind your saved shards.', 'bad'); panel(); } break;
+        case 'over': if (!demo) setTimeout(finish, 900); break;
       }
     }
     S.events.length = 0;
@@ -243,7 +240,7 @@ window.startLampblack = ready => {
       <div class="faces n${list.length}">${list.map(k => btn(`data-gk="${k}" aria-pressed="${G.key === k}" aria-label="${(G.tab === 'fight' ? K.units[k] + ' (' + FIGHTERS[k].job + ')' : (FOES[k] || RAIDERS[k]).name)}"`, pic(face(k), 120))).join('')}</div>
       <h2>${name}</h2><p class="sub">${sub}</p>${G.tab === 'foe' && Reel.SCENES[G.key] ? btn('class="plain" id="watch"', 'Watch its scene') : ''}${G.tab !== 'foe' ? `<p>${matchup(G.tab === 'fight' ? (playing && S.players[ME].people === G.people ? S.players[ME].jobs[G.key] : PEOPLES[G.people].jobs.includes(G.key) ? [PEOPLES[G.people].home] : []) : Sim.DEFAULT[G.key])}</p>` : ''}${body}<section class="element-circle" aria-label="Element circle"><h3>Element circle</h3><p>${Sim.ELEMENTS.map(e => badge(e)).join(' → ')} → ${badge(Sim.ELEMENTS[0])}</p><p>Jobs start with their people's home element where assigned. Boss shards fill permanent job slots; two matching symbols double their effect. Mixed jobs use the better matchup both ways. Each element beats the next: ${CFG.STRONG}× damage. Against its counter: ${CFG.WEAK}×. Other matchups: 1×. Normal wave elements begin at wave ${CFG.FIRST_ELEMENT}. Healing ignores elemental matchup.</p>${Sim.ELEMENTS.map(e => `<p>${badge(e)} · ${Info.effect(e)}</p>`).join('')}<p>Support actions pulse offensive effects onto nearby enemies using base damage, without direct damage except Thunder.</p></section>`;
     if (G.tab === 'fight' && Sim.PATHS[G.people]?.[G.key]) $('guideCard').insertAdjacentHTML('beforeend', `<section class="path-details"><h3>Permanent level 3 paths</h3>${Sim.PATHS[G.people][G.key].map((q, i) => `<p><b>${i + 1}. ${q.name}</b> — ${q.desc}</p>`).join('')}</section>`);
-    paintAll($('guideCard')); $('guideX').onclick = closeGuide; if ($('watch')) $('watch').onclick = () => { Sound.start(); watch([G.key], true, true); };
+    paintAll($('guideCard')); $('guideX').onclick = closeGuide; if ($('watch')) $('watch').onclick = () => { Sound.start(); watch(G.key); };
   }
   $('guide').onclick = e => {
     if (e.target === $('guide')) return closeGuide(); const b = e.target.closest('[data-gt],[data-gp],[data-gk]'); if (!b) return; Sound.play('tap');
@@ -269,7 +266,7 @@ window.startLampblack = ready => {
     const p = S.players[ME], b = S.phase === 'build', sec = Math.max(0, Math.ceil(S.clock)), w = WAVES[Math.min(S.wave, S.waves) - 1];
     put('waveNo', S.sudden ? (b ? 'Last build' : `Swarm ${S.swarm}`) : `Wave ${S.wave}/${S.waves}`); put('oil', String(Math.floor(p.brass))); put('income', S.sudden ? 'No wave pay' : `+${Math.round(Sim.income(p) * p.boost)} a wave`);
     const mine = S.units.filter(u => !u.f && u.lane === ME).length + S.queue.filter(q => q.lane === ME).length;
-    put('phase', b ? `Build 0:${String(sec).padStart(2, '0')}` : S.phase === 'over' ? 'Match over' : mine ? `${mine} left` : 'Roof clear');
+    put('phase', b ? lesson ? 'Build' : `Build 0:${String(sec).padStart(2, '0')}` : S.phase === 'over' ? 'Match over' : mine ? `${mine} left` : 'Roof clear');
     $('clock').classList.toggle('hurry', b && sec <= 5);
     S.teams.forEach((t, i) => { const k = i ? 'coreB' : 'coreA'; put(k + 'n', String(t.core)); const wd = t.core / t.max * 100 + '%'; if (shown[k] !== wd) { shown[k] = wd; $(k).style.width = wd; $(k).closest('.core').classList.toggle('low', t.core < t.max * 0.3); } });
     const list = w.u.map(([t, n]) => FOES[t].boss ? (n > 1 ? n + ' × ' : '') + FOES[t].name : `${n} ${FOES[t].name}${n === 1 ? '' : 's'}`).join(', '), inc = p.incoming.length;
@@ -319,9 +316,9 @@ window.startLampblack = ready => {
   stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
   stage.addEventListener('wheel', e => { if (!playing) return; e.preventDefault(); view.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   for (const g of ['gesturestart', 'dblclick']) document.addEventListener(g, e => e.preventDefault());
-  $('reel').onclick = e => { if (reel && (e.target.closest('#reelSkip') || reel.t > reel.p.from + 0.7)) skip(); }; // a tap anywhere skips, but not one still meant for the button before it
+  $('reel').onclick = e => { if (reel && (e.target.closest('#reelSkip') || reel.t > reel.p.from + 0.7)) end(); }; // a tap anywhere skips, but not one still meant for the button before it
   addEventListener('keydown', e => {
-    if (reel) { if (['Escape', ' ', 'Enter', 'Tab'].includes(e.key)) e.preventDefault(); if (!e.repeat && ['Escape', ' ', 'Enter'].includes(e.key)) skip(); return; }
+    if (reel) { if (['Escape', ' ', 'Enter', 'Tab'].includes(e.key)) e.preventDefault(); if (!e.repeat && ['Escape', ' ', 'Enter'].includes(e.key)) end(); return; }
     if (e.key === 'Escape' && !$('guide').hidden) return closeGuide();
     if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key, onBtn = e.target.closest && e.target.closest('button');
     if (!$('guide').hidden) return;
@@ -336,9 +333,8 @@ window.startLampblack = ready => {
 
   /* ---- buttons ---- */
   $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; Sound.play('tap'); tab = b.dataset.t; last = 0; type = picked = wonShard = shardPick = shardJob = null; panel(); $('dockBody').scrollTop = 0; };
-  $('go').onclick = () => { if (!S.units.some(u => u.f && u.lane === ME)) return toast('Place a fighter first, or your lamp takes the whole wave.', 'bad'); send({ k: 'ready' }); last = 0; type = picked = null; panel(); };
+  $('go').onclick = () => { if (lesson && !lesson.at.go) return toast('Finish this step first. The wave waits.'); if (!S.units.some(u => u.f && u.lane === ME)) return toast('Place a fighter first, or your lamp takes the whole wave.', 'bad'); send({ k: 'ready' }); last = 0; type = picked = null; panel(); };
   $('views').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { Sound.play('tap'); look(b.dataset.v); } };
-  $('speed').onclick = () => { pref.speed = pref.speed % 3 + 1; prefs(); };
   // Sound is on unless the player turned it off. Browsers keep a page silent until the first press; the loading screen ends on one, and any other press wakes it too.
   const hear = () => { $('hear').setAttribute('aria-pressed', pref.sound); $('hear').querySelector('span').textContent = pref.sound ? 'Sound on' : 'Sound off'; };
   for (const t of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) addEventListener(t, () => { if (!Sound.awake) Sound.start(); }, true);
@@ -346,20 +342,18 @@ window.startLampblack = ready => {
   $('hear').onpointerdown = $('hear').onkeydown = () => { $('hear').dataset.was = Sound.awake ? 1 : ''; };
   $('hear').onclick = () => { if (!pref.sound || $('hear').dataset.was !== '' || document.body.classList.contains('loading')) pref.sound = !pref.sound; $('hear').dataset.was = 1; prefs(); Sound.start(); if (pref.sound) Sound.play('tap'); hear(); };
   $('sound').onclick = () => { pref.sound = !pref.sound; prefs(); Sound.start(); Sound.play('tap'); };
-  $('pause').onclick = () => pause(true); $('help').onclick = () => pause(true);
-  function prefs() { document.querySelectorAll('[data-waves]').forEach(b => b.setAttribute('aria-checked', +b.dataset.waves === pref.waves)); store.set(PREF, pref); Sound.on = pref.sound; hear(); $('speed').textContent = pref.speed + '×'; $('sound').setAttribute('aria-pressed', pref.sound); $('sound').setAttribute('aria-label', pref.sound ? 'Sound on' : 'Sound off'); document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-checked', b.dataset.m === pref.mode));
+  $('help').onclick = () => pause(true);
+  function prefs() { store.set(PREF, pref); Sound.on = pref.sound; hear(); $('sound').setAttribute('aria-pressed', pref.sound); $('sound').setAttribute('aria-label', pref.sound ? 'Sound on' : 'Sound off');
     const K = PEOPLES[pref.people] || PEOPLES[pref.people = 'kiln']; document.querySelectorAll('#kin button').forEach(b => b.setAttribute('aria-checked', b.dataset.k === pref.people)); $('kinSay').innerHTML = `<b>${K.name}.</b> ${K.story} ${Info.edge(pref.people)}`; }
   $('kin').innerHTML = Object.entries(PEOPLES).map(([k, v]) => btn(`role="radio" data-k="${k}"`, `${pic(k + '_' + { kiln: 'breaker', glass: 'gun', night: 'burst', due: 'mender' }[k], 176)}${v.kin}`)).join('');
   $('kin').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; Sound.start(); Sound.play('tap'); pref.people = b.dataset.k; prefs(); home(); Sound.speak(pref.people); };
-  $('mode').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { pref.mode = b.dataset.m; prefs(); } };
-  $('length').onclick = e => { const b = e.target.closest('[data-waves]'); if (b) { pref.waves = +b.dataset.waves; prefs(); } };
 
   function pause(v) {
-    if (!playing || S.phase === 'over') return; paused = v; $('paused').hidden = !v; if (!v) { stage.focus && document.activeElement && document.activeElement.blur(); return; }
-    $('pauseCard').innerHTML = `<h2>${net ? 'How to play' : 'Paused'}</h2>${net ? '<p>The match goes on while you read.</p>' : ''}<ul>
+    if (!playing || S.phase === 'over' || !$('over').hidden) return; paused = v; $('paused').hidden = !v; if (!v) { stage.focus && document.activeElement && document.activeElement.blur(); return; }
+    $('pauseCard').innerHTML = `<h2>How to play</h2><p>${net ? 'The match goes on while you read.' : 'The tutorial waits while you read.'}</p><ul>
       <li><b>Your people:</b> ${PEOPLES[S.players[ME].people].name}, ${PEOPLES[S.players[ME].people].kin.toLowerCase()}. ${Info.edge(S.players[ME].people)}</li>
       <li><b>Front to back:</b> ${unit('guard')} near the gate, ${unit('blade')} and ${unit('breaker')} behind, then ${unit('gun')}, ${unit('burst')} and ${unit('mender')}.</li>
-      <li><b>Paths:</b> special fighters choose one permanent path at level 3, included in upgrade price. Older level 3+ fighters choose free during build time.</li>
+      <li><b>Paths:</b> special fighters choose one permanent path at level 3, included in the upgrade price.</li>
       <li><b>Holding ground:</b> melee fighters notice robots within ${Info.fighter('guard', S.players[ME].people, 1).aggro} of their tile, the wide ring on the board. The small ring is how far they can hit.</li>
       <li><b>Flyers:</b> ${Info.cantFly(S.players[ME].people)} can't reach them. Siren Cranks support allies instead of attacking.</li>
       <li><b>Plate:</b> it takes the same amount off every hit, so a few heavy hits beat many small ones.</li>
@@ -367,33 +361,59 @@ window.startLampblack = ready => {
       <li><b>Selling:</b> full price in the wave you bought it, ${Info.pct(CFG.SELL)} later.</li>
       <li><b>Winning:</b> the first lamp to go out loses. After wave ${S.waves} comes one last build, then swarms for up to ${CFG.LIMIT / 60} minutes. At the limit the brighter lamp wins. Ties use fewer sudden-death leaks, then match kills and oil earned. Equal scores draw.</li>
       <li><b>Moving around:</b> drag to look, pinch or scroll to zoom.</li></ul>
-      <div class="acts">${btn('class="big" id="goOn"', 'Keep playing')}${btn('class="plain" id="units"', 'Unit details')}${btn('class="plain" id="soundRow"', 'Sound: ' + (pref.sound ? 'on' : 'off'))}${net ? '' : btn('class="plain" id="scenes"', 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'))}${btn('class="plain" id="quit"', net ? 'Leave the match' : 'Main menu')}</div>`; $('soundRow').onclick = () => { $('sound').onclick(); $('soundRow').textContent = 'Sound: ' + (pref.sound ? 'on' : 'off'); }; if (!net) $('scenes').onclick = () => { pref.scenes = !pref.scenes; prefs(); $('scenes').textContent = 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'); }; $('units').onclick = () => guide('fight', 'guard', S.players[ME].people);
-    $('goOn').onclick = () => pause(false); $('quit').onclick = () => { if (net) return net.quit(); if (S.phase === 'build') store.set(SAVE, { S: pack(), mode: pref.mode }); paused = false; $('paused').hidden = true; home(); }; $('goOn').focus();
+      <div class="acts">${btn('class="big" id="goOn"', 'Keep playing')}${btn('class="plain" id="units"', 'Unit details')}${btn('class="plain" id="soundRow"', 'Sound: ' + (pref.sound ? 'on' : 'off'))}${btn('class="plain" id="quit"', net ? 'Leave the match' : 'Leave the tutorial')}</div>`; $('soundRow').onclick = () => { $('sound').onclick(); $('soundRow').textContent = 'Sound: ' + (pref.sound ? 'on' : 'off'); }; $('units').onclick = () => guide('fight', 'guard', S.players[ME].people);
+    $('goOn').onclick = () => pause(false); $('quit').onclick = () => net ? net.quit() : home(); $('goOn').focus();
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); if (playing && !net && S.phase !== 'over') pause(true); Sound.hush(true); } else Sound.hush(false); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { end(); if (lesson && $('over').hidden) pause(true); Sound.hush(true); } else Sound.hush(false); });
 
   /* ---- start, end ---- */
   function begin(state, line) {
-    end(); net = line || null; document.body.classList.toggle('online', !!net); S = state; wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
+    end(); net = line || null; if (net) leaveLesson(); S = state; wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
     $('menu').hidden = true; $('over').hidden = true; $('paused').hidden = true; document.body.classList.remove('menu'); $('toasts').textContent = '';
     Sound.start(); Sound.tense = S.phase === 'battle'; Sound.menu = false; label(); remeasure(); layout(); look('mine'); prefs();
   }
   function home() {
-    end(); net = null; document.body.classList.remove('online'); paused = false; $('paused').hidden = $('guide').hidden = true; playing = false; demo = true; Sound.menu = true; S = Sim.solo(crypto.getRandomValues(new Int32Array(1))[0], 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
-    const s = store.get(SAVE), ok = s && s.S && (s.S.v >= 1 && s.S.v <= 5) && s.S.phase === 'build'; $('resume').hidden = !ok; if (ok) $('resume').textContent = s.S.sudden ? 'Continue last build' : 'Continue ' + (s.S.waves === 15 ? 'Quick' : 'Full') + ' · wave ' + s.S.wave;
+    end(); net = null; leaveLesson(); paused = false; $('paused').hidden = $('guide').hidden = true; playing = false; demo = true; Sound.menu = true; S = Sim.solo(crypto.getRandomValues(new Int32Array(1))[0], 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
+    $('menuSay').innerHTML = (store.get('springhold-match') ? 'Matches are online now, so a saved solo match can\'t go on. ' : '') + `Matches take about 20 minutes, and computer players fill empty seats.${pref.taught ? '' : ' <b>New here?</b> The tutorial takes about three minutes.'}`;
     layout();
   }
-  function finish() {
-    const r = S.result; if (!r || !playing) return; const [a, b] = S.teams;
-    Sound.tense = 0; if (r.win === 0 || r.win === 1) Sound.play(r.win === 0 ? 'win' : 'lose');
-    const head = r.win === 0 ? 'Your team wins' : r.win === 1 ? 'The rivals win' : 'A draw';
-    const why = r.by === 'draw' ? 'Both teams finished equal on lamp health, leaks, kills, and oil earned.' : r.by === 'core' ? `Lamp health decided the match. Yours: ${a.core}; rivals: ${b.core}.` : ({ leaks: 'Lamp health tied. Fewer leaks decided the match.', kills: 'Lamp health and leaks tied. More kills decided the match.', earned: 'Lamp health, leaks, and kills tied. More oil earned decided the match.' }[r.by]);
-    $('over').innerHTML = `<h2>${head}</h2><p>${why}</p><table><thead><tr><th>Player</th><th>Beaten</th><th>Let through</th><th>Raiders</th><th>Plunder</th></tr></thead><tbody>${S.players.map(p => `<tr><td class="${p.team ? 'them' : 'us'}">${p.name}, ${PEOPLES[p.people].kin.toLowerCase()}</td><td>${p.stats.kills}</td><td>${p.stats.leaks}</td><td>${p.stats.raids}</td><td>${p.stats.plunder}</td></tr>`).join('')}</tbody></table><div class="acts">${btn('class="big" id="again"', 'Play again')}${btn('class="plain" id="toMenu"', 'Main menu')}</div>`;
-    if (net) return net.over($('over'), () => { paused = false; $('paused').hidden = $('guide').hidden = true; $('over').hidden = false; look('core'); }); // the match went on behind an open sheet
-    $('over').hidden = false; look('core'); $('again').onclick = () => fresh(); $('toMenu').onclick = home;
+  function finish() { // the match went on behind an open sheet
+    if (net && playing && S.result) net.over($('over'), () => { paused = false; $('paused').hidden = $('guide').hidden = true; $('over').hidden = false; look('core'); });
   }
-  const fresh = () => { store.set(SAVE, null); begin(Sim.solo(crypto.getRandomValues(new Int32Array(1))[0], pref.mode, pref.people, pref.waves)); };
-  $('play').onclick = fresh; $('resume').onclick = () => { const s = store.get(SAVE); if (!s) return fresh(); pref.mode = s.mode || pref.mode; begin(unpack(s.S)); };
+
+  /* ---- the tutorial: the first two waves of a match with computer players, one step at a time. It runs here, without the server. ---- */
+  const mine = () => S.units.filter(u => u.f && u.lane === ME), me = () => S.players[ME], has = type => mine().some(u => u.type === type), fee = type => Sim.cost(type, me().people);
+  // say: what to do. done: when it is done. oil: what it costs, so nobody gets stuck without. go: Start wave is open. A step's name also marks what to press (hud.css).
+  const LESSON = [
+    { name: 'guard', say: () => 'Robots come through the gate, at the top. Pick a Guard below, then tap a glowing tile in the front row.', oil: () => fee('guard'), done: () => has('guard') },
+    { name: 'gun', say: () => 'Now place a Gunner. It shoots from far, so put it a few rows behind.', oil: () => fee('gun'), done: () => has('gun') },
+    { name: 'go', go: true, say: () => 'Press Start wave. Your fighters battle by themselves.', done: () => S.phase === 'battle' || S.wave > 1 },
+    { name: 'fight', say: () => 'Every robot that gets past your roof drains your lamp. Drag to look around, and pinch or scroll to zoom.', done: () => S.wave > 1 && S.phase === 'build' },
+    { name: 'mill', say: () => `Each wave pays you oil. Open Pumps and build one: it adds ${CFG.MILL_GAIN} oil to every pay from now on.`, oil: () => Sim.millCost(me()), done: () => me().mills > 0 },
+    { name: 'up', say: () => 'Tap a fighter on your roof and upgrade it. At level 3 it learns a skill.', oil: () => mine().length ? Math.min(...mine().map(Sim.upCost)) : fee('guard'), done: () => mine().some(u => u.lvl > 1), start: () => { type = picked = null; tab = 'fight'; panel(); } },
+    { name: 'raid', say: () => "Open Raiders and send one. It joins a rival's next wave.", oil: () => Sim.raidCost('rat', S.wave), done: () => me().stats.raids > 0 },
+    { name: 'shard', say: () => 'Every fifth wave is a boss. Beat it on your roof to win a sun shard. Here is one to try, under Fighters: tap it, pick a job, then bind it.', done: () => !me().shards.length, start: () => { me().shards.push('Water'); type = picked = shardPick = null; tab = 'fight'; panel(); } },
+    { name: 'go', go: true, say: () => 'Start the second wave, and see your roof hold it.', done: () => S.phase === 'battle' },
+    { name: 'watch', say: () => `From wave ${CFG.FIRST_ELEMENT}, robots have elements. An up arrow over a fighter means it is strong against them. A down arrow means it is weak.`, done: () => S.wave > 2 && S.phase === 'build' }
+  ];
+  function learn() {
+    lesson = { n: -1, at: null }; document.body.classList.add('lesson'); $('coach').hidden = false; begin(Sim.solo(7, 'easy', pref.people, CFG.QUICK)); next();
+  }
+  function next() {
+    const at = lesson.at = LESSON[++lesson.n]; if (!at) return learned();
+    document.body.dataset.step = at.name; $('coachAt').textContent = `Tutorial, ${lesson.n + 1} of ${LESSON.length}`; $('coachSay').textContent = at.say(); if (at.start) at.start(); layout();
+  }
+  function teach() {
+    if (!lesson.at) return; if (S.phase === 'build' && !me().ready) S.clock = CFG.FIRST_BUILD; // no hurry here
+    if (lesson.at.done()) return next(); const need = lesson.at.oil ? lesson.at.oil() : 0; if (S.phase === 'build' && me().brass < need) me().brass = need;
+  }
+  function learned() {
+    pref.taught = true; store.set(PREF, pref); paused = true; $('coach').hidden = true; type = picked = null; Sound.tense = 0; Sound.play('win'); look('core');
+    $('over').innerHTML = `<h2>You're ready</h2><p>A real match works the same way, with ${CFG.QUICK} or ${WAVES.length} waves and people on the other roofs.</p><ul><li><b>Time:</b> you get about half a minute to build between waves.</li><li><b>Bosses:</b> you choose their element, and so the shard you can win.</li><li><b>Winning:</b> the first lamp to go out loses. If both last, sudden death decides.</li></ul><div class="acts">${btn('class="big" id="nowPlay"', 'Play online')}${btn('class="plain" id="toMenu"', 'Main menu')}</div>`;
+    $('over').hidden = false; $('nowPlay').onclick = () => { home(); $('play').click(); }; $('toMenu').onclick = home; $('nowPlay').focus();
+  }
+  function leaveLesson() { lesson = null; $('coach').hidden = true; document.body.classList.remove('lesson'); delete document.body.dataset.step; }
+  $('learn').onclick = () => { Sound.play('tap'); learn(); }; $('coachX').onclick = () => { Sound.play('tap'); home(); };
 
   /* ---- the loop ---- */
   let slow = 0, hudT = 0;
@@ -414,10 +434,10 @@ window.startLampblack = ready => {
     if (reel && roll(dt)) return;
     if (net) { S = net.run(dt); acc = net.alpha * CFG.DT; if (S.events.length) drain(); }
     else if (!paused && !reel) {
-      acc += dt * (demo ? 1 : pref.speed); let n = 0;
+      acc += dt; let n = 0;
       while (acc >= CFG.DT && n++ < 9 && !reel) { acc -= CFG.DT; Sim.step(S, AI.drive); if (S.events.length) drain(); }
       if (acc > CFG.DT) acc = 0;
-      if (demo && S.phase === 'over') home();
+      if (lesson) teach(); else if (demo && S.phase === 'over') home();
     }
     if (playing && (hudT += dt) > 0.15) { hudT = 0; refresh(); }
     let ui = { title: !playing, still };
@@ -431,16 +451,8 @@ window.startLampblack = ready => {
     }
     view.draw(S, paused && !net ? 0 : dt, acc / CFG.DT, ui);
   }
-  let booted = false;
-  function boot(data) {
-    if (booted) return; booted = true;
-    paintAll($('menu')); prefs(); $('play').disabled = false; $('play').textContent = 'Start match'; home();
-    if (data && data.S) { pref.mode = data.mode || pref.mode; begin(unpack(data.S)); if (data.paused !== false) pause(true); }
-    requestAnimationFrame(t => { lastT = t; requestAnimationFrame(frame); });
-    if (ready) ready({ resumed: playing, sound: pref.sound }); // the loading screen can finish
-  }
-  const hot = window.claude && window.claude.hot; // keeps a match alive when the page itself is updated
-  if (hot && hot.snapshot) hot.snapshot(() => playing && S.phase !== 'over' ? { S: pack(), mode: pref.mode } : {});
-  if (hot && hot.ready) { hot.ready(boot); setTimeout(boot, 2500); } else boot(hot && hot.data);
-  window.Lampblack = { get S() { return S; }, get playing() { return playing; }, home, toast, panel, refresh, pref, pic, paintAll, label, renamed(from, to) { if (last === from) last = to; if (picked === from) picked = to; if (view.look.has(from)) { view.look.set(to, view.look.get(from)); view.look.delete(from); } }, view, tick, begin, send, pause, look, govern, watch, get reel() { return reel; } }; // handy in the console and in tests
+  paintAll($('menu')); prefs(); $('learn').disabled = false; $('play').textContent = 'Play online'; home(); // js/online.js opens the other two
+  requestAnimationFrame(t => { lastT = t; requestAnimationFrame(frame); });
+  if (ready) ready({ sound: pref.sound }); // the loading screen can finish
+  window.Lampblack = { get S() { return S; }, get playing() { return playing; }, home, toast, panel, refresh, pref, pic, paintAll, label, renamed(from, to) { if (last === from) last = to; if (picked === from) picked = to; if (view.look.has(from)) { view.look.set(to, view.look.get(from)); view.look.delete(from); } }, view, tick, begin, send, pause, look, govern, watch, learn, get lesson() { return lesson; }, get reel() { return reel; } }; // handy in the console and in tests
 };

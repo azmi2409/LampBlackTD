@@ -24,7 +24,6 @@
     try { for (let i = 0; i < files.length; i++) { await load('js/' + files[i] + '.js'); if (!i) heard = sounds(); step('code', (i + 1) / files.length); } } catch (e) { return fail('Part of the game did not load. Check your connection.'); }
     step('game', 0.2, 'Waking the fighters'); await painted();
     let state; try { state = await new Promise(ok => window.startLampblack(ok)); } catch (e) { console.error(e); return fail(/webgl/i.test(e && e.message) ? 'This browser could not start 3D graphics (WebGL).' : 'The game could not start in this browser.'); }
-    if (state.resumed) return leave(); // a match that was already running carries on
     step('game', 1, 'Tuning the sounds'); if (state.sound) await Promise.race([heard, wait(PATIENCE)]);
     if (dead) return; step('sound', 1); $('loadBar').hidden = true; $('loadSay').hidden = true; $('enter').hidden = false; body.add('lit'); $('load').onclick = enter; addEventListener('keydown', key);
   })();

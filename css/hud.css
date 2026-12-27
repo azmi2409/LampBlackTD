@@ -1,9 +1,9 @@
 /* What you see during a match. Top: the two lamps with the clock between them, and the few buttons. Top left: the wave, what beats it, and the waves after it.
    Bottom: your oil, what it buys, and Start wave. The same two arrows mean strong and weak everywhere: here, on the cards and over the roof. */
-#top, #info, #dock, #views, #viewB { --lit: #ffc067; --cream2: #30292a; --soft: #c9bdaf; --line: #51413a; --us: #5adeca; --blue: #ff8570; font-variant-numeric: tabular-nums; }
-#cores, #info, #views, #viewB, #tools button, #dock { background: linear-gradient(165deg, #262124f7, #141317fa); box-shadow: inset 0 0 0 1px #91735482, inset 0 2px #ffd59526, 0 4px 12px #100b0d59; }
+#top, #info, #dock, #views, #viewB { font-variant-numeric: tabular-nums; }
+#cores, #info, #coach, #views, #viewB, #tools button, #dock { background: var(--panel); box-shadow: var(--edge); }
 #top button, #dock button, #dock .seg, #views button, #viewB { border-radius: 6px; }
-#tools #speed, #clock.hurry b { color: var(--lit); }
+#clock.hurry b { color: var(--lit); }
 
 /* ---- the lamps and the clock ---- */
 #top { position: absolute; top: 8px; left: 8px; right: 8px; display: grid; grid-template-columns: 1fr minmax(0, 600px) 1fr; gap: 8px; align-items: start; pointer-events: none; }
@@ -48,6 +48,15 @@
 #wavePreview b { font-variant-numeric: tabular-nums; color: var(--soft); font-weight: 500; } #wavePreview .boss { color: #ff8a78; } #wavePreview .boss b { color: inherit; font-weight: 700; } #wavePreview svg { width: 16px; fill: currentColor; }
 .sudden #info { box-shadow: inset 0 0 0 1px #ff8a5a; }
 
+/* ---- the tutorial: one line of what to do, where the wave box is otherwise, and a glow on what to press ---- */
+.lesson #info { display: none; }
+#coach { position: absolute; z-index: 1; top: 8px; left: 8px; width: 336px; padding: 10px 12px; border-radius: 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
+#coach p { margin: 0; } #coachAt { grid-area: 1 / 1; color: var(--lit); font-weight: 700; font-size: 13px; align-self: center; } #coachSay { grid-area: 2 / 1 / 3 / 3; font-size: 16px; line-height: 1.35; min-height: 65px; text-wrap: pretty; }
+#coachX { grid-area: 1 / 2; min-height: 36px; padding: 0 12px; font-size: 13px; background: var(--cream2); }
+[data-step=guard] [data-t=fight][aria-selected=false], [data-step=gun] [data-t=fight][aria-selected=false], [data-step=shard]:not(.binding) [data-t=fight][aria-selected=false], [data-step=guard] [data-f=guard], [data-step=gun] [data-f=gun], [data-step=go] #go, [data-step=mill] [data-t=mill][aria-selected=false], [data-step=mill] #millB, [data-step=up] #upB, [data-step=raid] [data-t=raid][aria-selected=false], [data-step=raid] .raids .card, [data-step=shard] [data-shard], [data-step=shard] #confirmShard:enabled { animation: here 1.1s ease-in-out infinite alternate; }
+@keyframes here { to { box-shadow: 0 0 0 3px #ffc067, 0 0 16px #ffab45; } }
+@media (prefers-reduced-motion: reduce) { [data-step=guard] [data-t=fight][aria-selected=false], [data-step=gun] [data-t=fight][aria-selected=false], [data-step=shard]:not(.binding) [data-t=fight][aria-selected=false], [data-step=guard] [data-f=guard], [data-step=gun] [data-f=gun], [data-step=go] #go, [data-step=mill] [data-t=mill], [data-step=mill] #millB, [data-step=up] #upB, [data-step=raid] [data-t=raid], [data-step=shard] [data-shard], [data-step=shard] #confirmShard:enabled { box-shadow: 0 0 0 3px #ffc067; } }
+
 /* ---- where you look, and what just happened ---- */
 #views { position: absolute; right: 8px; display: flex; gap: 2px; bottom: calc(var(--dock, 230px) + 12px); border-radius: 12px; padding: 3px; }
 #views button { background: none; min-height: 44px; padding: 0 11px; font-size: 14px; border-radius: 9px; } #views button.on { background: #473525; color: var(--lit); box-shadow: inset 0 -2px var(--lit); }
@@ -64,18 +73,18 @@
 #purse.short { animation: bump .35s; } #purse.short b { color: #ff8a78; }
 #oil { display: flex; align-items: center; gap: .24em; }
 #oil::before { content: ''; width: .56em; height: .56em; transform: rotate(-45deg); border-radius: 70% 0 70% 70%; background: var(--lit); box-shadow: inset 2px 2px #ffe6ab; }
-#tabs .seg { grid-column: span 3; background: #100f13; padding: 3px; }
+#tabs .seg { grid-column: span 3; background: var(--tray); padding: 3px; }
 #tabs .seg button { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--soft); min-height: 44px; }
 #tabs .seg svg { width: 18px; fill: currentColor; }
-#tabs .seg [aria-selected=true] { color: var(--lit); background: #3c2e25; box-shadow: inset 0 -2px var(--lit), inset 0 0 0 1px #ffbf6933; }
-#go { --beaten: 0; grid-column: 5 / -1; padding: 0 6px; background: linear-gradient(#ffda8a, #ffab45); color: var(--night); font-size: 16px; box-shadow: inset 0 -3px #b96530; }
+#tabs .seg [aria-selected=true] { color: var(--lit); background: #3c2e25; box-shadow: var(--tab); }
+#go { --beaten: 0; grid-column: 5 / -1; padding: 0 6px; background: var(--press); color: var(--night); font-size: 16px; box-shadow: var(--under); }
 #go:not(:disabled)::after { content: ''; display: inline-block; margin-left: 9px; border: 5px solid transparent; border-left: 7px solid; border-right: 0; }
 #go.wait { color: var(--ink); opacity: 1; box-shadow: none; background: linear-gradient(90deg, #754325 calc(var(--beaten) * 100%), var(--cream2) 0); }
 #bossCountdown { font-size: 14px; padding: 0 4px 8px; } #bossCountdown b { color: #ff8a78; }
 
 .drop { width: .72em; height: .94em; margin-right: .28em; fill: currentColor; vertical-align: -.06em; }
 .cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .raids { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.card { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 6px 4px 8px; text-align: center; background: linear-gradient(165deg, #3d3534, #242025 78%); box-shadow: inset 0 0 0 1px #ffddad24; font-size: 14px; line-height: 1.2; }
+.card { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 6px 4px 8px; text-align: center; background: var(--card); box-shadow: var(--rim); font-size: 14px; line-height: 1.2; }
 .card canvas { width: 68px; height: 68px; border-radius: 5px; }
 .card b { color: var(--lit); }
 @media (hover:hover) { #dock .card:hover, #tools button:hover, #views button:hover { box-shadow: inset 0 0 0 1px var(--lit); } #go:enabled:hover { filter: brightness(1.1); } }
@@ -83,7 +92,7 @@
 .card b { display: block; margin-top: 3px; font-size: 16px; font-variant-numeric: tabular-nums; }
 .card .signs { position: absolute; top: 6px; left: 6px; display: grid; gap: 1px; } .card .glyph { display: grid; }
 .card .fit { position: absolute; top: 5px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #b8d98a; color: var(--night); font: 700 15px/1 system-ui, sans-serif; } .card .fit.disadvantage { background: #ff8a5a; }
-#dock .card.on { background: linear-gradient(#644422, #38271c); box-shadow: inset 0 0 0 2px var(--lit); color: #fff1da; } .card.on .job { color: inherit; }
+#dock .card.on { background: var(--picked); box-shadow: var(--ring); color: #fff1da; } .card.on .job { color: inherit; }
 .card.poor:not(.on) canvas { filter: saturate(.3) brightness(.82); } .card.poor:not(.on) b { color: #ff9d8c; } .card.poor:not(.on) .name { color: var(--soft); }
 .battle #panel.fight .cards { display: none; } /* nobody can be placed during a fight, so the roof gets the room */
 #panel { display: flex; flex-direction: column; justify-content: space-between; }
@@ -111,7 +120,7 @@
 .boss-options [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--element); background: #403536; }
 
 /* ---- not wide enough for three columns on top ---- */
-@media (max-width: 1303px) { #top { grid-template-columns: minmax(0, 1fr) auto; } #cores { grid-column: 1; } #tools { grid-column: 2; } #info { top: 68px; } }
+@media (max-width: 1303px) { #top { grid-template-columns: minmax(0, 1fr) auto; } #cores { grid-column: 1; } #tools { grid-column: 2; } #info, #coach { top: 68px; } }
 @media (max-width: 1303px) and (min-width: 641px) and (min-height: 521px) { #info { display: flex; width: auto; max-width: calc(100% - 16px); } #nextUp { width: auto; max-width: 400px; } #nextTip { display: none !important; } #wavePreview { border: 0; } #wavePreview li { flex-direction: column; height: 100%; width: 42px; border-left: 1px solid var(--line); } }
 
 /* ---- a low window: the panel gives up its pictures' size before the roof gets small ---- */
@@ -122,12 +131,13 @@
 /* ---- a phone upright. Every row is as low as a thumb allows, so the tiles stay big. ---- */
 @media (max-width: 640px) {
   #tabs .seg { padding: 0; } #tabs .seg button { flex-direction: column; gap: 2px; } #tabs .seg svg { width: 15px; } #go:not(:disabled)::after { display: none; }
-  #top { top: 6px; left: 6px; right: 6px; gap: 6px; } #cores { height: 46px; gap: 10px; padding: 0 10px; } #tools { gap: 4px; } #tools button { width: 42px; min-height: 46px; } #tools #sound, #tools #help { display: none; }
+  #top { top: 6px; left: 6px; right: 6px; gap: 6px; } #cores { height: 46px; gap: 10px; padding: 0 10px; } #tools { gap: 4px; } #tools button { width: 42px; min-height: 46px; } #tools #sound { display: none; }
   #clock b { font-size: 16px; } #clock span { font-size: 13px; } .core { font-size: 12px; } .core .lg { display: none; } .core .sm { display: inline; } .core b { font-size: 13px; } .core i { height: 7px; margin-top: 3px; }
   #views { display: none; } #viewB { display: block; right: 6px; }
   #info { top: 58px; left: 6px; right: 6px; width: auto; height: 46px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   #nextUp { grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 4px; min-height: 0; border-radius: 12px; } #nextUp canvas { width: 38px; height: 38px; } #nextUp .tx > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #nextUp b { font-size: 13px; margin: 0; } #nextUp #nextWhen, #nextUp #nextTip { display: none; } #advice { margin: 1px 0 0; font-size: 12px; }
   #wavePreview { grid-template-columns: repeat(4, 25px); border: 0; } #wavePreview li { flex-direction: column; gap: 0; height: 46px; font-size: 11px; line-height: 13px; border-left: 1px solid var(--line); } #wavePreview li:nth-child(5) { display: none; } #wavePreview .glyph { height: 17px; } #wavePreview svg { width: 15px; margin: 1px 0; }
+  #coach { top: 58px; left: 6px; right: 6px; width: auto; padding: 5px 6px 7px 10px; } #coachSay { font-size: 14px; line-height: 18px; min-height: 54px; } #coachX { min-height: 32px; }
   .sudden #info { height: auto; min-height: 46px; grid-template-columns: 1fr; } .sudden #nextUp #nextTip { display: block; white-space: normal; font-size: 12px; line-height: 1.25; }
   #toasts { top: auto; bottom: calc(var(--dock, 230px) + 52px); }
 
@@ -148,8 +158,9 @@
 @media (max-height: 520px) and (min-width: 560px) {
   #dock { left: auto; right: 0; top: 0; bottom: 0; width: 330px; transform: none; border-radius: 16px 0 0 16px; max-height: none; }
   #tabs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #tabs .seg { grid-column: 1 / -1; grid-row: 2; } #tabs .seg button { min-height: 44px; font-size: 14px; } #go { grid-column: auto; }
-  #top { right: 338px; grid-template-columns: minmax(0, 1fr) auto; } #cores { grid-column: 1; height: 46px; gap: 10px; padding: 0 10px; } #clock b { font-size: 16px; } #clock span { font-size: 13px; } .core { font-size: 12px; } .core .lg { display: none; } .core .sm { display: inline; } #tools { grid-column: 2; } #tools button { width: 44px; } #tools #sound, #tools #help { display: none; }
+  #top { right: 338px; grid-template-columns: minmax(0, 1fr) auto; } #cores { grid-column: 1; height: 46px; gap: 10px; padding: 0 10px; } #clock b { font-size: 16px; } #clock span { font-size: 13px; } .core { font-size: 12px; } .core .lg { display: none; } .core .sm { display: inline; } #tools { grid-column: 2; } #tools button { width: 44px; } #tools #sound { display: none; }
   #views { display: none; } #viewB { display: block; right: 338px; bottom: 8px; } #toasts { right: 338px; top: auto; bottom: 10px; }
+  #coach { top: 60px; width: min(300px, calc(100% - 346px)); padding: 5px 6px 7px 10px; } #coachSay { font-size: 13px; min-height: 0; }
   #info { display: block; top: 62px; width: 138px; right: auto; } #nextUp { display: block; padding: 7px 8px; font-size: 12px; } #nextUp canvas, #nextUp #nextTip { display: none; } #nextUp b { font-size: 13px; } #advice { white-space: normal; }
   #wavePreview { grid-template-columns: repeat(4, 1fr); } #wavePreview li { flex-direction: column; gap: 0; height: 36px; font-size: 11px; line-height: 13px; } #wavePreview li:nth-child(5) { display: none; }
   .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .raids { grid-template-columns: repeat(2, minmax(0, 1fr)); } .card { font-size: 12px; padding: 5px 2px 6px; gap: 2px; } .card canvas { width: 46px; height: 46px; } .fight .card .name, .fight .card em { display: none; } .card .job { font-size: 12px; } .card b { margin-top: 0; font-size: 14px; }

@@ -12,7 +12,7 @@ A running match has a log with seat verifiers, account IDs or private guest name
 
 ### Ranked matches
 
-Ranked Quick matches group by rules version and shown MMR. Both players' search windows must cover the gap: 100 points plus 50 per ten seconds waited. For four people the closest legal team totals win the split. A pair of rivals can play three rated matches per rolling 24 hours; open disputes reserve a meeting until voided or expired. A capped pair can still be teammates. The 45-second computer offer always starts **unranked**.
+Ranked Quick matches group by rules version and shown MMR. Both players' search windows must cover the gap: 100 points plus 50 per ten seconds waited. For four people the closest legal team totals win the split. A pair of rivals can play three rated matches per rolling 24 hours; open disputes reserve a meeting until voided or expired. A capped pair can still be teammates. After 15 seconds with no eligible rival (`ALONE` in `queue.blood`), an unranked search starts a match with computer players by itself. A ranked search only offers one, always **unranked**, and keeps looking. `alone` decides which.
 
 Only original human seats count. `ratings.blood` uses OpenSkill Plackett–Luce with μ = 25, σ = 25/3, β = 25/6, τ = 25/300, κ = 0.0001 and default γ. Shown MMR is `round(1000 + 40 * (mu - 3 * sigma))`. Migration 4 adds `ratings` and `rating_changes`. The result, seats, skill updates and one change per player commit together. Account deletion removes the current rating. Migration 5 tracks `disputes`, `ranked_blocks` and invalidation of cached standings after administrative changes. Leaderboard ties break by player ID; placement requires ten rated matches.
 
@@ -41,7 +41,7 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 |---|---|
 | `new`, `join` | open a room, or enter one with its code, with a name, a people and the version of the rules |
 | `register`, `auth`, `recover`, `delete` | register with `name`; otherwise send `publicKey`, `proof` and (except recovery) `id` |
-| `queue`, `cancel`, `acceptBots`, `wait` | queue with `v`, `people`, `mode` (`queue` by default or `ranked`), leave, accept the 45-second offer or keep waiting |
+| `queue`, `cancel`, `acceptBots`, `wait` | queue with `v`, `people`, `mode` (`queue` by default or `ranked`), leave, accept a ranked search's computer offer or keep waiting |
 | `leaderboard` | authenticated; at most once every two seconds per connection |
 | `back` | send `room`, `v`, `n` and a challenge proof to receive missed lines; queue seats also authenticate the account; ranked seats include `game` to recover committed results |
 | `sit`, `kin`, `len`, `go`, `out` | change seat, people or length, start, leave |
@@ -55,7 +55,7 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 | `account`, `deleted` | authenticated identity or confirmed deletion |
 | `rating` | after sign-in: `mmr`, `played`, `paused`, `blocked` |
 | `leaderboard` | `top` (up to 100) and `me` with `place` (0 if unplaced), `name`, `mmr`, `played` |
-| `waiting`, `cancelled` | `mode`, elapsed `seconds`, `range`, `offer`, `why` (`rivalLimit` when capped), or search cancellation |
+| `waiting`, `cancelled` | `mode`, elapsed `seconds`, `fill` (when an unranked search fills up with computers), `range`, `offer`, `why` (`rivalLimit` when capped), or search cancellation |
 | `room` | room, `mode` and seat, including the secret only when issuing it |
 | `start`, `cmd`, `bot`, `back` | the numbered lines of the match, the same for everyone |
 | `t` | the match's clock, four times a second |
@@ -114,10 +114,10 @@ curl -fsSLO https://raw.githubusercontent.com/azmi2409/LampBlackTD/BRANCH/server
 sudo sh setup.sh play.example.com BRANCH
 ```
 
-It builds the server on the machine, runs it as a service with few rights (`lampblack.service`), and puts Caddy in front for encryption (`Caddyfile`). It also serves a copy of that branch's game at `https://play.example.com/`, with `HOME` filled in, so a branch can be played online while the game's own site stays as it is.
+It builds the server on the machine, runs it as a service with few rights (`lampblack.service`), and puts Caddy in front for encryption (`Caddyfile`). It also serves a copy of that branch's game at `https://play.example.com/`, with `HOME` filled in, so the page always plays on the server it came from.
 
 It stops before it changes anything if the machine already serves something else, or if the address doesn't point at it yet. Run it again to update; matches carry on. Pages that may connect are listed in `lampblack.service`: the game's own site, and the machine's address.
 
-To give the game's own site the button, set `HOME` in `js/online.js` to `wss://play.example.com/ws`.
+A copy of the page served from elsewhere, with `HOME` empty, plays on `wss://play.lampblack.web.id/ws`. Keep the line `const HOME = '';` as it is: the deployment looks for it.
 
 An upgrade builds and tests before replacing the binary. It snapshots an existing database and leaves the state directory in place, including running stage 1 logs.

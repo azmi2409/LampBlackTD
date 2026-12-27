@@ -1,5 +1,12 @@
 namespace lampblack
 
+/// How long someone waits with no rival around before computer players come in.
+/// An unranked match then starts by itself. A ranked search offers that same unranked match and keeps looking,
+/// because computer players are never rated. To start it by itself too, let `alone` say yes for ranked.
+pub const ALONE: u64 = 15u64 * SECOND
+
+priv fn alone(t: Ticket, now: u64) -> bool { t.mode != "ranked" && now >= t.since + ALONE }
+
 @derive(std.Json)
 pub struct Rival { pub player: u64, pub until: u64 }
 
@@ -85,14 +92,14 @@ pub fn Lineup.report(mut q: Lineup, i: u64, now: u64, force: bool, mut out: Vec<
     let range = if ranked { rating_range(q.tickets[i], now) } else { 0u64 }
     let limited = ranked && q.limited(i, now)
     let seconds = (now - q.tickets[i].since) / SECOND
-    let new_offer = !q.tickets[i].offered && seconds >= 45
+    let new_offer = ranked && !q.tickets[i].offered && now >= q.tickets[i].since + ALONE
     if !force && !new_offer && range == q.tickets[i].range && limited == q.tickets[i].limited { return }
     q.tickets[i].range = range
     q.tickets[i].limited = limited
     if new_offer { q.tickets[i].offered = true }
     let offer = if q.tickets[i].offered && !q.tickets[i].declined { "true" } else { "false" }
     let why = if limited { "rivalLimit" } else { "" }
-    out.push(Out { slot, text: "{\"k\":\"waiting\",\"mode\":\"${q.tickets[i].mode}\",\"seconds\":$seconds,\"range\":$range,\"offer\":$offer,\"why\":\"$why\"}" })
+    out.push(Out { slot, text: "{\"k\":\"waiting\",\"mode\":\"${q.tickets[i].mode}\",\"seconds\":$seconds,\"range\":$range,\"offer\":$offer,\"fill\":${ALONE / SECOND},\"why\":\"$why\"}" })
 }
 
 pub fn Lineup.advance(mut q: Lineup, now: u64, mut out: Vec<Out>) {
@@ -103,8 +110,8 @@ pub fn Lineup.advance(mut q: Lineup, now: u64, mut out: Vec<Out>) {
         if q.tickets[i].slot is .Some(_) {
             q.report(i, now, false, mut out)
             let since = q.tickets[i].since
-            if !q.tickets[i].offered { next = std.num.min(next, since + 45 * SECOND) }
             if q.tickets[i].mode == "ranked" {
+                if !q.tickets[i].offered { next = std.num.min(next, since + ALONE) }
                 let step = 10 * SECOND
                 next = std.num.min(next, now + step - (now - since) % step)
                 for limit in q.tickets[i].limits { if now < limit.until { next = std.num.min(next, limit.until) } }
@@ -146,15 +153,17 @@ priv fn Lineup.ranked_four(q: Lineup, i: u64, j: u64, k: u64, l: u64, now: u64, 
     []
 }
 
-// Prefer four for the oldest eligible seat. A duel needs both players' three-second wait.
+// Prefer four for the oldest eligible seat. A duel needs both players' three-second wait. One ticket alone means computer players take the other seats.
 pub fn Lineup.pick(q: Lineup, now: u64) -> Vec<Ticket> {
     let n = q.tickets.len()
     for i in 0..n {
         if q.tickets[i].slot is .None { continue }
         let ranked = q.tickets[i].mode == "ranked"
         let duel = n
+        let company = false
         for j in i + 1..n {
             if !eligible(q.tickets[i], q.tickets[j], now) { continue }
+            company = true
             let ij = !ranked || rivals(q.tickets[i], q.tickets[j], now)
             if ij && duel == n && now >= q.tickets[j].since + 3 * SECOND { duel = j }
             for k in j + 1..n {
@@ -171,6 +180,7 @@ pub fn Lineup.pick(q: Lineup, now: u64) -> Vec<Ticket> {
             }
         }
         if duel != n && now >= q.tickets[i].since + 3 * SECOND { return [q.tickets[i].clone(), q.tickets[duel].clone()] }
+        if !company && alone(q.tickets[i], now) { return [q.tickets[i].clone()] }
     }
     []
 }

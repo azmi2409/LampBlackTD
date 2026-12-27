@@ -82,7 +82,7 @@
       if (first) this.wantAuth = this.wantLeaderboard = false;
       const previous = this.ws; this.ws = null; if (previous) try { previous.close(); } catch (e) {}
       this.gone = false; this.live = this.finished = false; this.first = first; this.connect(); clearInterval(this.pulse);
-      this.pulse = setInterval(() => { if (this.ws && time() - this.heard > QUIET) this.drop(this.ws); }, 2000);
+      this.pulse = setInterval(() => { if (this.ws && time() - this.heard > (this.ws.readyState ? QUIET : QUIET / 2)) this.drop(this.ws); }, 2000);
     }
     connect() {
       clearTimeout(this.timer); this.heard = time(); this.nonce = null; this.authenticated = false; this.authSent = this.backSent = this.queueSent = this.boardSent = false;
@@ -131,7 +131,8 @@
       if (this.uncertain) { this.uncertain = false; this.operation = null; this.leave(); this.tell('no', 'uncertain'); return; }
       if (this.cancelling) { this.leave(); this.tell('cancelled'); return; }
       if (this.finished && !this.wantLeaderboard) { this.gone = true; clearTimeout(this.timer); clearInterval(this.pulse); return; }
-      if (this.first && ++this.tries > 3) { this.leave(); this.tell('no', 'away'); return; }
+      // Someone in a match keeps trying, because the match outlives a restart of the server. A place in the queue is held for 30 seconds. Anyone else is told soon.
+      if (!this.seat && this.tries >= (this.placed ? 12 : 3)) { this.leave(); this.tell('no', 'away'); return; }
       this.timer = setTimeout(() => this.connect(), Math.min(4000, 300 * 1.6 ** Math.min(8, this.tries++)));
     }
     say(m) {
@@ -141,7 +142,7 @@
     leave(notify = true) {
       this.gone = true; this.live = false; if (notify) this.say({ k: this.queued && !this.card ? 'cancel' : 'out' });
       clearTimeout(this.timer); clearInterval(this.pulse); const ws = this.ws; this.ws = null; if (ws) try { ws.close(); } catch (e) {}
-      this.match = this.card = this.seat = this.first = this.operation = this.last = null; this.tries = 0; this.queued = this.queueSent = this.uncertain = this.authenticated = this.wantAuth = this.wantLeaderboard = this.cancelling = false; this.keep.set(null);
+      this.match = this.card = this.seat = this.first = this.operation = this.last = null; this.tries = 0; this.queued = this.queueSent = this.uncertain = this.authenticated = this.wantAuth = this.wantLeaderboard = this.cancelling = this.placed = false; this.keep.set(null);
     }
     fresh(you) {
       return new Match(you, {
@@ -163,7 +164,7 @@
         case 'account': this.authenticated = true; this.authSent = false; this.uncertain = false; this.tell('account', m); this.flush(); break;
         case 'rating': this.tell('rating', m); break;
         case 'leaderboard': this.wantLeaderboard = this.boardSent = false; this.tell('leaderboard', m); break;
-        case 'waiting': this.queueMode = m.mode || this.queueMode || 'queue'; this.queued = true; this.queueSent = true; up(); this.tell('waiting', m); break;
+        case 'waiting': this.queueMode = m.mode || this.queueMode || 'queue'; this.queued = this.queueSent = this.placed = true; up(); this.tell('waiting', m); break;
         case 'cancelled': this.queued = this.queueSent = this.cancelling = false; this.tell('cancelled'); break;
         case 'deleted': this.identity = null; this.uncertain = false; this.leave(); this.tell('deleted'); break;
         case 'room': {

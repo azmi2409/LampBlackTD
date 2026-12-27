@@ -85,19 +85,43 @@ test "one queue place survives tab takeover and short drops; cancel and timeout 
     assert w.queue.tickets.len() == 0
 }
 
-test "bots require explicit consent at 45 seconds and waiting preserves the place" {
-    for k in ["acceptBots", "wait"] {
-        let w = World.new()
-        enter_queue(mut w, 1, 1, S)
-        assert w.handle(1, ask(k), 45 * S, [], Identity { id: 1 }, "")
-        w.queue.advance(45 * S, mut w.out)
-        assert !w.queue.tickets[0].offered
-        w.queue.advance(46 * S, mut w.out)
-        assert text_for(w, 1).contains("\"offer\":true")
-        assert w.handle(1, ask(k), 46 * S, std.rand.stream_bytes(23, 48).view_of(), Identity { id: 1 }, "")
-        if k == "wait" { assert w.queue.tickets[0].declined && w.queue.tickets[0].since == S }
-        else { assert w.rooms[0].here() == 1 && w.rooms[0].on && w.queue.tickets.len() == 0 }
-    }
+test "someone alone for 15 seconds plays computer players, without a button" {
+    let w = World.new()
+    enter_queue(mut w, 1, 1, S)
+    assert text_for(w, 1).contains("\"fill\":15") && text_for(w, 1).contains("\"offer\":false")
+    w.queue.advance(16 * S - 1, mut w.out)
+    assert w.queue.pick(16 * S - 1).len() == 0
+    let group = w.queue.pick(16 * S)
+    assert group.len() == 1
+    w.start_group(group, std.rand.stream_bytes(23, 48).view_of())
+    assert w.rooms[0].on && w.rooms[0].mode == "queue" && w.rooms[0].waves == 15 && w.rooms[0].here() == 1 && w.queue.tickets.len() == 0
+    assert text_for(w, 1).contains("start") && !text_for(w, 1).contains("\"offer\":true")
+}
+
+test "a rival who has just arrived is worth the last seconds, a stranger to this version is not" {
+    let w = World.new()
+    enter_queue(mut w, 1, 1, S)
+    enter_queue(mut w, 2, 2, 15 * S)
+    assert w.queue.pick(17 * S).len() == 0
+    assert w.queue.pick(18 * S).len() == 2
+    w.queue.tickets[1].version = "v2"
+    assert w.queue.pick(17 * S).len() == 1
+    w.queue.tickets[1].version = w.queue.tickets[0].version.clone()
+    w.queue.tickets[1].mode = "ranked"
+    assert w.queue.pick(17 * S).len() == 1
+    w.lost(1, 17 * S)
+    assert w.queue.pick(17 * S).len() == 0
+}
+
+test "a full server keeps the place in the queue instead of closing it" {
+    let w = World.new()
+    enter_queue(mut w, 1, 1, S)
+    while w.rooms.len() < MAX_ROOMS { let r = fresh(); r.live = true; r.id = "R${w.rooms.len()}"; w.rooms.push(move r) }
+    w.start_group(w.queue.pick(16 * S), std.rand.stream_bytes(23, 48).view_of())
+    assert w.queue.tickets.len() == 1 && !text_for(w, 1).contains("busy")
+    w.rooms[7].live = false
+    w.start_group(w.queue.pick(17 * S), std.rand.stream_bytes(23, 48).view_of())
+    assert w.queue.tickets.len() == 0 && w.rooms[7].on
 }
 
 test "a dropped rival can report the final fingerprint before queue retirement" {

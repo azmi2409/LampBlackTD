@@ -1,11 +1,11 @@
-/* Lampblack online: the screens. A room with a code, who sits where, and the match once it starts.
+/* Lampblack online: the screens. Finding a match, a room with a code, who sits where, and the match once it starts.
    net.js holds the connection, match.js the shared match, game.js plays it like any other. */
 (() => {
   'use strict';
-  // The match server's address. While it is empty, the game has no online button. On your own computer or network it is the server you run there (see server/README.md).
+  // The match server's address. On your own computer or network it is the server you run there instead (see server/README.md).
   const HOME = '';
-  const own = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname), URL_ = HOME || (own ? `ws://${location.hostname}:8123/ws` : '');
-  const start = window.startLampblack; if (!URL_ || !start) return;
+  const own = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname), URL_ = own ? `ws://${location.hostname}:8123/ws` : HOME || 'wss://play.lampblack.web.id/ws';
+  const start = window.startLampblack; if (!start) return;
   window.startLampblack = ready => { start(state => { if (ready) ready(state); setTimeout(open, 0); }); };
 
   const $ = id => document.getElementById(id), KEEP = 'lampblack-seat', QUEUE = 'lampblack-queue', ACCOUNT = 'lampblack-account', NAME = 'lampblack-name', KIN = Sim.PEOPLES;
@@ -37,7 +37,11 @@
       account: m => { account = { ...net.identity, name: m.name }; set(ACCOUNT, account); if (!net.queued) busy = false; },
       rating: m => { rating = m; if (!box.hidden && !credentials && !net.card && !net.seat && !net.queued && !screen) show(); },
       leaderboard: m => { board = m; boardLoading = false; if (screen === 'board' && !box.hidden) { note = ''; show(); } },
-      waiting: m => { wait = { ...m, at: Date.now() }; busy = false; screen = ''; note = ''; show(); },
+      waiting: m => {
+        wait = { ...m, at: Date.now() }; busy = false; screen = ''; note = '';
+        if (m.offer && m.mode !== 'ranked' && net.acceptBots()) busy = true; // a server from before the 15 seconds still asks; an unranked match needs no asking
+        show();
+      },
       cancelled: () => { wait = null; owns = ''; set(QUEUE, null, TAB); busy = false; note = 'Search cancelled.'; lobby(); },
       deleted: () => { if (channel && account) channel.postMessage({ k: 'deleted', id: account.id }); clearRank(); account = null; credentials = null; owns = ''; set(ACCOUNT, null); set(KEEP, null, TAB); screen = ''; busy = false; deleteConfirm = false; note = 'Guest account deleted. Its name and credentials can no longer be used.'; show(); },
       begin: play, end: matchEnd,
@@ -77,10 +81,12 @@
       };
     }
     box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Online play');
-    $('friends').hidden = false; $('friends').onclick = () => { Sound.play('tap'); note = ''; lobby('onlineTitle'); };
+    $('play').onclick = () => { Sound.play('tap'); note = ''; lobby('onlineTitle'); };
+    $('friends').onclick = () => { Sound.play('tap'); note = ''; screen = 'friends'; show('onlineTitle'); };
+    $('play').disabled = $('friends').disabled = false;
     box.onclick = press; box.onsubmit = e => { e.preventDefault(); if (e.target.id === 'joinForm') join(); else if (e.target.id === 'registerForm') register(); else if (e.target.id === 'recoverForm') recover(); };
     box.oninput = e => { if (e.target.id === 'roomCode') { const v = letters(e.target.value); if (v !== e.target.value) e.target.value = v; code = v; $('joinB').disabled = v.length < 5 || busy; } if (e.target.id === 'myName') set(NAME, Array.from(e.target.value).slice(0, 16).join('')); if (e.target.id === 'recoverCode') recoverText = e.target.value; };
-    setInterval(() => { strip(); if ($('waitTime') && wait) $('waitTime').textContent = elapsed(); }, 500);
+    setInterval(() => { strip(); if ($('waitTime') && wait) { $('waitTime').textContent = elapsed(); if ($('fillSay')) $('fillSay').textContent = fill(); } }, 500);
     document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else net.check(); });
     const asked = letters(new URLSearchParams(location.search).get('room') || ''), kept = get(KEEP, TAB), queued = get(QUEUE, TAB);
     if (asked.length === 5) code = asked;
@@ -94,13 +100,20 @@
         if (kept ? net.resume() : (mode = queued.mode || 'queue', net.queue(queued.people, mode), true)) { busy = true; note = kept ? 'Returning to your match…' : 'Returning to your search…'; show(); }
       }, channel ? 150 : 0);
     }
-    if (asked.length === 5) { if (kept || queued) show(); else lobby(); }
+    if (asked.length === 5) { screen = 'friends'; show(); }
   }
   let ended = null, line = null; const playing = () => !!line;
 
   /* ---- the room ---- */
   const btn = (attrs, html) => `<button ${attrs}>${html}</button>`, me = () => ({ name: Match.plain(account ? account.name : $('roomName').value), people: G.pref.people });
-  const elapsed = () => { const s = Math.max(0, Math.floor(wait.seconds + (Date.now() - wait.at) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const waited = () => Math.max(0, Math.floor(wait.seconds + (Date.now() - wait.at) / 1000));
+  // What happens if nobody comes. 'fill' is the server's own number of seconds; an older server doesn't send it.
+  const fill = () => {
+    if (!wait) return ''; const left = wait.fill - waited(), ranked = wait.mode === 'ranked';
+    if (!(left > 0)) return ranked ? 'Still looking for rivals near your rating.' : 'Computer players are taking the empty seats.';
+    return ranked ? `Nobody yet? In ${left} s you can play computers instead, unranked.` : `If nobody comes, computer players start with you in ${left} s.`;
+  };
+  const elapsed = () => { const s = waited(); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const people = () => `<div id="queueKin" role="group" aria-label="Your people">${Object.entries(KIN).map(([k, v]) => btn(`type="button" id="queue-kin-${k}" data-queue-kin="${k}" aria-pressed="${G.pref.people === k}"`, v.kin)).join('')}</div>`;
   const placed = n => n >= PLACEMENT ? 'Placement complete' : `${PLACEMENT - n} of ${PLACEMENT} matches left to place`;
   const restriction = () => rating?.blocked ? BLOCKED : rating?.paused ? PAUSED : '';
@@ -119,23 +132,25 @@
   }
   function show(focus = box.contains(document.activeElement) && document.activeElement.id) {
     $('menu').hidden = true; box.hidden = false; const c = net.card;
-    const message = note ? `<p class="note" role="status">${escape(note)}</p>` : '', disabled = busy ? 'disabled' : '';
+    const message = note ? `<p class="note" role="status">${escape(note)}${note === WHY.away ? ` ${btn('id="learnB" class="link"', 'Play the tutorial meanwhile')}` : ''}</p>` : '', disabled = busy ? 'disabled' : '';
     if (credentials) box.innerHTML = `<small class="eyebrow">Guest account · ${escape(account.name)}</small><h2>Keep your way back</h2>${message}<p>This recovery code appears only now. Save it somewhere private. Anyone with it can take over your account.</p><code id="recoveryCode">${escape(credentials.recovery)}</code>${btn('id="copyRecoveryB"', 'Copy code')}<p class="rule">Recovery changes both the key and recovery code, signing out your old devices. We cannot retrieve a lost code.</p><div class="acts">${btn('id="credentialsDoneB" class="big"', 'I saved my recovery code')}</div>`;
     else if (wait || net.queued) {
       const ranked = (wait?.mode || net.queueMode) === 'ranked';
-      box.innerHTML = `<small class="eyebrow">${ranked ? 'Ranked' : 'Unranked'} · Quick match</small><h2>Finding your rivals</h2>${message}<div class="waiting-clock"><strong id="waitTime">${wait ? elapsed() : '0:00'}</strong><span>time waiting</span></div><p>Stay here while we find players. Two players can duel; four fill the match. Computer allies take empty seats.</p>
+      box.innerHTML = `<small class="eyebrow">${ranked ? 'Ranked' : 'Unranked'} · Quick match</small><h2>Finding your rivals</h2>${message}<div class="waiting-clock"><strong id="waitTime">${wait ? elapsed() : '0:00'}</strong><span>time waiting</span></div><p>Stay here while we find players. Two players can duel, and four fill the match.${wait?.fill ? ` <b id="fillSay">${fill()}</b>` : ''}</p>
       ${ranked ? `<p class="rule">${Number.isSafeInteger(wait?.range) ? `Looking within ${wait.range} MMR of your rating. ` : ''}The search widens by 50 MMR every 10 seconds.</p>${wait?.why === 'rivalLimit' ? '<p class="note" role="status">A rival has reached the limit of three rated matches against you in 24 hours. Still looking for other rivals.</p>' : ''}` : ''}
-      ${wait?.offer ? `<section class="bot-offer"><h3>Want to play now?</h3><p>${ranked ? 'Play an unranked match with computers. It won’t change your MMR or count toward placement.' : 'Start with computer players, or keep your place and wait for rivals.'}</p>${btn(`id="acceptBotsB" class="big" ${disabled}`, ranked ? 'Play unranked with computers' : 'Play with computers')}${btn(`id="waitMoreB" class="plain" ${disabled}`, 'Keep waiting')}</section>` : ''}<div class="acts">${btn('id="cancelB" class="plain"', 'Leave search')}</div>`;
+      ${wait?.offer && ranked ? `<section class="bot-offer"><h3>Want to play now?</h3><p>Play an unranked match with computers. It won’t change your MMR or count toward placement.</p>${btn(`id="acceptBotsB" class="big" ${disabled}`, 'Play unranked with computers')}${btn(`id="waitMoreB" class="plain" ${disabled}`, 'Keep waiting')}</section>` : ''}<div class="acts">${btn('id="cancelB" class="plain"', 'Leave search')}</div>`;
     }
     else if (screen === 'board') box.innerHTML = `<small class="eyebrow">Ranked play</small><h2 id="boardTitle" tabindex="-1">Leaderboard</h2>${message}<section id="leaderboard" aria-labelledby="boardTitle"><p class="rule">Top 100 players after ${PLACEMENT} rated matches.</p>${boardLoading ? `<p class="rule" role="status">${board ? 'Updating leaderboard…' : 'Loading leaderboard…'}</p>` : ''}${boardRows()}</section><div class="acts">${btn('id="boardBackB" class="plain"', 'Back')}</div>`;
+    else if (screen === 'friends' && !c) box.innerHTML = `<small class="eyebrow">Private room</small><h2 id="onlineTitle" tabindex="-1">Play with friends</h2>${message}
+      ${account ? `<p>Playing as <b>${escape(account.name)}</b></p>` : `<label>Your name<input id="roomName" maxlength="14" autocomplete="nickname" placeholder="Player" value="${escape(get(NAME) || '')}"></label>`}${btn(`id="makeB" class="big" ${disabled}`, busy ? 'One moment…' : 'Open a room')}
+      <form id="joinForm"><label>Or join with a code<input id="roomCode" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" value="${code}"></label>${btn(`id="joinB" type="submit" ${code.length < 5 || busy ? 'disabled' : ''}`, 'Join')}</form><p class="rule">Send your friends the link or the code. No account needed. Two to four of you play, and computer players fill the empty seats.</p>
+      <div class="acts">${btn('id="closeB" class="plain"', 'Main menu')}</div>`;
     else if (screen === 'account') box.innerHTML = `<small class="eyebrow">Guest account</small><h2>${escape(account ? account.name : 'Recover your account')}</h2>${message}${account ? `<p class="rule">Account #${account.id}. This browser stores your sign-in key. Keep your recovery code private; it is not stored here.</p>${deleteConfirm ? `<p class="note">Delete this account permanently? Its name, sign-in key and recovery code will stop working. Finished match history may remain without your name. This cannot be undone.</p>${btn(`id="deleteConfirmB" class="danger" ${disabled}`, busy ? 'Deleting…' : 'Delete permanently')}` : btn('id="deleteB" class="plain"', 'Delete guest account')}` : ''}<form id="recoverForm"><label>Recovery code<input id="recoverCode" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" value="${escape(recoverText)}" required></label>${btn(`id="recoverB" type="submit" ${disabled}`, busy ? 'Recovering…' : 'Recover account')}</form><p class="rule">Recovery replaces your old credentials. Do not share the code or enter it on another website.</p><div class="acts">${btn('id="onlineBackB" class="plain"', 'Back')}</div>`;
     else if (c && c.on) box.innerHTML = `<h2>Almost there</h2><p>The others are still watching the end. The room opens when everyone is done.</p><div class="acts">${btn('id="outB" class="plain"', 'Leave')}</div>`;
     else if (!c) box.innerHTML = `<small class="eyebrow">Lampblack · online</small><h2 id="onlineTitle" tabindex="-1">Find your rivals</h2>${message}
       ${account ? `<div class="account-line"><span>Playing as <b>${escape(account.name)}</b></span>${btn('id="accountB" class="plain"', 'Account')}</div>
       ${rating ? `<div id="queueMode" role="group" aria-label="Match type">${btn(`id="unrankedB" aria-pressed="${mode === 'queue'}" ${disabled}`, 'Unranked')}${btn(`id="rankedB" aria-pressed="${mode === 'ranked'}" ${disabled}`, 'Ranked')}</div><div class="rating-line"><p><b>${escape(rating.mmr)} MMR</b><small>${escape(placed(rating.played))}</small></p>${btn(`id="leaderboardB" class="plain" ${disabled}`, 'Leaderboard')}</div>${mode === 'ranked' ? `<p class="rule" id="rankedRule">${restriction() || 'Quick matches count toward your rating. Leaving a ranked match counts as a loss.'}</p>` : ''}` : ''}
       ${people()}${btn(`id="queueB" class="big" ${busy || mode === 'ranked' && restriction() ? 'disabled' : ''} ${mode === 'ranked' && rating ? 'aria-describedby="rankedRule"' : ''}`, busy ? 'Connecting…' : mode === 'ranked' ? 'Find a ranked match' : 'Find a match')}` : `<p class="rule">Choose a guest name to find a match. No email or password needed.</p><form id="registerForm"><label>Your guest name<input id="myName" maxlength="32" autocomplete="nickname" placeholder="Player" value="${escape(get(NAME) || '')}" required></label>${btn(`id="registerB" type="submit" class="big" ${disabled}`, busy ? 'Creating account…' : 'Create guest account')}</form>${btn('id="accountB" class="plain"', 'Have a recovery code?')}`}
-      <details id="privateRooms" ${code || $('privateRooms')?.open ? 'open' : ''}><summary id="privateRoomsTitle">Play with friends · private room</summary>${account ? '' : `<label>Your room name<input id="roomName" maxlength="14" autocomplete="nickname" placeholder="Player" value="${escape(get(NAME) || '')}"></label>`}${btn(`id="makeB" ${disabled}`, 'Open a room')}
-      <form id="joinForm"><label>Join with a code<input id="roomCode" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" value="${code}"></label>${btn(`id="joinB" type="submit" ${code.length < 5 || busy ? 'disabled' : ''}`, 'Join')}</form><p class="rule">Private rooms need no account. Two to four friends play; computers fill empty seats.</p></details>
       <div class="acts">${btn('id="closeB" class="plain"', 'Main menu')}</div>`;
     else {
       const host = c.host === c.you, here = c.seats.filter(s => s.here).length, seat = i => { const s = c.seats[i], own = i === c.you;
@@ -153,7 +168,7 @@
     if (focus && $(focus) && !$(focus).disabled) { $(focus).focus(); if ($(focus).setSelectionRange) $(focus).setSelectionRange(99, 99); }
   }
   const face = k => { const p = KIN[k] ? k : 'night'; return p + '_' + { kiln: 'breaker', glass: 'gun', night: 'burst', due: 'mender' }[p]; };
-  function hide() { box.hidden = true; $('menu').hidden = false; note = ''; screen = ''; credentials = null; recoverText = ''; $('friends').focus(); }
+  function hide() { box.hidden = true; $('menu').hidden = false; note = ''; screen = ''; credentials = null; recoverText = ''; $('play').focus(); }
   function register() { if (busy) return; const name = $('myName').value.normalize('NFC'); if (!/^[\p{L}\p{N}_-]{3,16}$/u.test(name)) { note = WHY.name; show(); return; } busy = true; note = ''; net.register(name); show(); }
   function recover() { if (busy) return; busy = true; note = ''; net.leave(false); net.recover(recoverText); show(); }
   function roomName() { if ($('roomName')) set(NAME, $('roomName').value.slice(0, 14)); }
@@ -180,11 +195,12 @@
     else if (d.queueKin) { G.pref.people = d.queueKin; show(); }
     else if (b.id === 'makeB') { roomName(); busy = true; note = ''; net.make({ ...me(), n: G.pref.waves }); show(); }
     else if (b.id === 'closeB') { net.leave(); busy = false; hide(); }
+    else if (b.id === 'learnB') { net.leave(); busy = false; hide(); $('learn').click(); }
     else if (b.id === 'outB') { if (net.card?.mode === 'ranked' && !canLeaveRanked()) return; net.leave(); owns = ''; hide(); }
     else if (b.id === 'goB') net.say({ k: 'go' });
     else if (b.id === 'shareB') share();
     else if (d.sit) net.say({ k: 'sit', p: +d.sit });
-    else if (d.len) net.say({ k: 'len', n: +d.len });
+    else if (d.len) { G.pref.waves = +d.len; net.say({ k: 'len', n: +d.len }); }
     else if (d.kin) { G.pref.people = d.kin; net.say({ k: 'kin', people: d.kin }); }
   }
   async function share() {

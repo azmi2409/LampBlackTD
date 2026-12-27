@@ -104,16 +104,24 @@ test "rejoins replace the account ticket, refresh ranked state and cannot bypass
     assert w.out[w.out.len() - 1].text.contains("\"why\":\"busy\"")
 }
 
-test "ranked bot offer needs consent and creates an unranked fifteen-wave game" {
+test "ranked bot offer comes at 15 seconds, needs consent and creates an unranked fifteen-wave game" {
     let w = World.new()
     pairing_enter(mut w, 1, 1, "ranked", 1000, SECOND, [])
     let dice = std.rand.stream_bytes(23, 48)
-    w.queue.advance(46 * SECOND - 1, mut w.out)
-    assert w.handle(1, In { k: "acceptBots" }, 46 * SECOND - 1, dice.view_of(), Identity { id: 1 }, "")
-    assert w.rooms.len() == 0
-    w.queue.advance(46 * SECOND, mut w.out)
+    w.queue.advance(16 * SECOND - 1, mut w.out)
+    assert w.handle(1, In { k: "acceptBots" }, 16 * SECOND - 1, dice.view_of(), Identity { id: 1 }, "")
+    assert w.rooms.len() == 0 && w.queue.pick(16 * SECOND).len() == 0
+    w.queue.advance(16 * SECOND, mut w.out)
     assert w.out[w.out.len() - 1].text.contains("\"offer\":true")
-    assert w.handle(1, In { k: "acceptBots" }, 46 * SECOND, dice.view_of(), Identity { id: 1 }, "")
+    assert w.handle(1, In { k: "acceptBots" }, 16 * SECOND, dice.view_of(), Identity { id: 1 }, "")
     assert w.rooms[0].on && w.rooms[0].mode == "queue" && w.rooms[0].waves == 15 && w.rooms[0].here() == 1
     assert w.queue.tickets.len() == 0
+}
+
+test "waiting on in ranked keeps the place and never starts computer players" {
+    let w = World.new()
+    pairing_enter(mut w, 1, 1, "ranked", 1000, SECOND, [])
+    w.queue.advance(16 * SECOND, mut w.out)
+    assert w.handle(1, In { k: "wait" }, 16 * SECOND, [], Identity { id: 1 }, "")
+    assert w.queue.tickets[0].declined && w.queue.tickets[0].since == SECOND && w.queue.pick(99 * SECOND).len() == 0
 }

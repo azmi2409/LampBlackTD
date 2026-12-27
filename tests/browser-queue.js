@@ -88,7 +88,7 @@ async function main() {
       await page.goto(origin); await page.locator('#enter').waitFor();
       if (await page.locator('#fail').isVisible()) throw Error(`${q.tag}: ${await page.locator('#fail').innerText()}`);
       await page.locator('#enter').click(); await page.locator('#load').waitFor({ state: 'hidden' });
-      await page.locator('#friends').click(); await screen(q, 'register', ['#myName', '#registerB']);
+      await page.locator('#play').click(); await screen(q, 'register', ['#myName', '#registerB']);
       if (registration) await Q.wait(Math.max(0, registration + 6500 - Date.now())); registration = Date.now();
       await page.locator('#myName').fill(`B${process.pid.toString(36)}${crew.length}`); await page.locator('#registerB').click();
       await page.locator('#credentialsDoneB').waitFor(); assert(q.recovery, 'One-time recovery must be issued');
