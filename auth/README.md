@@ -93,7 +93,7 @@ Before planned JWT rotation, add the new public pin to Blood along with the old 
 
 ## Production deployment and schedule
 
-Inject the secrets above into the command's environment from your secret manager, not repository files or shell history. `auth/neon.ts` maps them to write-only **function runtime secrets**; cleanup never receives OAuth credentials or the JWT key, and sign-in never receives cleanup credentials. Do not set project-wide variables. Only this explicit deployment target is allowed:
+Inject the secrets above into the command's environment from your secret manager, not repository files or shell history. `auth/neon.ts` maps them to write-only **function runtime secrets**; cleanup never receives OAuth credentials or the JWT key, and sign-in never receives cleanup credentials. Do not set project-wide variables. Run these commands from the repository root. The config resolves both function entry files relative to itself; `config plan` alone does not bundle them. Only this explicit deployment target is allowed:
 
 ```sh
 export AUTH_PRODUCTION_DEPLOY=shiny-paper-86320485/br-little-star-brsbg7x2

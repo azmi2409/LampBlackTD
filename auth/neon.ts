@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@neon/config/v1';
 import { branch, project, providers, publicHex, signingKey } from './settings.ts';
 
@@ -18,7 +19,7 @@ const providerEnv = Object.fromEntries(providers.flatMap((id) => {
 export default defineConfig({
   functions: {
     lampblackauth: {
-      name: 'Lampblack sign-in', source: './index.ts',
+      name: 'Lampblack sign-in', source: fileURLToPath(new URL('./index.ts', import.meta.url)),
       env: {
         AUTH_DATABASE_URL: secret('AUTH_DATABASE_URL'),
         AUTH_COOKIE_SECRET: secret('AUTH_COOKIE_SECRET'),
@@ -27,7 +28,7 @@ export default defineConfig({
       },
     },
     lampblackcleanup: {
-      name: 'Lampblack sign-in cleanup', source: './cleanup.ts',
+      name: 'Lampblack sign-in cleanup', source: fileURLToPath(new URL('./cleanup.ts', import.meta.url)),
       env: {
         AUTH_CLEANUP_DATABASE_URL: secret('AUTH_CLEANUP_DATABASE_URL'),
         AUTH_CLEANUP_PRIVATE_KEY: secret('AUTH_CLEANUP_PRIVATE_KEY'),
