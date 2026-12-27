@@ -97,9 +97,10 @@
   const PBR = SHAPE + `
     uniform float lampOn, time; uniform vec4 lampP[${LAMPS}], lampS[${LAMPS}]; uniform vec3 lampC[${LAMPS}];
     vec3 toLin(vec3 c) { return pow(max(c, 0.), vec3(2.2)); } vec3 toEye(vec3 c) { return pow(max(c, 0.), vec3(1. / 2.2)); }
+    float sq(float x) { return x * x; }
     vec3 around(vec3 d, float r) { // the world a rough mirror sees: black roofs below, a band of fire along the horizon, cold smoke above
       float w = .04 + r * .6, up = d.y; vec3 c = mix(vec3(.020,.017,.019), vec3(.20,.19,.25), smoothstep(-w, w, up)); c = mix(c, vec3(.155,.155,.205), smoothstep(.2 - w, .95 + w, up));
-      return c + vec3(1.15,.40,.13) * exp(-pow((up - .06) / (.10 + r * .36), 2.)) * (.35 + .65 * smoothstep(-.6, .8, -d.z)) * (1. - r * .5); }
+      return c + vec3(1.15,.40,.13) * exp(-sq((up - .06) / (.10 + r * .36))) * (.35 + .65 * smoothstep(-.6, .8, -d.z)) * (1. - r * .5); }
     vec3 envBRDF(vec3 f0, float r, float nv) { vec4 q = r * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; vec2 k = vec2(-1.04, 1.04) * a + q.zw; return f0 * k.x + k.y; }`;
   const LINEAR = '\n vec3 dG = diffuseColor.rgb; diffuseColor.rgb = toLin(dG);';
   // after three.js has added up the sun: hollows, the sky's reflection, the lamps. floor: how dark a hollow may get
