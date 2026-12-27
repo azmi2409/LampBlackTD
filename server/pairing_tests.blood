@@ -1,0 +1,119 @@
+namespace lampblack
+
+priv fn ranked_ticket(id: u64, mmr: i64, since: u64) -> Ticket {
+    Ticket { player: id, name: "P$id", people: "night", version: "v1", since, slot: .Some(id), mode: "ranked", mmr }
+}
+
+priv fn ticket_ids(group: Vec<Ticket>) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    for t in group { ids.push(t.player) }
+    move ids
+}
+
+test "ranked pairing widens only when both windows admit the rating gap" {
+    let q = Lineup { tickets: [ranked_ticket(1, 1000, SECOND), ranked_ticket(2, 1150, 5 * SECOND)] }
+    let out: Vec<Out> = []
+    q.advance(5 * SECOND, mut out)
+    assert out[1].text.contains("\"mode\":\"ranked\"") && out[1].text.contains("\"range\":100")
+    assert q.pick(15 * SECOND - 1).len() == 0
+    assert q.pick(15 * SECOND).len() == 2
+    out.clear()
+    q.advance(15 * SECOND, mut out)
+    assert out.len() == 2 && out[1].text.contains("\"range\":150")
+    q.tickets[1].mmr = 1151
+    assert q.pick(25 * SECOND - 1).len() == 0 && q.pick(25 * SECOND).len() == 2
+}
+
+test "ranked seats are balanced and rival caps apply only across teams" {
+    let q = Lineup { tickets: [ranked_ticket(1, 1000, SECOND), ranked_ticket(2, 1020, SECOND), ranked_ticket(3, 1040, SECOND), ranked_ticket(4, 1060, SECOND)] }
+    let group = q.pick(SECOND)
+    assert ticket_ids(group) == [1u64, 2u64, 4u64, 3u64]
+    let w = World.new()
+    w.start_group(group, std.rand.stream_bytes(23, 120).view_of())
+    assert w.rooms[0].mode == "ranked" && w.rooms[0].waves == 15
+    assert w.rooms[0].seats[0].player == 1 && w.rooms[0].seats[1].player == 4
+    assert w.rooms[0].seats[2].player == 2 && w.rooms[0].seats[3].player == 3
+
+    q.tickets[1].limits = [Rival { player: 1, until: 10 * SECOND }]
+    assert ticket_ids(q.pick(SECOND)) == [1u64, 3u64, 2u64, 4u64]
+    q.tickets[2].limits = [Rival { player: 1, until: 10 * SECOND }]
+    assert q.pick(SECOND).len() == 0
+    q.tickets.push(ranked_ticket(5, 1080, SECOND))
+    assert ticket_ids(q.pick(SECOND)) == [1u64, 4u64, 2u64, 5u64]
+}
+
+test "ranked duel skips wrong pools, disconnected players and non-mutual four-player windows" {
+    let q = Lineup { tickets: [ranked_ticket(1, 1000, SECOND), ranked_ticket(2, 900, 2 * SECOND), ranked_ticket(3, 1100, 2 * SECOND), ranked_ticket(4, 1100, 2 * SECOND)] }
+    assert q.pick(5 * SECOND - 1).len() == 0
+    assert ticket_ids(q.pick(5 * SECOND)) == [1u64, 2u64]
+
+    q.tickets[1].mode = "queue"
+    q.tickets[2].version = "v2"
+    q.lose(4, 5 * SECOND)
+    assert q.pick(6 * SECOND).len() == 0
+}
+
+test "one-sided ranked limit is reported to both players until monotonic expiry" {
+    let a = ranked_ticket(1, 1000, SECOND)
+    a.limits = [Rival { player: 2, until: 8 * SECOND }]
+    let q = Lineup { tickets: [move a, ranked_ticket(2, 1000, SECOND)] }
+    let out: Vec<Out> = []
+    q.advance(4 * SECOND, mut out)
+    assert out.len() == 2 && out[0].text.contains("\"why\":\"rivalLimit\"") && out[1].text.contains("\"why\":\"rivalLimit\"")
+    assert q.pick(8 * SECOND - 1).len() == 0
+    out.clear()
+    q.advance(8 * SECOND, mut out)
+    assert out.len() == 2 && out[0].text.contains("\"why\":\"\"") && out[1].text.contains("\"why\":\"\"")
+    assert ticket_ids(q.pick(8 * SECOND)) == [1u64, 2u64]
+}
+
+priv fn pairing_enter(mut w: World, id: u64, slot: u64, mode: str, mmr: i64, now: u64, limits: Vec<Rival>) {
+    let dice = std.rand.stream_bytes(slot, 24)
+    assert w.handle(slot, In { k: "queue", v: "v1", people: "night", mode: mode.clone(), mmr, limits: limits.clone() }, now, dice.view_of(), Identity { id, name: "P$id" }, "")
+}
+
+test "rejoins replace the account ticket, refresh ranked state and cannot bypass live seats" {
+    let w = World.new()
+    pairing_enter(mut w, 1, 1, "ranked", 1000, SECOND, [])
+    w.lost(1, 2 * SECOND)
+    pairing_enter(mut w, 1, 2, "ranked", 1100, 3 * SECOND, [Rival { player: 2, until: 20 * SECOND }])
+    assert w.queue.tickets.len() == 1 && w.queue.tickets[0].since == SECOND && w.queue.tickets[0].mmr == 1100
+    pairing_enter(mut w, 2, 3, "ranked", 1100, 3 * SECOND, [])
+    assert w.queue.pick(6 * SECOND).len() == 0
+    pairing_enter(mut w, 1, 4, "queue", 1000, 6 * SECOND, [])
+    assert w.queue.tickets.len() == 2 && w.queue.tickets[1].since == 6 * SECOND && w.queue.tickets[1].mode == "queue"
+    assert w.queue.pick(9 * SECOND).len() == 0
+    pairing_enter(mut w, 1, 5, "ranked", 1100, 9 * SECOND, [Rival { player: 2, until: 20 * SECOND }])
+    assert w.queue.tickets.len() == 2 && w.queue.pick(19 * SECOND).len() == 0
+
+    let group = w.queue.pick(20 * SECOND)
+    assert group.len() == 2
+    w.start_group(group, std.rand.stream_bytes(23, 72).view_of())
+    pairing_enter(mut w, 1, 6, "queue", 1000, 21 * SECOND, [])
+    assert w.queue.tickets.len() == 0 && w.place(6) is .Some(_) && w.place(5) is .None
+    assert w.rooms[0].mode == "ranked" && w.rooms[0].seats[1].used == false && w.rooms[0].seats[3].used == false
+    assert w.handle(6, In { k: "out" }, 22 * SECOND, [], Identity { id: 1 }, "")
+    // Hold a live room with another human on both sides, so leaving a seat cannot open another ticket.
+    w.rooms[0] = fresh()
+    w.rooms[0].live = true
+    w.rooms[0].on = true
+    w.rooms[0].mode = "ranked"
+    w.rooms[0].seats[0] = Seat { used: true, player: 1 }
+    pairing_enter(mut w, 1, 7, "queue", 1000, 23 * SECOND, [])
+    assert w.queue.tickets.len() == 0 && w.place(7) is .None
+    assert w.out[w.out.len() - 1].text.contains("\"why\":\"busy\"")
+}
+
+test "ranked bot offer needs consent and creates an unranked fifteen-wave game" {
+    let w = World.new()
+    pairing_enter(mut w, 1, 1, "ranked", 1000, SECOND, [])
+    let dice = std.rand.stream_bytes(23, 48)
+    w.queue.advance(46 * SECOND - 1, mut w.out)
+    assert w.handle(1, In { k: "acceptBots" }, 46 * SECOND - 1, dice.view_of(), Identity { id: 1 }, "")
+    assert w.rooms.len() == 0
+    w.queue.advance(46 * SECOND, mut w.out)
+    assert w.out[w.out.len() - 1].text.contains("\"offer\":true")
+    assert w.handle(1, In { k: "acceptBots" }, 46 * SECOND, dice.view_of(), Identity { id: 1 }, "")
+    assert w.rooms[0].on && w.rooms[0].mode == "queue" && w.rooms[0].waves == 15 && w.rooms[0].here() == 1
+    assert w.queue.tickets.len() == 0
+}

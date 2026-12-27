@@ -1,10 +1,15 @@
 namespace lampblack
 
+@derive(std.Json)
+pub struct Rival { pub player: u64, pub until: u64 }
+
 pub struct Ticket {
     pub player: u64, pub name: str, pub people: str, pub version: str,
     pub since: u64, pub slot: Option<u64>, pub away: u64 = 0, pub offered: bool = false, pub declined: bool = false,
+    pub mode: str = "queue", pub mmr: i64 = 1000, pub limits: Vec<Rival> = [],
+    range: u64 = 0, limited: bool = false,
 }
-pub struct Lineup { pub tickets: Vec<Ticket> }
+pub struct Lineup { pub tickets: Vec<Ticket>, next_report: u64 = 0 }
 
 pub fn Lineup.find(q: Lineup, id: u64) -> Option<u64> {
     for i in 0..q.tickets.len() { if q.tickets[i].player == id { return .Some(i) } }
@@ -13,22 +18,31 @@ pub fn Lineup.find(q: Lineup, id: u64) -> Option<u64> {
 
 pub fn Lineup.lose(mut q: Lineup, slot: u64, now: u64) {
     for i in 0..q.tickets.len() {
-        if q.tickets[i].slot is .Some(s) && s == slot { q.tickets[i].slot = .None; q.tickets[i].away = now; return }
+        if q.tickets[i].slot is .Some(s) && s == slot {
+            q.tickets[i].slot = .None
+            q.tickets[i].away = now
+            q.next_report = 0
+            return
+        }
     }
 }
 
 pub fn Lineup.remove(mut q: Lineup, id: u64) {
     let .Some(at) = q.find(id) else { return }
     let _ = try q.tickets.remove(at)
+    q.next_report = 0
 }
 
 pub fn Lineup.join(mut q: Lineup, t: Ticket) -> Option<u64> {
+    q.next_report = 0
     if q.find(t.player) is .Some(i) {
         let old = q.tickets[i].slot
-        if q.tickets[i].version == t.version && (old is .Some(_) || t.since < q.tickets[i].away + 30 * SECOND) {
+        if q.tickets[i].version == t.version && q.tickets[i].mode == t.mode && (old is .Some(_) || t.since < q.tickets[i].away + 30 * SECOND) {
             q.tickets[i].slot = t.slot
             q.tickets[i].name = t.name.clone()
             q.tickets[i].people = t.people.clone()
+            q.tickets[i].mmr = t.mmr
+            q.tickets[i].limits = t.limits.clone()
             return old
         }
         q.remove(t.player)
@@ -39,37 +53,124 @@ pub fn Lineup.join(mut q: Lineup, t: Ticket) -> Option<u64> {
     .None
 }
 
-pub fn Ticket.status(t: Ticket, now: u64) -> str {
-    let seconds = (now - t.since) / SECOND
-    let offer = if t.offered && !t.declined { "true" } else { "false" }
-    "{\"k\":\"waiting\",\"seconds\":$seconds,\"offer\":$offer}"
+priv fn rating_range(t: Ticket, now: u64) -> u64 { 100 + (now - t.since) / (10 * SECOND) * 50 }
+
+priv fn eligible(a: Ticket, b: Ticket, now: u64) -> bool {
+    if b.slot is .None || a.mode != b.mode || a.version != b.version { return false }
+    if a.mode != "ranked" { return true }
+    // The less patient seat's window applies to both. Ratings are server-owned MMR.
+    let gap = if a.mmr > b.mmr { a.mmr - b.mmr } else { b.mmr - a.mmr }
+    gap.to_u64() <= std.num.min(rating_range(a, now), rating_range(b, now))
+}
+
+priv fn rivals(a: Ticket, b: Ticket, now: u64) -> bool {
+    for limit in a.limits { if limit.player == b.player && now < limit.until { return false } }
+    for limit in b.limits { if limit.player == a.player && now < limit.until { return false } }
+    true
+}
+
+priv fn Lineup.limited(q: Lineup, i: u64, now: u64) -> bool {
+    let blocked = false
+    for j in 0..q.tickets.len() {
+        if i == j || !eligible(q.tickets[i], q.tickets[j], now) { continue }
+        if rivals(q.tickets[i], q.tickets[j], now) { return false }
+        blocked = true
+    }
+    blocked
+}
+
+pub fn Lineup.report(mut q: Lineup, i: u64, now: u64, force: bool, mut out: Vec<Out>) {
+    let .Some(slot) = q.tickets[i].slot else { return }
+    let ranked = q.tickets[i].mode == "ranked"
+    let range = if ranked { rating_range(q.tickets[i], now) } else { 0u64 }
+    let limited = ranked && q.limited(i, now)
+    let seconds = (now - q.tickets[i].since) / SECOND
+    let new_offer = !q.tickets[i].offered && seconds >= 45
+    if !force && !new_offer && range == q.tickets[i].range && limited == q.tickets[i].limited { return }
+    q.tickets[i].range = range
+    q.tickets[i].limited = limited
+    if new_offer { q.tickets[i].offered = true }
+    let offer = if q.tickets[i].offered && !q.tickets[i].declined { "true" } else { "false" }
+    let why = if limited { "rivalLimit" } else { "" }
+    out.push(Out { slot, text: "{\"k\":\"waiting\",\"mode\":\"${q.tickets[i].mode}\",\"seconds\":$seconds,\"range\":$range,\"offer\":$offer,\"why\":\"$why\"}" })
 }
 
 pub fn Lineup.advance(mut q: Lineup, now: u64, mut out: Vec<Out>) {
+    if now < q.next_report { return }
+    let next = 0xffff_ffff_ffff_ffffu64
     let i = 0u64
     while i < q.tickets.len() {
-        if q.tickets[i].slot is .Some(slot) {
-            if !q.tickets[i].offered && now >= q.tickets[i].since + 45 * SECOND {
-                q.tickets[i].offered = true
-                out.push(Out { slot, text: q.tickets[i].status(now) })
+        if q.tickets[i].slot is .Some(_) {
+            q.report(i, now, false, mut out)
+            let since = q.tickets[i].since
+            if !q.tickets[i].offered { next = std.num.min(next, since + 45 * SECOND) }
+            if q.tickets[i].mode == "ranked" {
+                let step = 10 * SECOND
+                next = std.num.min(next, now + step - (now - since) % step)
+                for limit in q.tickets[i].limits { if now < limit.until { next = std.num.min(next, limit.until) } }
             }
-        } else if now >= q.tickets[i].away + 30 * SECOND { let _ = try q.tickets.remove(i); continue }
+        } else {
+            let expiry = q.tickets[i].away + 30 * SECOND
+            if now >= expiry { let _ = try q.tickets.remove(i); continue }
+            next = std.num.min(next, expiry)
+        }
         i += 1
     }
+    q.next_report = next
 }
 
-// Allow a second pair to arrive. Never match across versions or count disconnected seats.
+priv fn team_gap(a: Ticket, b: Ticket, c: Ticket, d: Ticket) -> u64 {
+    let gap = (a.mmr + b.mmr) - (c.mmr + d.mmr)
+    (if gap < 0 { -gap } else { gap }).to_u64()
+}
+
+// Return in seat order 0, 2, 1, 3. A limited pair may be teammates, never opponents.
+priv fn Lineup.ranked_four(q: Lineup, i: u64, j: u64, k: u64, l: u64, now: u64, ij: bool, ik: bool, jk: bool) -> Vec<Ticket> {
+    let il = rivals(q.tickets[i], q.tickets[l], now)
+    let jl = rivals(q.tickets[j], q.tickets[l], now)
+    let kl = rivals(q.tickets[k], q.tickets[l], now)
+    let ally = 0u64
+    let best = 0xffff_ffff_ffff_ffffu64
+    if ij && il && jk && kl {
+        ally = k
+        best = team_gap(q.tickets[i], q.tickets[k], q.tickets[j], q.tickets[l])
+    }
+    if ik && il && jk && jl {
+        let gap = team_gap(q.tickets[i], q.tickets[j], q.tickets[k], q.tickets[l])
+        if gap < best { ally = j; best = gap }
+    }
+    if ij && ik && jl && kl && team_gap(q.tickets[i], q.tickets[l], q.tickets[j], q.tickets[k]) < best { ally = l }
+    if ally == k { return [q.tickets[i].clone(), q.tickets[j].clone(), q.tickets[k].clone(), q.tickets[l].clone()] }
+    if ally == j { return [q.tickets[i].clone(), q.tickets[k].clone(), q.tickets[j].clone(), q.tickets[l].clone()] }
+    if ally == l { return [q.tickets[i].clone(), q.tickets[j].clone(), q.tickets[l].clone(), q.tickets[k].clone()] }
+    []
+}
+
+// Prefer four for the oldest eligible seat. A duel needs both players' three-second wait.
 pub fn Lineup.pick(q: Lineup, now: u64) -> Vec<Ticket> {
-    for i in 0..q.tickets.len() {
+    let n = q.tickets.len()
+    for i in 0..n {
         if q.tickets[i].slot is .None { continue }
-        let group: Vec<Ticket> = []
-        for j in i..q.tickets.len() {
-            if q.tickets[j].slot is .Some(_) && q.tickets[j].version == q.tickets[i].version {
-                group.push(q.tickets[j].clone())
-                if group.len() == 4 { return move group }
+        let ranked = q.tickets[i].mode == "ranked"
+        let duel = n
+        for j in i + 1..n {
+            if !eligible(q.tickets[i], q.tickets[j], now) { continue }
+            let ij = !ranked || rivals(q.tickets[i], q.tickets[j], now)
+            if ij && duel == n && now >= q.tickets[j].since + 3 * SECOND { duel = j }
+            for k in j + 1..n {
+                if !eligible(q.tickets[i], q.tickets[k], now) || !eligible(q.tickets[j], q.tickets[k], now) { continue }
+                let ik = !ranked || rivals(q.tickets[i], q.tickets[k], now)
+                let jk = !ranked || rivals(q.tickets[j], q.tickets[k], now)
+                if !(ij && ik || ij && jk || ik && jk) { continue }
+                for l in k + 1..n {
+                    if !eligible(q.tickets[i], q.tickets[l], now) || !eligible(q.tickets[j], q.tickets[l], now) || !eligible(q.tickets[k], q.tickets[l], now) { continue }
+                    if !ranked { return [q.tickets[i].clone(), q.tickets[j].clone(), q.tickets[k].clone(), q.tickets[l].clone()] }
+                    let group = q.ranked_four(i, j, k, l, now, ij, ik, jk)
+                    if group.len() == 4 { return move group }
+                }
             }
         }
-        if group.len() >= 2 && now >= group[1].since + 3 * SECOND { return [group[0].clone(), group[1].clone()] }
+        if duel != n && now >= q.tickets[i].since + 3 * SECOND { return [q.tickets[i].clone(), q.tickets[duel].clone()] }
     }
     []
 }
