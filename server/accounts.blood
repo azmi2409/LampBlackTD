@@ -115,6 +115,10 @@ pub fn admin(action: str, id: u64, name: str) -> bool needs { sql.Db } fails { s
         let .Some(folded) = account_name(name) else { return false }
         return sql"UPDATE OR IGNORE players SET name=$name,name_folded=$folded WHERE id=$id AND deleted_at IS NULL".exec()? == 1
     }
+    if action == "ranked-block" {
+        return sql"INSERT OR IGNORE INTO ranked_blocks(player_id) SELECT id FROM players WHERE id=$id AND deleted_at IS NULL".exec()? == 1
+    }
+    if action == "ranked-unblock" { return sql"DELETE FROM ranked_blocks WHERE player_id=$id".exec()? == 1 }
     if action == "block" || action == "unblock" {
         let blocked = if action == "block" { 1i64 } else { 0i64 }
         return sql"UPDATE players SET blocked=$blocked WHERE id=$id AND deleted_at IS NULL".exec()? == 1

@@ -26,6 +26,26 @@ pub fn migrate() needs { sql.Db } fails { sql.Error } {
             SELECT mp.*, CASE WHEN mp.is_bot THEN 'Computer' WHEN mp.player_id IS NULL THEN 'Guest'
             WHEN p.deleted_at IS NOT NULL THEN 'Deleted player' ELSE p.name END AS name
             FROM match_players mp LEFT JOIN players p ON p.id=mp.player_id" },
+        sql.Migration { version: 4, name: "ladder", up: "CREATE TABLE ratings (
+            player_id INTEGER PRIMARY KEY REFERENCES players(id), mu REAL NOT NULL, sigma REAL NOT NULL,
+            played INTEGER NOT NULL, mmr INTEGER NOT NULL);
+            CREATE TABLE rating_changes (
+            match_id TEXT NOT NULL REFERENCES matches(id), player_id INTEGER NOT NULL REFERENCES players(id),
+            before INTEGER NOT NULL, after INTEGER NOT NULL, reason TEXT NOT NULL,
+            PRIMARY KEY(match_id,player_id));
+            CREATE INDEX standings ON ratings(mmr DESC,player_id) WHERE played>=10;
+            CREATE TRIGGER forget_rating AFTER UPDATE OF deleted_at ON players WHEN NEW.deleted_at IS NOT NULL
+            BEGIN DELETE FROM ratings WHERE player_id=NEW.id; END;" },
+        sql.Migration { version: 5, name: "disputes", up: "CREATE TABLE disputes (
+            match_id TEXT PRIMARY KEY NOT NULL REFERENCES matches(id), reason TEXT NOT NULL, settled_at INTEGER);
+            CREATE TABLE ranked_blocks (player_id INTEGER PRIMARY KEY REFERENCES players(id));
+            CREATE INDEX recent_ranked ON matches(ended_at) WHERE mode='ranked';
+            CREATE TABLE ladder_version (revision INTEGER NOT NULL);
+            INSERT INTO ladder_version VALUES(0);
+            CREATE TRIGGER rank_ban AFTER INSERT ON ranked_blocks BEGIN UPDATE ladder_version SET revision=revision+1; END;
+            CREATE TRIGGER rank_unban AFTER DELETE ON ranked_blocks BEGIN UPDATE ladder_version SET revision=revision+1; END;
+            CREATE TRIGGER rank_identity AFTER UPDATE OF name,blocked,deleted_at ON players BEGIN UPDATE ladder_version SET revision=revision+1; END;
+            CREATE TRIGGER rank_resolution AFTER UPDATE OF settled_at ON disputes BEGIN UPDATE ladder_version SET revision=revision+1; END;" },
     ])?
 }
 
@@ -36,6 +56,7 @@ pub struct Participant { pub player: u64, pub people: str, pub bot: bool, pub le
 pub struct Outcome {
     pub id: str, pub room: str, pub version: str, pub mode: str, pub waves: u64,
     pub winner: i64, pub status: str, pub start: u64, pub end: u64, pub seats: Vec<Participant>,
+    pub reason: str = "normal", pub tick: u64 = 0,
 }
 
 pub fn recorded(id: str) -> bool needs { sql.Db } fails { sql.Error } {
@@ -52,6 +73,12 @@ pub fn save_result(result: Outcome) needs { sql.Db } fails { sql.Error } {
                 let player: Option<u64> = if s.player == 0 { .None } else { .Some(s.player) }
                 let left: Option<u64> = if s.left == 0 { .None } else { .Some(s.left) }
                 let _ = tx.exec(sql"INSERT INTO match_players(match_id,seat,side,player_id,people,is_bot,left_at) VALUES(${result.id},$i,${i / 2},$player,${s.people},${s.bot},$left)")?
+            }
+            if result.mode == "ranked" {
+                if result.status == "done" { apply_rating(tx, result.id, result.winner, result.reason)? }
+                if result.status == "disputed" {
+                    let _ = tx.exec(sql"INSERT INTO disputes(match_id,reason) VALUES(${result.id},${result.reason})")?
+                }
             }
         }
         rows

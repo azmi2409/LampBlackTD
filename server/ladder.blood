@@ -1,0 +1,155 @@
+namespace lampblack
+
+@derive(sql.Row)
+priv struct Competitor { id: u64, side: i64, gone: bool, deleted: bool, mu: f64, sigma: f64 }
+
+// Read all opponents before updating anyone. A leaver's personal loss must not
+// turn a win into a loss for their partner or change the other team's result.
+priv fn apply_rating(tx: sql.Tx, game: str, win: i64, reason: str) needs { sql.Db } fails { sql.Error } {
+    let people = tx.query_as<Competitor>(sql"SELECT p.id,m.side,m.left_at IS NOT NULL AS gone,p.deleted_at IS NOT NULL AS deleted,
+        coalesce(r.mu,25.0) AS mu,coalesce(r.sigma,25.0/3) AS sigma
+        FROM match_players m JOIN players p ON p.id=m.player_id LEFT JOIN ratings r ON r.player_id=p.id
+        WHERE m.match_id=$game AND m.is_bot=0 ORDER BY m.seat")?
+    if (people.len() != 2 && people.len() != 4) || win < -1 || win > 1 { fail sql.Error.Internal }
+    let skills: Vec<Skill> = []
+    let left = [false, false]
+    for p in people {
+        skills.push(Skill { mu: p.mu, sigma: p.sigma })
+        if p.gone { left[p.side.to_u64()] = true }
+    }
+    let updated = rate_skills(skills, win)
+    for i in 0..people.len() {
+        let p = people[i].clone()
+        if p.deleted { continue }
+        let next = updated[i].clone()
+        let why = reason.clone()
+        if p.gone {
+            why = "leaver"
+            if p.side == win || win == -1 { next = rate_skills(skills, 1 - p.side)[i].clone() }
+        } else if win >= 0 && p.side != win && left[p.side.to_u64()] {
+            why = "protected"
+            next = half_loss(skills[i], next)
+        }
+        let before = shown_mmr(skills[i])
+        let after = shown_mmr(next)
+        let _ = tx.exec(sql"INSERT INTO rating_changes(match_id,player_id,before,after,reason) VALUES($game,${p.id},$before,$after,$why)")?
+        let _ = tx.exec(sql"INSERT INTO ratings(player_id,mu,sigma,played,mmr) VALUES(${p.id},${next.mu},${next.sigma},1,$after)
+            ON CONFLICT(player_id) DO UPDATE SET mu=excluded.mu,sigma=excluded.sigma,played=played+1,mmr=excluded.mmr")?
+    }
+}
+
+pub fn settle_dispute(game: str, verdict: str, now: u64) -> bool needs { sql.Db } fails { sql.Error } {
+    if verdict != "0" && verdict != "1" && verdict != "void" { return false }
+    sql.tx_write(|mut tx: sql.Tx| -> bool {
+        let changed = tx.exec(sql"UPDATE disputes SET settled_at=$now WHERE match_id=$game AND settled_at IS NULL")?
+        if changed == 0 { return false }
+        if verdict == "void" {
+            let _ = tx.exec(sql"UPDATE matches SET status='void' WHERE id=$game")?
+        } else {
+            let win = if verdict == "0" { 0i64 } else { 1i64 }
+            let _ = tx.exec(sql"UPDATE matches SET status='done',winner=$win WHERE id=$game")?
+            apply_rating(tx, game, win, "settled")?
+        }
+        true
+    })?
+}
+
+@derive(sql.Row)
+priv struct Change { win: i64, before: i64, after: i64, reason: str, played: u64 }
+
+priv fn terminal(game: str, player: u64) -> str needs { sql.Db } fails { sql.Error } {
+    let change = sql"SELECT m.winner AS win,c.before,c.after,c.reason,r.played FROM rating_changes c
+        JOIN matches m ON m.id=c.match_id JOIN ratings r ON r.player_id=c.player_id
+        WHERE c.match_id=$game AND c.player_id=$player".query_opt<Change>()?
+    if change is .Some(c) {
+        let delta = c.after - c.before
+        return "{\"k\":\"done\",\"match\":\"$game\",\"win\":${c.win},\"before\":${c.before},\"after\":${c.after},\"delta\":$delta,\"reason\":\"${c.reason}\",\"played\":${c.played}}"
+    }
+    let why = sql"SELECT d.reason FROM disputes d JOIN match_players p ON p.match_id=d.match_id
+        WHERE p.match_id=$game AND p.player_id=$player AND d.settled_at IS NULL".scalar_opt<str>()?
+    if why is .Some(reason) { return "{\"k\":\"disputed\",\"match\":\"$game\",\"reason\":\"$reason\"}" }
+    ""
+}
+
+@derive(sql.Row)
+priv struct Profile { mmr: i64, played: u64, paused: bool, blocked: bool }
+priv fn profile(id: u64) -> Profile needs { sql.Db } fails { sql.Error } {
+    sql"SELECT coalesce(r.mmr,1000) AS mmr,coalesce(r.played,0) AS played,
+        (SELECT count(*) FROM disputes d JOIN match_players mp ON d.match_id=mp.match_id WHERE mp.player_id=$id AND d.settled_at IS NULL)>=3 AS paused,
+        b.player_id IS NOT NULL AS blocked FROM players p LEFT JOIN ratings r ON r.player_id=p.id
+        LEFT JOIN ranked_blocks b ON b.player_id=p.id WHERE p.id=$id".query_one<Profile>()?
+}
+priv fn rating_text(id: u64) -> str needs { sql.Db } fails { sql.Error } {
+    let p = profile(id)?
+    let paused = if p.paused { "true" } else { "false" }
+    let blocked = if p.blocked { "true" } else { "false" }
+    "{\"k\":\"rating\",\"mmr\":${p.mmr},\"played\":${p.played},\"paused\":$paused,\"blocked\":$blocked}"
+}
+
+@derive(sql.Row)
+priv struct Meeting { player: u64, oldest: u64 }
+priv fn capped_rivals(id: u64, wall: u64, now: u64) -> Vec<Rival> needs { sql.Db } fails { sql.Error } {
+    // Reserve a spot for open disputes: settlement must never produce a fourth rated pairing.
+    let recent = sql"SELECT b.player_id AS player,min(m.ended_at) AS oldest FROM match_players a
+        JOIN matches m ON m.id=a.match_id JOIN match_players b ON b.match_id=a.match_id AND b.side<>a.side
+        WHERE a.player_id=$id AND b.player_id IS NOT NULL AND m.mode='ranked' AND m.status IN ('done','disputed')
+        AND m.ended_at+86400>$wall GROUP BY b.player_id HAVING count(*)>=3".query_as<Meeting>()?
+    let limits: Vec<Rival> = []
+    for row in recent { limits.push(Rival { player: row.player, until: now + (row.oldest + 86400 - wall) * SECOND }) }
+    move limits
+}
+
+// Admin commands use a second connection. Invalidate stale queued ratings,
+// eligibility and rival reservations before committing the next pairing.
+priv fn ladder_version() -> i64 needs { sql.Db } fails { sql.Error } {
+    sql"SELECT revision FROM ladder_version".scalar<i64>()?
+}
+priv fn refresh_queue(mut w: World, now: u64) needs { sql.Db } fails { sql.Error } {
+    let i = w.queue.tickets.len()
+    while i > 0 {
+        i -= 1
+        if w.queue.tickets[i].mode != "ranked" { continue }
+        let id = w.queue.tickets[i].player
+        let p = profile(id)?
+        if p.blocked || p.paused || sql"SELECT count(*) FROM players WHERE id=$id AND blocked=0 AND deleted_at IS NULL".scalar<i64>()? == 0 {
+            if w.queue.tickets[i].slot is .Some(slot) { no(mut w, slot, if p.paused { "rankedPaused" } else { "rankedBlocked" }) }
+            w.queue.remove(id)
+        } else {
+            w.queue.tickets[i].mmr = p.mmr
+            w.queue.tickets[i].limits = capped_rivals(id, w.wall, now)?
+        }
+    }
+    w.queue.next_report = 0
+}
+
+@derive(sql.Row)
+priv struct Standing { player: u64, name: str, mmr: i64, played: u64 }
+priv struct Board { top: str = "", rows: Vec<Standing> = [], version: i64 = -1 }
+priv fn standing(row: Standing, place: u64) -> str {
+    let name = std.json.encode<str>(row.name)
+    "{\"place\":$place,\"name\":$name,\"mmr\":${row.mmr},\"played\":${row.played}}"
+}
+priv fn leaderboard(mut board: Board, id: u64, version: i64) -> str needs { sql.Db } fails { sql.Error } {
+    if board.top == "" || board.version != version {
+        board.rows = sql"SELECT r.player_id AS player,p.name,r.mmr,r.played FROM ratings r JOIN players p ON p.id=r.player_id
+            LEFT JOIN ranked_blocks b ON b.player_id=p.id WHERE p.deleted_at IS NULL AND p.blocked=0 AND b.player_id IS NULL AND r.played>=10
+            ORDER BY r.mmr DESC,r.player_id".query_as<Standing>()?
+        board.version = version
+        board.top = "["
+        for i in 0..std.num.min(board.rows.len(),100) {
+            if i > 0 { board.top.push(",") }
+            board.top.push(standing(board.rows[i], i + 1))
+        }
+        board.top.push("]")
+    }
+    let me = ""
+    for i in 0..board.rows.len() {
+        if board.rows[i].player == id { me = standing(board.rows[i], i + 1); break }
+    }
+    if me == "" {
+        let row = sql"SELECT p.id AS player,coalesce(p.name,'Deleted player') AS name,coalesce(r.mmr,1000) AS mmr,coalesce(r.played,0) AS played
+            FROM players p LEFT JOIN ratings r ON p.id=r.player_id WHERE p.id=$id".query_one<Standing>()?
+        me = standing(row, 0)
+    }
+    "{\"k\":\"leaderboard\",\"top\":${board.top},\"me\":$me}"
+}

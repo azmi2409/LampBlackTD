@@ -1,0 +1,77 @@
+namespace lampblack
+
+priv fn ranked_people() needs { sql.Db } fails { sql.Error } {
+    migrate()?
+    for i in 1..5 { let _ = sql"INSERT INTO players(id,name,created_at,last_seen) VALUES($i,'Player'||$i,1,1)".exec()? }
+}
+priv fn sample_result(id: str, status: str, win: i64, left: u64) -> Outcome {
+    let seats: Vec<Participant> = []
+    for i in 1..5 { seats.push(Participant { player: i, people: "night", bot: false, left: if i == left { 123 } else { 0 } }) }
+    Outcome { id: id.clone(), room: "ABCDE", version: "v1", mode: "ranked", waves: 15, winner: win, status: status.clone(), start: 10, end: 125, seats: move seats }
+}
+
+test "ranked results are atomic and replay cannot charge leavers twice" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        ranked_people()?
+        for _ in 0..2 { save_result(sample_result("g", "done", 1, 1))? }
+        assert sql"SELECT count(*) FROM rating_changes".scalar<i64>()? == 4
+        assert sql"SELECT count(*) FROM ratings WHERE played=1 AND mmr=1097".scalar<i64>()? == 2
+        assert terminal("g",1)?.contains("\"after\":940") && terminal("g",1)?.contains("leaver")
+        assert terminal("g",2)?.contains("\"delta\":-30") && terminal("g",2)?.contains("protected")
+        assert terminal("g",3)?.contains("\"delta\":97")
+        let old = profile(3)?.mmr
+        save_result(sample_result("b", "done", 1, 3))?
+        assert profile(3)?.mmr < old && profile(4)?.mmr > old
+        let unranked = sample_result("q", "done", 0, 0)
+        unranked.mode = "queue"
+        save_result(unranked)?
+        assert profile(1)?.played == 2
+    }
+}
+
+test "unsettled reports pause ranked only and both admin verdicts are final" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        ranked_people()?
+        for game in ["a", "b", "c"] { save_result(sample_result(game, "disputed", 9, 0))? }
+        assert profile(1)?.paused && profile(1)?.played == 0
+        assert terminal("a",1)?.contains("disputed")
+        assert settle_dispute("a", "void", 400)? && !settle_dispute("a", "1", 401)?
+        assert !profile(1)?.paused && profile(1)?.played == 0
+        assert settle_dispute("b", "0", 403)? && !settle_dispute("b", "0", 404)?
+        assert profile(1)?.played == 1 && profile(1)?.mmr == 1097
+        assert terminal("b",1)?.contains("settled")
+        assert admin("ranked-block", 1, "")? && profile(1)?.blocked
+        assert sql"SELECT blocked FROM players WHERE id=1".scalar<i64>()? == 0
+        assert admin("ranked-unblock", 1, "")? && !profile(1)?.blocked
+    }
+}
+
+test "rival cap expires after 24 hours and never counts teammates" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        ranked_people()?
+        for game in ["a", "b", "c"] { save_result(sample_result(game, "done", 1, 0))? }
+        let rivals = capped_rivals(1, 86400 + 124, S)?
+        assert rivals.len() == 2 && rivals[0].player > 2 && rivals[1].player > 2
+        assert rivals[0].until == 2 * S && capped_rivals(1, 86400 + 125, S)?.len() == 0
+    }
+}
+
+test "standings include own rank outside top 100 and forget banned and deleted names" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        for i in 1..105 {
+            let _ = sql"INSERT INTO players(id,name,created_at,last_seen) VALUES($i,'User'||$i,1,1)".exec()?
+            let played = if i == 1 { 9i64 } else { 10i64 }
+            let _ = sql"INSERT INTO ratings VALUES($i,25.0,8.3,$played,1004)".exec()?
+        }
+        let board = Board {}
+        let text = leaderboard(mut board,104,ladder_version()?)?
+        assert text.contains("\"me\":{\"place\":103") && !text.contains("User102")
+        assert leaderboard(mut board,1,ladder_version()?)?.contains("\"me\":{\"place\":0")
+        assert admin("block",2,"")? && admin("ranked-block",3,"")?
+        let _ = sql"UPDATE players SET deleted_at=100,name=NULL WHERE id=4".exec()?
+        assert sql"SELECT count(*) FROM ratings WHERE player_id=4".scalar<i64>()? == 0
+        let updated = leaderboard(mut board,104,ladder_version()?)?
+        assert updated.contains("\"me\":{\"place\":100") && !updated.contains("\"User4\"")
+    }
+}

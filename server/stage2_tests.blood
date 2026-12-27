@@ -6,7 +6,7 @@ test "numbered migrations preserve rows and a replay cannot overwrite a result" 
         migrate()?
         let _ = sql"INSERT INTO players(id,name,created_at,last_seen) VALUES(1,'Ash',100,100)".exec()?
         migrate()?
-        assert sql"SELECT count(*) FROM schema_migrations".scalar<i64>()? == 3
+        assert sql"SELECT count(*) FROM schema_migrations WHERE version<=3".scalar<i64>()? == 3
         let w = playing()
         w.rooms[0].seats[0].player = 1
         w.wall = 120
