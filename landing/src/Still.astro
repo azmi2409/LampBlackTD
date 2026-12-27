@@ -1,0 +1,7 @@
+---
+const { scene } = Astro.props;
+---
+<picture class="still" aria-hidden="true">
+  <source media="(max-aspect-ratio: 4/5)" srcset={`/images/${scene}-tall.webp`} />
+  <img src={`/images/${scene}.webp`} alt="" loading={scene === 'city' ? 'eager' : 'lazy'} fetchpriority={scene === 'city' ? 'high' : 'low'} />
+</picture>

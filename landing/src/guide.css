@@ -1,0 +1,43 @@
+* { box-sizing: border-box; }
+html { background: #171315; scroll-padding-top: 1rem; }
+body { margin: 0 auto; width: min(92%, 890px); font: 500 18px/1.55 Barlow, sans-serif; color: var(--ink); }
+header, nav, footer, .links, .brand { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; }
+header, footer { justify-content: space-between; padding-block: 26px; }
+footer { margin: 42px 0; }
+h1, h2, .brand { font: 400 clamp(42px, 7vw, 84px)/1 'Saira Stencil One', sans-serif; letter-spacing: -.03em; }
+h1 { margin: 52px 0 22px; }
+h2 { font-size: clamp(32px, 5vw, 48px); margin: 1.4em 0 .4em; }
+h3 { font-size: 24px; line-height: 1.2; margin: 1em 0 .4em; }
+p { max-width: 68ch; margin: .65em 0; }
+strong, dt { color: var(--us); font-weight: 700; }
+dd { margin: 0 0 16px; }
+a, summary { color: var(--lit); text-underline-offset: .18em; font-weight: 700; cursor: pointer; }
+a:hover, summary:hover { color: var(--ink); }
+:focus-visible { outline: 3px solid var(--us); outline-offset: 3px; }
+.brand { color: var(--ink); font-size: clamp(22px, 5vw, 32px); text-decoration: none; gap: 8px; text-transform: uppercase; }
+.play { padding: 11px 22px 14px; background: var(--press); color: var(--night); box-shadow: var(--under); border-radius: 7px; text-decoration: none; }
+.play:hover { color: var(--night); filter: brightness(1.1); }
+nav { background: var(--panel); border-radius: 8px; padding: 8px; box-shadow: var(--edge); gap: 4px; }
+nav a, .links a, footer a { padding: 10px 14px; }
+nav a[aria-current] { background: var(--picked); box-shadow: var(--ring); text-decoration: none; border-radius: 6px; }
+.links { gap: 4px; margin-left: -14px; }
+article, details { background: var(--panel); border-radius: 8px; box-shadow: var(--edge); margin: 16px 0; padding: 14px clamp(16px,3vw,28px); }
+article h3 { margin-top: .4em; }
+article details { box-shadow: none; padding: 0; background: none; }
+summary { padding: 9px 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); gap: 6px; padding: 0; list-style: none; color: var(--soft); }
+.stats b { color: var(--ink); }
+.illustration { width: min(100%, 410px); height: auto; display: block; border-radius: 8px; margin: 20px 0; }
+table { width: 100%; border-spacing: 0 6px; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 12px; text-align: left; }
+tbody tr { background: var(--cream2); }
+@media (max-width: 600px) {
+  body { font-size: 17px; }
+  .play { padding: 9px 14px 12px; }
+  .brand img { width: 28px; height: auto; }
+  nav { justify-content: space-between; padding: 6px; gap: 0; }
+  nav a { font-size: 16px; padding: 10px 4px; }
+  table { font-size: 16px; }
+  th, td { padding: 8px 4px; }
+  .stats { grid-template-columns: repeat(2,1fr); }
+}

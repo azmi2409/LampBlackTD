@@ -1,0 +1,82 @@
+---
+import Play from '../Play';
+import Peoples from '../Peoples';
+import Head from '../Head.astro';
+import DecryptedText from '../bits/DecryptedText';
+import FadeContent from '../bits/FadeContent';
+import Still from '../Still.astro';
+import '../style.css';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <Head title="Lampblack | 3D lane defense in your browser" description="Defend your rooftop lamp from waves of machines. Play Lampblack, an online 3D lane defense game for two to four players, right in your browser." />
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true"><canvas id="city"></canvas></div>
+    <main>
+      <section id="top" aria-labelledby="title">
+        <Still scene="city" />
+        <a class="guide-link handbook" href="/guide/">Game guide</a>
+        <div class="opening">
+          <img class="lantern" src="/game/lantern.svg" width="78" height="91" alt="" />
+          <h1 id="title">Lampblack</h1>
+          <p>Guard your rooftop lamp from waves of machines in this 3D lane defense game.</p>
+          <div class="actions">
+            <Play client:idle />
+            <a href="#match" class="more">See how it plays
+              <svg width="18" height="20" viewBox="0 0 18 20" fill="none" aria-hidden="true"><path d="M9 2v15m-7-7 7 7 7-7" stroke="currentColor" stroke-width="2"/></svg>
+            </a>
+          </div>
+        </div>
+      </section>
+      <section id="story" class="chapter right" aria-labelledby="story-title">
+        <Still scene="boss" />
+        <FadeContent className="sheet" client:visible={{rootMargin:'180px'}}>
+          <h2 id="story-title">Who put out the sun?</h2>
+          <p>The Tally ran the city. Then it woke up and switched off the sun.</p>
+          <p>Now its machines pour through the tollgates for the last lamps. On wave five, the Bailiff comes to your roof.</p>
+          <blockquote><DecryptedText client:visible text="“Open up. The Tally has come to collect.”" animateOn="view" speed={42} maxIterations={12} characters="0123456789#%/" /></blockquote>
+        </FadeContent>
+      </section>
+      <section id="peoples" aria-labelledby="choose">
+        <Peoples client:visible={{rootMargin:'200px'}} />
+      </section>
+      <section id="match" class="chapter" aria-labelledby="match-title">
+        <Still scene="fight" />
+        <FadeContent className="sheet" client:visible={{rootMargin:'180px'}}>
+          <h2 id="match-title">Hold the roof</h2>
+          <dl>
+            <dt>Place fighters</dt><dd>Put a Guard up front and a Gunner behind. They fight on their own.</dd>
+            <dt>Spend oil</dt><dd>Upgrade your crew, build pumps for more income or send raiders to a rival.</dd>
+            <dt>Keep your lamp lit</dt><dd>Machines that slip through damage your lamp. If both lamps last, sudden death begins.</dd>
+          </dl>
+          <a class="guide-link" href="/guide/waves/">See all 25 waves and bosses</a>
+        </FadeContent>
+      </section>
+      <section id="online" class="chapter right" aria-labelledby="online-title">
+        <Still scene="roofs" />
+        <FadeContent className="sheet" client:visible={{rootMargin:'180px'}}>
+          <h2 id="online-title">Bring a friend</h2>
+          <p>Play with two to four people. Share a private room code or find a ranked or unranked match.</p>
+          <p>Alone in an unranked search? Computer players join after 15 seconds.</p>
+          <p>New here? The tutorial takes about three minutes. No account needed.</p>
+          <a class="guide-link" href="/guide/online/">Rooms, ranks and accounts</a>
+        </FadeContent>
+      </section>
+      <section id="last" aria-labelledby="last-title">
+        <Still scene="lamp" />
+        <div class="last-call">
+          <h2 id="last-title">Keep it lit.</h2>
+          <Play client:visible={{rootMargin:'200px'}} />
+        </div>
+      </section>
+    </main>
+    <button hidden id="motion" aria-label="Pause city animation" title="Pause city animation">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="currentColor">
+        <path d="M3 2h4v14H3zm8 0h4v14h-4z"/><path d="M3 1v16l13-8Z"/>
+      </svg>
+    </button>
+    <script src="../city.ts"></script>
+  </body>
+</html>

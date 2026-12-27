@@ -1,0 +1,33 @@
+---
+import Guide from '../../Guide.astro';
+import { sim } from '../../game.mjs';
+const c = sim.CFG;
+---
+<Guide title="How to play" description="Learn to place fighters, earn oil, send raiders and keep your shared lamp lit in Lampblack. Includes controls and sudden death rules.">
+  <p>Lampblack is a 3D lane defense game for two to four players in a web browser. Two rooftops share one lamp. Keep yours burning longer than the other team’s.</p>
+  <p>Open <a href="https://play.lampblack.web.id/">the game</a> and press <b>Light the lamp</b> to start. The three-minute <b>Tutorial</b> needs no account or match server. For a real match, choose <a href="/guide/online/">Play online or With friends</a>.</p>
+  <h2>Quick or Full?</h2>
+  <p><strong>Quick</strong> lasts {c.QUICK} waves, about 17–20 minutes. <strong>Full</strong> lasts {sim.WAVES.length} waves, about 30 minutes. Both queues use Quick. In a private room the host can choose either.</p>
+  <h2 id="build">Your first wave</h2>
+  <p>Pick <a href="/guide/fighters/">one of four peoples</a>. Spend your starting {c.START} oil on fighters. Choose a fighter and tap a free tile on your {c.COLS} by {c.ROWS} roof. A Guard draws machines away from a Gunner behind it. Leave room to add more shooters before the flyers on wave three.</p>
+  <p>You have {c.FIRST_BUILD} seconds to build at first, then {c.QUICK_BUILD} seconds in Quick or {c.BUILD} in Full. Press <b>Start wave</b> when ready. If everyone is ready, the countdown shortens. Your crew fights automatically.</p>
+  <p>Side-by-side fighters attack {Math.round(c.MESH * 100)}% faster per neighbor. Diagonals don’t count. The Night Shift gets twice that bonus. Melee fighters hold their tiles until a threat comes close, slips past or hits a nearby ally. Ranged fighters move to answer shooters.</p>
+  <h2 id="oil">Where to spend oil</h2>
+  <p>Defeated machines pay bounties. Normal waves pay another {c.BASE_INCOME} oil before bonuses. Buy a pump for {c.MILL_COST} oil to add {c.MILL_GAIN} to each future payout. Each new pump costs {c.MILL_STEP} more than the last. Limit: {c.MILL_MAX}.</p>
+  <p>Between waves, select a fighter to upgrade or sell. Selling refunds this build’s spending in full and {c.SELL * 100}% of earlier spending. At level three, special fighters choose a permanent path. Level five is the last upgrade.</p>
+  <p>Send <a href="/guide/waves/#raiders">raiders</a> against a rival or save oil for your own roof. Every fifth wave, choose a boss element and fight for a <a href="/guide/elements/">sun shard</a>.</p>
+  <h2 id="sudden-death">If both lamps survive</h2>
+  <p>Each lamp starts with {c.CORE.toLocaleString('en-US')} health. Machines that cross the bridge take a bite out of it. The first lamp to go dark loses. If both survive the <a href="/guide/waves/">last wave</a>, use one last build to spend oil and bind shards. Both lamps refill, even if one was ahead.</p>
+  <p>Sudden death starts with {c.SWARM_SIZE} machines per roof. Every {c.INTERVAL} seconds, another swarm arrives with one more machine and {Math.round((c.SWARM_GROW - 1) * 100)}% more health and damage. Each roof keeps its last boss element.</p>
+  <p>No more building, pump income or revivals. Fighters keep their injuries. Menders can still heal, Tea Boilers can shield and Toll Ringers can raise helpers. Raiders arrive immediately.</p>
+  <p>After {c.LIMIT / 60} minutes, the healthier lamp wins. If health is tied or both go out together, fewer sudden-death leaks wins. Then compare total kills, then total oil earned. If everything matches, it’s a draw.</p>
+  <h2 id="controls">Controls</h2>
+  <dl>
+    <dt>Touch or mouse</dt><dd>Tap a unit to inspect it. Drag to look around. Pinch or use the mouse wheel to zoom.</dd>
+    <dt>1 to 6, arrows and Enter</dt><dd>Choose a fighter, move the tile cursor and place or select a unit.</dd>
+    <dt>U</dt><dd>Upgrade the selected fighter or focus its path choices.</dd>
+    <dt>P or Space</dt><dd>Open the help menu. Online matches keep running.</dd>
+    <dt>Escape</dt><dd>Close the guide, cancel a selection or open the menu. Escape, Enter and Space also skip boss scenes.</dd>
+  </dl>
+  <p>Use a browser with WebGL. If the game won’t load, check your connection and enable hardware acceleration. Guest accounts also need Web Crypto with Ed25519.</p>
+</Guide>

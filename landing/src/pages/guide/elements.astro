@@ -1,0 +1,28 @@
+---
+import Guide from '../../Guide.astro';
+import { sim, info } from '../../game.mjs';
+const elements: string[] = sim.ELEMENTS;
+---
+<Guide title="Elements and sun shards" description="Learn all six element counters, how to win a boss shard, which jobs start with one and when to combine or double an effect.">
+  <p>Waves one to three are neutral. Starting on wave {sim.CFG.FIRST_ELEMENT}, ordinary waves follow a shuffled element cycle. Boss offers replace the scheduled element on your lane. Check the next waves before you build.</p>
+  <p>A winning element deals {info.pct(sim.CFG.STRONG - 1)} more damage. A losing one deals {info.pct(1 - sim.CFG.WEAK)} less. The same rule applies to machines and raiders. Other pairings are neutral. Damage changes after plate; healing doesn’t.</p>
+  <h2>What beats what?</h2>
+  {elements.map((element, index) => <article id={element.toLowerCase()}>
+    <h3>{element}</h3>
+    <p>Beats <strong>{elements[(index + 1) % elements.length]}</strong>. Loses to <b>{sim.counter(element)}</b>.</p>
+    <p>{info.effect(element)}</p>
+  </article>)}
+  <h2>Win a shard</h2>
+  <p>Every fifth wave, all four players see the same three offers. Choose one for your own roof. If you don’t pick, you face the first. Every machine in that wave takes your choice, except hired raiders.</p>
+  <p>Stop every boss on your lane to win one shard of that element. Let one boss through and you get none. Each matching shard you already earned adds {info.pct(sim.CFG.BOSS_STEP)} to the boss’s health, even if unspent. Starting elements don’t count.</p>
+  <h2>Bind it to a job</h2>
+  <p>During a build, select a shard and a job. Check the pairing, then confirm. Every current and future fighter with that job gets the effect permanently. You can save a shard for a later build, including the last one before sudden death.</p>
+  <p>Each job has two slots. A home element fills one. Two different elements give both effects and the better matchup when attacking or defending. Two of the same give a double-strength effect. Shards can’t be moved or replaced.</p>
+  <p>For example, a Slag Slinger starts with Fire. Add Thunder to keep the burn and counter Water. Add another Fire instead for a stronger burn.</p>
+  <h2>Home elements</h2>
+  {Object.keys(sim.PEOPLES).map(id => {
+    const p = sim.PEOPLES[id];
+    return <p><a href={`/guide/fighters/#${id}`}>{p.name}</a>: {p.home} on {p.jobs.map((job: string) => p.units[job]).join(' and ')}.</p>;
+  })}
+  <p>Support actions can trigger offensive effects against nearby enemies. Rock and Leaf protect the Mender. A Siren Crank also shares Leaf healing and Rock protection with its crew.</p>
+</Guide>
