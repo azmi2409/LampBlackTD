@@ -79,20 +79,25 @@ function think(match, random) {
   const v = structuredClone(view); v.events = []; v.players[0].ai = 'normal'; v.rng ^= random(1e9);
   return AI.next(v, 0) || (v.phase === 'build' && !v.players[0].ready ? { k: 'ready' } : null);
 }
-async function runQueue({ url, count = 200, wide = 1, seed = 1, accounts, secrets = new Set(), wires = [], disruptions = true, timeout = 600000, inspect }) {
+async function runQueue({ url, count = 200, wide = 1, seed = 1, accounts, secrets = new Set(), wires = [], disruptions = true, timeout = 600000, inspect, mode = 'queue', rotate = false, play = think, moveEvery = 300 }) {
   localURL(url); count = positive(count, 'matches'); wide = positive(wide, 'at once');
-  assert(accounts.length >= 4 * Math.min(wide, count), 'Need four reusable accounts per concurrent match');
+  assert(accounts.length >= 4 * (rotate ? count : Math.min(wide, count)), 'Need four accounts per match in each batch');
+  const ranked = mode === 'ranked';
   assert(wide <= 30, 'At most 30 concurrent rooms per local network');
   const stats = { requested: count, finished: 0, people: 0, comparisons: 0, moves: 0, drops: 0, reloads: 0 }, results = [], created = [];
   const rng = { rng: seed | 0 }, random = n => Math.floor(Sim.rnd(rng) * n);
   while (stats.finished < count) {
     const number = Math.min(wide, count - stats.finished), rooms = new Map(), crew = []; let interval, deadline, fail, inspected = false;
-    while (created.length && created[0] <= Date.now() - 61000) created.shift();
-    if (created.length + number > 30) {
-      await wait(created[created.length + number - 31] + 61000 - Date.now());
+    const offset = rotate ? 4 * stats.finished : 0, selected = accounts.slice(offset, offset + 4 * number);
+    const batchSecrets = ranked ? new Set(selected.map(a => a.key)) : secrets;
+    if (!ranked) {
       while (created.length && created[0] <= Date.now() - 61000) created.shift();
+      if (created.length + number > 30) {
+        await wait(created[created.length + number - 31] + 61000 - Date.now());
+        while (created.length && created[0] <= Date.now() - 61000) created.shift();
+      }
+      for (let i = 0; i < number; i++) created.push(Date.now());
     }
-    for (let i = 0; i < number; i++) created.push(Date.now());
     try {
       await new Promise((resolve, reject) => {
         fail = reject;
@@ -106,10 +111,15 @@ async function runQueue({ url, count = 200, wide = 1, seed = 1, accounts, secret
         };
         const open = (q, resume = false) => {
           const on = {
+            rating: rating => { q.rating = rating; },
+            waiting: m => { if (ranked && m.mode !== mode) fail(new Error(`Wrong ranked waiting mode: ${m.mode}`)); },
+            back: () => { if (q.dropped || q.reloaded) q.resumed = true; },
             card: card => { try {
-              assert.equal(card.mode, 'queue', 'Queue must not create private room'); q.room = card.id;
-              if (!rooms.has(card.id)) rooms.set(card.id, { id: card.id, checks: new Map(), players: new Set(), done: new Set(), winner: null });
-              rooms.get(card.id).players.add(q.account.id);
+              assert.equal(card.mode, mode, 'Wrong queue room mode'); q.room = card.id; q.seat = card.you;
+              if (!rooms.has(card.id)) rooms.set(card.id, { id: card.id, game: card.game, checks: new Map(), players: new Set(), done: new Map(), winner: null });
+              const room = rooms.get(card.id);
+              if (ranked) { assert(card.game, 'Missing ranked game ID on room card'); assert.equal(card.game, room.game); }
+              room.players.add(q.account.id);
             } catch (e) { fail(e); } },
             begin: m => { if (m.queueWatched) return; m.queueWatched = true;
               const print = m.out.print, end = m.out.end;
@@ -121,37 +131,49 @@ async function runQueue({ url, count = 200, wide = 1, seed = 1, accounts, secret
               } catch (e) { fail(e); } };
             },
             no: why => fail(new Error(`Queue rejected: ${why}`)),
-            end: how => { try {
-              assert.equal(how, 'done', 'Queue must finish with done, not split');
-              const room = rooms.get(q.room); assert(room && room.checks.has('end'), 'done without local result');
-              room.done.add(q.account.id); q.ended = true; stop(q.net);
+            end: (how, m) => { try {
+              assert.equal(how, 'done', 'Queue must finish with done, not split/disputed');
+              const room = rooms.get(q.room); assert(room?.checks.get('end')?.has(q.account.id), 'done without local result');
+              assert(!room.done.has(q.account.id), 'Duplicate match confirmation');
+              if (ranked) {
+                assert.equal(m.win, room.winner, 'Ranked done winner differs from local winner');
+                assert.equal(m.match, room.game, 'Ranked done has wrong game ID');
+                assert(q.rating && !q.rating.paused && !q.rating.blocked, 'Missing active ranked rating on auth');
+                assert.equal(m.before, q.rating.mmr, 'Ranked done before differs from auth rating');
+                assert.equal(m.played, q.rating.played + 1, 'Ranked done played not incremented');
+                assert.equal(m.delta, m.after - m.before, 'Ranked done delta differs from before/after');
+                assert.equal(m.reason, 'normal');
+                if (disruptions && (q.dropped || q.reloaded)) assert(q.resumed, 'Disrupted seat did not resume');
+                room.done.set(q.account.id, { ...m, seat: q.seat });
+              } else room.done.set(q.account.id, m);
+              q.ended = true; stop(q.net);
               if (crew.length === number * 4 && crew.every(p => p.ended)) resolve();
             } catch (e) { fail(e); } }
           };
-          q.net = watch(new Net(url, q.keep, on, q.account), secrets, wires);
-          if (resume) assert(q.net.resume(), 'Reload must restore saved queue seat'); else q.net.queue(Object.keys(Sim.PEOPLES)[q.i % 4]);
+          q.net = watch(new Net(url, q.keep, on, q.account), batchSecrets, wires);
+          if (resume) assert(q.net.resume(), 'Reload must restore saved queue seat'); else q.net.queue(Object.keys(Sim.PEOPLES)[q.i % 4], mode);
         };
-        for (let i = 0; i < number * 4; i++) {
-          const q = { i, account: accounts[i], store: null, ended: false, nextMove: 0, dropped: false, reloaded: false, loading: false };
+        for (let i = 0; i < selected.length; i++) {
+          const q = { i, account: selected[i], store: null, ended: false, nextMove: 0, dropped: false, reloaded: false, loading: false };
           q.keep = { get: () => q.store && JSON.parse(q.store), set: value => { q.store = value && JSON.stringify(value); } };
           crew.push(q); open(q);
         }
         interval = setInterval(() => { try {
           for (const q of crew) {
-            const m = q.net && q.net.match; if (q.ended || q.loading || !m || !m.S) continue;
+            const m = q.net && q.net.match; if (q.ended || q.loading || !m || !m.S || (ranked && !q.net.live)) continue;
             // Yield to socket callbacks during catch-up, even on a loaded test host.
             const until = performance.now() + 8;
             while (m.behind > 0 && m.S.phase !== 'over' && performance.now() < until) m.step();
             if (!q.net.live || m.S.phase === 'over') continue;
-            if (Date.now() >= q.nextMove) { q.nextMove = Date.now() + 300; const cmd = think(m, random); if (cmd && q.net.send(cmd).ok) stats.moves++; }
-            if (disruptions && q.i % 4 === 0 && !q.dropped && m.S.tick >= 20) { q.dropped = true; stats.drops++; q.net.ws.close(); }
-            else if (disruptions && q.i % 4 === 1 && !q.reloaded && m.S.tick >= 40) {
+            if (Date.now() >= q.nextMove) { q.nextMove = Date.now() + moveEvery; const cmd = play(m, random); if (cmd && q.net.send(cmd).ok) stats.moves++; }
+            if (disruptions && (ranked ? q.seat : q.i % 4) === 0 && !q.dropped && m.S.tick >= 20) { q.dropped = true; stats.drops++; q.net.ws.close(); }
+            else if (disruptions && (ranked ? q.seat : q.i % 4) === 1 && !q.reloaded && (ranked ? q.net.seat?.match : m.S.tick >= 40)) {
               q.reloaded = true; q.loading = true; stats.reloads++; stop(q.net);
               q.reloadTimer = setTimeout(() => { if (!q.ended) { try { open(q, true); q.loading = false; } catch (e) { fail(e); } } }, 120);
             }
           }
           if (!inspected && inspect && crew.every(q => q.net.match && q.net.match.S && q.net.match.S.tick >= 20)) {
-            inspected = true; inspect(); scanWires(wires, secrets);
+            inspected = true; inspect(); scanWires(wires, batchSecrets);
           }
         } catch (e) { fail(e); } }, 20);
       });
@@ -161,17 +183,26 @@ async function runQueue({ url, count = 200, wide = 1, seed = 1, accounts, secret
         assert.equal(room.players.size, 4, 'Four queued people per match'); assert.equal(room.done.size, 4, 'All four people received done');
         assert.equal(room.checks.get('end').size, 4, 'Four final fingerprints compared');
         assert([...room.checks.keys()].some(key => key.startsWith('wave:')), 'Wave comparisons required');
-        batch.push({ room: room.id, winner: room.winner, hash: room.checks.get('end').values().next().value, players: [...room.players] });
+        const result = { room: room.id, winner: room.winner, hash: room.checks.get('end').values().next().value, players: [...room.players] };
+        if (ranked) {
+          assert([...room.checks.values()].every(check => check.size === 4), 'All ranked wave and final fingerprints must agree across all four seats');
+          Object.assign(result, { game: room.game, checks: room.checks, done: room.done });
+        }
+        batch.push(result);
       }
       stats.finished += batch.length; stats.people += crew.length; results.push(...batch);
-      scanWires(wires, secrets); wires.length = 0;
+      scanWires(wires, batchSecrets); wires.length = 0;
+      if (ranked) for (const secret of batchSecrets) secrets.add(secret);
       if (count > 1 && stats.finished % 10 === 0) console.error(JSON.stringify(stats));
     } finally {
       clearInterval(interval); clearTimeout(deadline); for (const q of crew) { clearTimeout(q.reloadTimer); stop(q.net); }
     }
   }
   assert.equal(stats.finished, count, 'Exact finished count');
-  if (disruptions) { assert(stats.drops > 0, 'Missing connection-drop coverage'); assert(stats.reloads > 0, 'Missing reload coverage'); }
+  if (disruptions) {
+    assert(stats.drops > 0, 'Missing connection-drop coverage'); assert(stats.reloads > 0, 'Missing reload coverage');
+    if (ranked) { assert.equal(stats.drops, count, 'One drop per ranked room'); assert.equal(stats.reloads, count, 'One saved-game reload per ranked room'); }
+  }
   return { stats, results };
 }
 module.exports = { wait, positive, localURL, stop, watch, scanBytes, scanWires, request, accountsFor, runQueue };

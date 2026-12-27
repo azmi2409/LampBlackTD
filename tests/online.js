@@ -1,5 +1,7 @@
 // node tests/online.js [server] [matches] [at once] [seed] [waves] [how readily people leave, 1 is seldom]
 // node tests/online.js --queue ws://127.0.0.1:8123/ws [matches=200] [at once=1] [seed=1] [accounts.json]
+// node tests/online.js --ranked /absolute/Linux/lampblack [matches=200] [at once=12] [tick_ms=2]
+// node tests/online.js --ranked-faults /absolute/Linux/lampblack [tick_ms=2]
 // Queue mode: real Net + four humans/match; compare wave/final hashes and absolute winners, drop/reload seats, require exactly matches done.
 // Reuse private accounts.json (chmod 600) on subsequent runs against same local DB. Missing accounts register at <=10/min; no limiter bypass.
 // Queue waves are server policy, not overridden. For fast local runs start Linux binary: ./lampblack 8123 /tmp/lampblack-queue '*' 30000 own 5
@@ -81,7 +83,11 @@ async function played() {
   await Promise.all(Array.from({ length: +wide }, lane)); out.minutes = +((Date.now() - t0) / 6e4).toFixed(1); console.log(JSON.stringify(out)); process.exit(out.unequal || out.stopped || out.unfinished ? 1 : 0);
 }
 if (url === '--help') {
-  console.log('node tests/online.js [ws://127.0.0.1:8123/ws] [matches=10] [at once=4] [seed=1] [waves=15] [leavers=1]\nnode tests/online.js --queue ws://127.0.0.1:8123/ws [matches=200] [at once=1] [seed=1] [accounts.json]\nQueue: local only, 4 reusable accounts/concurrent match, automatic paced registration; private account file must stay with its server DB. Exact done count, hashes, winners, drops and reloads checked. No account/room limiter bypass.');
+  console.log('node tests/online.js [ws://127.0.0.1:8123/ws] [matches=10] [at once=4] [seed=1] [waves=15] [leavers=1]\nnode tests/online.js --queue ws://127.0.0.1:8123/ws [matches=200] [at once=1] [seed=1] [accounts.json]\nQueue: local only, 4 reusable accounts/concurrent match, automatic paced registration; private account file must stay with its server DB. Exact done count, hashes, winners, drops and reloads checked. No account/room limiter bypass.\nnode tests/online.js --ranked /absolute/Linux/lampblack [matches=200] [at once=12] [tick_ms=2]\nnode tests/online.js --ranked-faults /absolute/Linux/lampblack [tick_ms=2]\nRanked: Node 24/Linux, isolated temporary DB, synthetic identities. Real sockets and match rules, exact fingerprints, SQL ratings reconciliation. Faults: early end, false winner/fingerprint, silence, leavers.');
+} else if (url === '--ranked' || url === '--ranked-faults') {
+  const [, , , binary, first, concurrent, tick] = process.argv;
+  (url === '--ranked' ? require('./ranked.js')(binary, first, concurrent, tick) : require('./ranked.js')(binary, undefined, undefined, first, true))
+    .catch(e => { console.error(e.message); process.exitCode = 1; });
 } else if (url === '--queue') {
   (async () => {
     const Q = require('./queue.js'), [, , , server = 'ws://127.0.0.1:8123/ws', total = 200, concurrent = 1, seed = 1, filename] = process.argv;
