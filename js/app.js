@@ -42,5 +42,5 @@
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); offer('Lampblack can open like an app, full screen.', '<button id="installB">Install</button>'); $('installB').onclick = () => { showing(false); e.prompt(); }; });
   addEventListener('appinstalled', () => showing(false));
   // iPhones and iPads have no such prompt, and an app there starts with its own empty storage.
-  if (navigator.standalone === false) offer('For full screen, open Share and choose <b>Add to Home Screen</b>.' + (get('lampblack-account') ? ' You\'ll need your recovery code there.' : ''));
+  if (navigator.standalone === false) offer('For full screen, open Share and choose <b>Add to Home Screen</b>.' + (get('lampblack-account') ? ' Use a linked sign-in or your recovery code there.' : ''));
 })();

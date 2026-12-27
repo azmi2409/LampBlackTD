@@ -1,0 +1,97 @@
+namespace lampblack
+
+priv const SIGNIN_AUDIENCE: str = "lampblack-game"
+priv const TOKEN_SECONDS: i64 = 60
+priv const CHOICE_SECONDS: u64 = 300
+
+priv fn check_signin_pins() fails { sql.Error } {
+    if JWT_PIN_1 == "" && JWT_PIN_2 == "" && CLEANUP_PIN == "" { return }
+    if !account_hex(JWT_PIN_1, 32) || !account_hex(CLEANUP_PIN, 32) || JWT_PIN_1 == CLEANUP_PIN ||
+        (JWT_PIN_2 != "" && (!account_hex(JWT_PIN_2, 32) || JWT_PIN_2 == CLEANUP_PIN || JWT_PIN_2 == JWT_PIN_1)) { fail sql.Error.Usage }
+}
+
+@derive(std.Json)
+priv struct SigninClaims { sub: str, aud: str, iat: i64, exp: i64, jti: str }
+
+priv fn verified_signin(token: str, pin: str, at: u64) -> Option<SigninClaims> {
+    if pin == "" { return .None }
+    let key = jwt.VerifyingKey.ed25519_from_array(account_seed(pin))
+    let policy = jwt.Validation {
+        allowed_algorithms: jwt.AlgorithmSet.only(.EdDSA), now: at.to_i64(),
+        issuer: .Some(SIGNIN_ISSUER), audience: .Some(SIGNIN_AUDIENCE),
+        require_iss: true, require_aud: true, require_iat: true, reject_future_iat: true, require_sub: true, require_jti: true,
+        limits: jwt.Limits { max_token_bytes: 2048, max_header_bytes: 256, max_payload_bytes: 1024 },
+    }
+    let .Ok(verified) = (try jwt.verify_typed<SigninClaims>(token, key, policy)) else { return .None }
+    let c = verified.payload
+    if c.aud != SIGNIN_AUDIENCE || c.iat < 0 || c.exp - c.iat != TOKEN_SECONDS || !account_hex(c.jti, 16) { return .None }
+    if !word(c.sub, 128) { return .None }
+    .Some(move c)
+}
+
+priv fn signin_token(token: str, at: u64, first_pin: str, second_pin: str) -> str needs { sql.Db } fails { sql.Error } {
+    let first = verified_signin(token, first_pin, at)
+    let claims = if first is .Some(_) { move first } else { verified_signin(token, second_pin, at) }
+    let .Some(c) = move claims else { return "" }
+    // Persist across reconnects and restarts. Retain jtis past expiry for the same window as tombstones.
+    let expiry = c.exp.to_u64() + CHOICE_SECONDS
+    let used = sql"INSERT INTO used_jwts VALUES(${c.jti},$expiry) ON CONFLICT DO NOTHING".exec()?
+    if used == 1 { move c.sub } else { "" }
+}
+
+priv fn signin_prune(at: u64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"DELETE FROM used_jwts WHERE expires_at<=$at".exec()?
+    let _ = sql"DELETE FROM auth_tombstones WHERE expires_at<=$at".exec()?
+}
+
+priv fn subject_deleted(subject: str, at: u64) -> bool needs { sql.Db } fails { sql.Error } {
+    let hash = sha_text(subject)
+    sql"SELECT EXISTS(SELECT 1 FROM auth_purge WHERE subject=$subject) OR EXISTS(SELECT 1 FROM auth_tombstones WHERE subject_hash=$hash AND expires_at>$at)".scalar<i64>()? != 0
+}
+
+priv fn link_subject(subject: str, current: Identity, at: u64) -> AccountReply needs { sql.Db } fails { sql.Error } {
+    if subject == "" || subject_deleted(subject, at)? { return account_no(current, "signin") }
+    let _ = sql"INSERT INTO auth_links VALUES($subject,${current.id}) ON CONFLICT DO NOTHING".exec()?
+    let owner = sql"SELECT player_id FROM auth_links WHERE subject=$subject".scalar<u64>()?
+    if owner != current.id { return account_no(current, "conflict") }
+    AccountReply { who: current.clone(), text: "{\"k\":\"linked\"}" }
+}
+
+priv fn social_account(subject: str, name: str, current: Identity, dice: [u8], at: u64, choosing: bool) -> AccountReply needs { sql.Db } fails { sql.Error } {
+    if subject == "" || subject_deleted(subject, at)? { return account_no(current, "signin") }
+    let linked = sql"SELECT p.id,p.blocked FROM auth_links l JOIN players p ON p.id=l.player_id WHERE l.subject=$subject".query_opt<AccountRow>()?
+    if linked is .Some(player) {
+        // A different connection may have registered or linked this subject while the user was naming it.
+        if choosing { return account_no(current, "signin") }
+        if player.blocked { return account_no(current, "blocked") }
+        let hash = device_hash(dice[0..32])
+        let who = sql.tx_write(|mut tx: sql.Tx| -> Option<Identity> {
+            let added = tx.exec(sql"INSERT INTO devices VALUES($hash,${player.id}) ON CONFLICT DO NOTHING")?
+            if added == 0 { return .None }
+            .Some(tx.returning_one<Identity>(sql"UPDATE players SET last_seen=$at WHERE id=${player.id} RETURNING id,name,$hash AS key_hash")?)
+        })?
+        let .Some(identity) = move who else { return account_no(current, "signin") }
+        return account_credentials(identity, hex_bytes(dice[0..32]), "", false)
+    }
+    if name == "" && !choosing { return AccountReply { who: current.clone(), text: "{\"k\":\"choose\"}", retry_name: true } }
+    account_create(name, subject, current, dice, at)?
+}
+
+priv fn cleanup_authorized(msg: In, nonce: str) -> bool {
+    CLEANUP_PIN != "" && msg.publicKey == CLEANUP_PIN && account_proof(msg, nonce)
+}
+
+priv fn cleanup_next() -> str needs { sql.Db } fails { sql.Error } {
+    sql"SELECT subject FROM auth_purge ORDER BY subject LIMIT 1".scalar_opt<str>()? ?? ""
+}
+
+priv fn cleanup_ack(subject: str, at: u64) needs { sql.Db } fails { sql.Error } {
+    // An unconsumed JWT can outlive Neon deletion, as can a connection waiting on a name.
+    let hash = sha_text(subject)
+    let expiry = at + CHOICE_SECONDS + 1 // Wall seconds are truncated; choice deadlines are monotonic nanoseconds.
+    let _ = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+        let removed = tx.exec(sql"DELETE FROM auth_purge WHERE subject=$subject")?
+        if removed != 0 { let _ = tx.exec(sql"INSERT INTO auth_tombstones VALUES($hash,$expiry) ON CONFLICT DO UPDATE SET expires_at=excluded.expires_at")? }
+        removed
+    })?
+}

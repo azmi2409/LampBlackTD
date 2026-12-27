@@ -44,6 +44,12 @@ test "limits split by address and operation and only trust the local proxy" {
         assert !l.allow("a", k, 60 * S) && l.allow("b", k, S)
         assert l.allow("a", k, 61 * S)
     }
+    for _ in 0..4 { assert l.allow("a", "signin", S) }
+    assert l.allow("a", "link", S)
+    assert !l.allow("a", "signin", 60 * S) && !l.allow("a", "link", 60 * S)
+    assert l.allow("b", "signin", S) && l.allow("a", "link", 61 * S)
+    for _ in 0..10 { assert l.allow("a", "name", 61 * S) }
+    assert !l.allow("a", "name", 61 * S) && l.allow("a", "register", 61 * S)
     l.expire(121 * S)
     assert l.buckets.len() == 0
 }

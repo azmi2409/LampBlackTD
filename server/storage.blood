@@ -6,8 +6,8 @@ pub fn durable() needs { sql.sqlite.Sqlite } fails { sql.Error } {
     if sql.sqlite.Sqlite.pragma_i64("synchronous")? != 2 { fail sql.Error.Internal }
 }
 
-pub fn migrate() needs { sql.Db } fails { sql.Error } {
-    let _ = sql.migrate([
+priv fn migrations() -> [sql.Migration; 6] {
+    [
         sql.Migration { version: 1, name: "players", up: "CREATE TABLE players (
             id INTEGER PRIMARY KEY, name TEXT, name_folded TEXT UNIQUE,
             key_hash TEXT UNIQUE, recovery_hash TEXT UNIQUE,
@@ -46,7 +46,29 @@ pub fn migrate() needs { sql.Db } fails { sql.Error } {
             CREATE TRIGGER rank_unban AFTER DELETE ON ranked_blocks BEGIN UPDATE ladder_version SET revision=revision+1; END;
             CREATE TRIGGER rank_identity AFTER UPDATE OF name,blocked,deleted_at ON players BEGIN UPDATE ladder_version SET revision=revision+1; END;
             CREATE TRIGGER rank_resolution AFTER UPDATE OF settled_at ON disputes BEGIN UPDATE ladder_version SET revision=revision+1; END;" },
-    ])?
+        sql.Migration { version: 6, name: "signin", up: "CREATE TABLE devices (
+            key_hash TEXT PRIMARY KEY NOT NULL, player_id INTEGER NOT NULL REFERENCES players(id));
+            CREATE INDEX player_devices ON devices(player_id);
+            INSERT INTO devices SELECT key_hash,id FROM players WHERE key_hash IS NOT NULL AND deleted_at IS NULL;
+            UPDATE players SET key_hash=NULL WHERE key_hash IS NOT NULL;
+            CREATE TABLE auth_links (subject TEXT PRIMARY KEY NOT NULL, player_id INTEGER NOT NULL REFERENCES players(id));
+            CREATE INDEX player_links ON auth_links(player_id);
+            CREATE TABLE used_jwts (jti TEXT PRIMARY KEY NOT NULL, expires_at INTEGER NOT NULL);
+            CREATE INDEX jwt_expiry ON used_jwts(expires_at);
+            CREATE TABLE auth_purge (subject TEXT PRIMARY KEY NOT NULL);
+            CREATE TABLE auth_tombstones (subject_hash TEXT PRIMARY KEY NOT NULL, expires_at INTEGER NOT NULL);
+            CREATE INDEX tombstone_expiry ON auth_tombstones(expires_at);
+            CREATE TRIGGER forget_credentials AFTER UPDATE OF deleted_at ON players WHEN NEW.deleted_at IS NOT NULL
+            BEGIN
+                INSERT INTO auth_purge SELECT subject FROM auth_links WHERE player_id=NEW.id;
+                DELETE FROM auth_links WHERE player_id=NEW.id;
+                DELETE FROM devices WHERE player_id=NEW.id;
+            END;" },
+    ]
+}
+
+pub fn migrate() needs { sql.Db } fails { sql.Error } {
+    let _ = sql.migrate(migrations())?
 }
 
 // No display names in history: deleted IDs cannot disclose old names.
@@ -86,5 +108,5 @@ pub fn save_result(result: Outcome) needs { sql.Db } fails { sql.Error } {
 }
 
 pub fn active(who: Identity) -> bool needs { sql.Db } fails { sql.Error } {
-    sql"SELECT count(*) FROM players WHERE id=${who.id} AND key_hash=${who.key_hash} AND blocked=0 AND deleted_at IS NULL".scalar<i64>()? == 1
+    sql"SELECT count(*) FROM devices d JOIN players p ON p.id=d.player_id WHERE p.id=${who.id} AND d.key_hash=${who.key_hash} AND p.blocked=0 AND p.deleted_at IS NULL".scalar<i64>()? == 1
 }

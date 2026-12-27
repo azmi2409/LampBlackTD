@@ -6,7 +6,7 @@ Written in [Blood](https://github.com/anomalyco/blood) 0.0.23. It opens rooms, s
 - `ws.blood` the server side of one WebSocket connection, which Blood doesn't have yet.
 - `main.blood` the loop that owns every socket, and the logs.
 
-Guest accounts are optional for private rooms and required for both Quick queues. Keep the data folder private. `lampblack.db` uses Blood's `sql.sqlite` adapter over `bsqlite`, WAL and `synchronous=FULL`. `sql.migrate` records numbered, checksummed migrations. `players` holds case-folded unique names and credential verifiers. `matches` holds one outcome per random match ID, not per reusable room code. `match_players` records sides, seats, players, computer seats and departures. `match_history` joins seats with current names and shows **Deleted player** after deletion.
+Private rooms need no account. Both Quick queues need a guest or linked account. Keep the data folder private. `lampblack.db` uses Blood's `sql.sqlite` adapter over `bsqlite`, WAL and `synchronous=FULL`. `sql.migrate` records numbered, checksummed migrations. `players` holds case-folded unique names and recovery verifiers. Migration 6 moves existing key hashes into `devices`, one row per device, without changing browser keys. `auth_links` assigns each Better Auth subject to at most one player. `matches` holds one outcome per random match ID, not per reusable room code. `match_players` records sides, seats, players, computer seats and departures. `match_history` joins seats with current names and shows **Deleted player** after deletion.
 
 A running match has a log with seat verifiers, account IDs or private guest names, and ordered moves. On restart the server upgrades old seat keys in place, resumes active matches and retries any terminal result interrupted before commit. Replaying a committed result cannot replace or duplicate it. It commits a match and all four seat rows together before retiring the log and sending `done`. Outside ranked play, a disagreement stops the match and keeps the log as `*.split`. A draw is `-1`; `NULL` means no agreed winner.
 
@@ -29,9 +29,17 @@ blood build -o lampblack
 ./lampblack 8123 data
 ```
 
-In another terminal, run `python3 -m http.server 8000` in the game's folder and open http://localhost:8000 in two tabs. For other devices on your network, start the server with `./lampblack 8123 data "*" 30000 any` and open the game by your computer's address.
+In another terminal, run `python3 serve.py` in the game's folder and open http://localhost:8000 in two tabs. Never serve the whole checkout: it can contain credentials and player data.
 
 `./lampblack PORT DIR SITES GRACE_MS any TICK_MS`: `SITES` are the pages that may connect, `GRACE_MS` is how long a dropped player has, and `TICK_MS` is only for tests. `GET /ok` answers with a few counts.
+
+## Social sign-in
+
+[Configure the separate Neon Function](../auth/README.md) before enabling providers. The game server only needs the raw Ed25519 **public** keys in `signin_settings.blood`: lowercase hex `JWT_PIN_1`, optional `JWT_PIN_2`, and a different `CLEANUP_PIN`. Empty settings disable social sign-in. Never put a private key, Neon connection string, OAuth secret or a test pin in the deployed game. Use a disposable copy with localhost issuer and fresh keys for development.
+
+The client submits a one-use, 60-second JWT. Blood 0.0.23 `pkg/jwt` and its crypto are **unaudited**. Only EdDSA is accepted; issuer `https://auth.lampblack.web.id`, audience `lampblack-game`. Blood never fetches keys or queries Neon. For manual rotation deploy both public pins first, change the signer, wait for the old deployment to drain and all 60-second tokens to expire, then remove the old pin. A provider outage does not affect existing device keys.
+
+Account deletion revokes all keys and links locally and queues the subjects durably. A separately authenticated worker pulls one subject at a time, deletes its sign-in records, then acknowledges it. Pending subjects cannot sign in. The worker can repeat a deletion after a lost reply. Keep the queue when restoring SQLite; reconcile deletions newer than either backup before reopening sign-in.
 
 ## Messages
 
@@ -41,6 +49,9 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 |---|---|
 | `new`, `join` | open a room, or enter one with its code, with a name, a people and the version of the rules |
 | `register`, `auth`, `recover`, `delete` | register with `name`; otherwise send `publicKey`, `proof` and (except recovery) `id` |
+| `signin`, `name` | `token` on a fresh socket; on `choose`, submit `name` on that socket within five minutes |
+| `link` | authenticated device only: `id`, `publicKey`, fresh `proof` and `token`; conflicts never merge players |
+| `cleanup`, `ack` | worker only: `publicKey`, `proof`; `ack` also signs and sends the delivered `subject` on the same socket |
 | `queue`, `cancel`, `acceptBots`, `wait` | queue with `v`, `people`, `mode` (`queue` by default or `ranked`), leave, accept a ranked search's computer offer or keep waiting |
 | `leaderboard` | authenticated; at most once every two seconds per connection |
 | `back` | send `room`, `v`, `n` and a challenge proof to receive missed lines; queue seats also authenticate the account; ranked seats include `game` to recover committed results |
@@ -51,7 +62,9 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 | From the server | |
 |---|---|
 | `challenge` | fresh 32-byte `nonce` in lowercase hex |
-| `credentials` | one-time private delivery of `id`, `name`, `key`, `recovery` on registration or recovery |
+| `credentials` | private delivery of `id`, `name`, `key`; `recovery` only on first registration or recovery, never on additional devices |
+| `choose`, `linked` | choose a game name, or confirmation of linking to the current player |
+| `purge`, `acked` | next pending subject (empty if none), or confirmed deletion |
 | `account`, `deleted` | authenticated identity or confirmed deletion |
 | `rating` | after sign-in: `mmr`, `played`, `paused`, `blocked` |
 | `leaderboard` | `top` (up to 100) and `me` with `place` (0 if unplaced), `name`, `mmr`, `played` |
@@ -66,7 +79,7 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 
 Sign `lampblack:ACTION:NONCE` as UTF-8 with Ed25519. Public keys and signatures use lowercase hex. The account seed is 256 random bits. The recovery seed is SHA-256 of `lampblack:recovery:` and 20 uppercase Crockford Base32 characters without separators (100 random bits). Only hashes of the hex public keys enter SQLite. A successful recovery invalidates both old credentials and sessions. Seat proofs use HMAC-SHA256 of `lampblack:back:NONCE` keyed by SHA-256 of the original seat token. Legacy running rooms accept old clients during upgrade. Do not log frames or publish the data folder.
 
-The queue groups by rules version. Four connected clients start immediately, otherwise the first pair duels after three seconds. A disconnected queue place waits 30 seconds but cannot be matched. A second tab takes over the same place. In-memory per-address limits per minute: 10 registrations, 30 private rooms, five recovery attempts. Only loopback may supply `X-Real-IP`; Caddy replaces it with the peer address. No IPs go into SQLite.
+The queue groups by rules version. Four connected clients start immediately, otherwise the first pair duels after three seconds. A disconnected queue place waits 30 seconds but cannot be matched. A second tab takes over the same place. In-memory per-address limits per minute: 10 guest registrations, 10 name submissions, 30 private rooms, five recovery attempts and five combined sign-in or link attempts. Only loopback may supply `X-Real-IP`; Caddy replaces it with the peer address. No IPs go into SQLite.
 
 ## Tests
 
@@ -82,10 +95,13 @@ node tests/online.js --ranked "$PWD/server/lampblack" 200 12 1
 node tests/online.js --ranked-faults "$PWD/server/lampblack" 1
 node tests/interrupted.js --ranked "$PWD/server/lampblack" 50
 node tests/upgrade.js /absolute/path/to/stage2 "$PWD/server/lampblack"
+node tests/signin.js /absolute/path/to/stage3
 node tests/replay-test.js
 node tests/browser-queue.js ws://127.0.0.1:8123/ws 1 1 /tmp/lampblack-browser --ranked
 sh server/deploy/backup_test.sh
 ```
+
+`tests/signin.js` builds a private server copy with throwaway public keys. It copies a disposable Stage 3 database, checks migration, device login, signed tokens, conflicts, recovery and cleanup after restart. For screenshots, with `python3 serve.py`, the local auth server (three test providers enabled), landing fonts installed and a disposable game server on port 8123, run `node tests/browser-signin.js /tmp/lampblack-signin`. It stops before sending any request to Google.
 
 The Linux durability test starts its own isolated server, checks confirmed accounts and results after SIGKILL, and scans logs, SQLite files and non-issuance frames. `interrupted.js` holds the SQLite writer lock during 50 account updates and 50 result saves, kills the process and checks replay, seat counts and integrity after restart. For real browser testing, install Playwright, Google Chrome, Playwright Firefox and `three@0.149.0` locally. Run `node tests/browser-queue.js ws://127.0.0.1:8123/ws` with a separate local server. Screenshots go to a private temporary folder.
 

@@ -22,7 +22,7 @@ priv const LETTERS: str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 /// Everything a browser may send.
 @derive(std.Json)
 pub struct In { k: str, room: str = "", key: str = "", v: str = "", name: str = "", people: str = "", s: str = "", h: str = "", n: u64 = 0, p: u64 = 9, w: u64 = 0,
-    id: u64 = 0, publicKey: str = "", proof: str = "", win: i64 = 9,
+    id: u64 = 0, publicKey: str = "", proof: str = "", token: str = "", subject: str = "", win: i64 = 9,
     mode: str = "queue", game: str = "", mmr: i64 = 1000, limits: Vec<Rival> = [] }
 
 pub fn queued(mode: str) -> bool { mode == "queue" || mode == "ranked" }
@@ -142,6 +142,25 @@ priv fn card(mut w: World, r: u64, i: u64) {
     w.out.push(Out { slot, text: move text })
 }
 priv fn cards(mut w: World, r: u64) { for i in 0..4 { card(mut w, r, i) } }
+
+priv fn forget_room_names(mut w: World, id: u64) {
+    for r in 0..w.rooms.len() {
+        if !w.rooms[r].live { continue }
+        let changed = false
+        for i in 0..4 {
+            if w.rooms[r].seats[i].player != id { continue }
+            w.rooms[r].seats[i].name = "Deleted player"
+            changed = true
+        }
+        if !changed { continue }
+        if w.rooms[r].on {
+            let start = std.json.decode<Start>(w.rooms[r].lines[0]) catch { std.json.Bad { .. } => continue }
+            for i in 0..4 { if w.rooms[r].seats[i].player == id { start.seats[i].name = "Deleted player" } }
+            w.rooms[r].lines[0] = std.json.encode<Start>(start)
+        }
+        cards(mut w, r)
+    }
+}
 
 priv fn log(mut w: World, r: u64, text: str) { let id = w.rooms[r].id.clone(); w.rows.push(Row { id: move id, text: text.clone() }) }
 /// Adds a line to the match, for the log first and then for everyone in it.

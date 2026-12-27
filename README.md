@@ -87,7 +87,7 @@ Siren Crank never attacks. Its pulse applies offensive shard effects to a nearby
 
 ## Install it
 
-Lampblack can sit on a home screen or a computer like an app and open full screen. In Chrome or Edge, choose **Install** (from the second visit the start page has a line for it). On an iPhone or iPad, open Share and choose **Add to Home Screen**. An app on an iPhone has its own empty storage, so bring a guest account over with its recovery code, and links to a private room open in Safari: type the code in the app instead.
+Lampblack can sit on a home screen or a computer like an app and open full screen. In Chrome or Edge, choose **Install** (from the second visit the start page has a line for it). On an iPhone or iPad, open Share and choose **Add to Home Screen**. The iPhone app has its own storage. Link a sign-in before installing, then sign in there, or use your recovery code. If sign-in finishes in Safari, return to the installed game. Type private room codes in the app if links open in Safari.
 
 An installed game changes to a new version when it opens, when you come back to the start page, or when you press Play online. It never does so during a match. Once kept on the device, it opens without a connection too, and the tutorial works there.
 
@@ -96,10 +96,10 @@ An installed game changes to a new version when it opens, when you come back to 
 There is no build step and nothing to install. In this folder, run:
 
 ```
-python3 -m http.server 8000
+python3 serve.py
 ```
 
-Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unpkg as a second source) and its fonts from Google Fonts, so it needs a connection and a browser with WebGL.
+Then open http://localhost:8000. Serve only the game files, not the entire checkout: it may contain `.env.local` and private server data. The page loads Three.js r149 from jsDelivr (unpkg as a second source) and its fonts from Google Fonts, so it needs a connection and a browser with WebGL.
 
 ## Code
 
@@ -168,11 +168,13 @@ Sound is on by default. Browsers keep a page silent until someone presses someth
 Open [play.lampblack.web.id](https://play.lampblack.web.id/), press **Light the lamp**, then choose **Play online** or **With friends**.
 
 - **Private room** (With friends): no account needed. Give your room name, open a room and send its link or five-character code. Two to four friends can play, with computers in empty seats. The host chooses Quick or Full.
-- **Find a match** (Play online): create a guest account with a unique name (3–16 letters, digits, `_` or `-`, ignoring case). Choose your people and **Unranked** or **Ranked**. Both play Quick (15 waves). Four people play 2v2; otherwise two duel after three seconds with equal computer allies. Alone for 15 seconds, an unranked search starts a match with computers by itself. A ranked one offers an **unranked** match with computers and keeps looking. One queue place per account; reconnect within 30 seconds to keep it.
+- **Play online:** choose Google, GitHub or X when available, or **Play as guest**. Pick a unique game name (3–16 letters, digits, `_` or `-`, ignoring case). Your provider’s name, photo and email are not your player profile.
+- **Find a match:** Choose your people and **Unranked** or **Ranked**. Both play Quick (15 waves). Four people play 2v2; otherwise two duel after three seconds with equal computer allies. Alone for 15 seconds, an unranked search starts a match with computers by itself. A ranked one offers an **unranked** match with computers and keeps looking. One queue place per account; reconnect within 30 seconds to keep it.
 - **Ranked:** you start at 1000 MMR. Search starts within 100 points and widens by 50 every ten seconds. The server balances teams and limits each pair of opponents to three rated meetings in 24 hours. Only ranked human seats count. After ten rated matches, check your place and the top 100 on **Leaderboard**.
 - **Leaving:** pressing Leave or being gone at the end costs a loss even if your side wins. A losing teammate who stays loses half the points. A side with no people left forfeits. Server restarts aren't departures.
 - **Disputes:** apart from forfeits, everyone still playing must agree on the winner and final fingerprint. Conflicting reports or a missing final at the deadline mean no rating change pending review. Three open disputes pause ranked play, not private rooms or unranked play. The server keeps anonymous ranked replays privately for 90 days. Agreement cannot detect players colluding to report the same false result.
-- **Account:** copy the recovery code when it appears. Your browser remembers a sign-in key, not the code. On a new device, use **Have a recovery code?** and save the replacement. This signs out the old device. Without the key or code, there is no password reset. Deletion removes the account name, credentials, rating and leaderboard place; previous results stay under **Deleted player**.
+- **Account → Link a sign-in:** add one or more services while signed in to keep the same name, rating and history. Accounts never merge. On another device choose the same service and provider account. Your first device stays signed in. A saved device key works even if the [sign-in service](auth/README.md) is down.
+- **Recovery:** copy the recovery code when it appears. Your browser remembers a sign-in key, not the code. **Have a recovery code?** replaces the code and signs out all old devices. Save the new code immediately. Without a key, linked sign-in or recovery code, there is no password reset. **Delete account** removes the name, credentials, links, rating and leaderboard place; previous results stay under **Deleted player**. If the sign-in service is offline, it removes its login records when it reconnects.
 
 Account operations need Web Crypto with Ed25519 on HTTPS or localhost. Never send a recovery code to another player.
 

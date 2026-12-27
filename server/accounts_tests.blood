@@ -2,7 +2,7 @@ namespace lampblack
 
 priv const ACCOUNT_NONCE: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 @derive(std.Json)
-priv struct AccountCredentials { k: str, id: u64, name: str, key: str, recovery: str }
+priv struct AccountCredentials { k: str, id: u64, name: str, key: str, recovery: str = "" }
 
 priv fn account_dice(start: u8) -> [u8; 52] {
     let out: [u8; 52] = [0u8; 52]
@@ -52,7 +52,7 @@ test "register stores only public key hashes and auth binds proof to action nonc
         assert c.recovery == "01234-56789-ABCDE-FGHJK"
         let message = account_signed("auth", c.id, c.key, ACCOUNT_NONCE)
         assert registered.who.key_hash == sha_text(message.publicKey)
-        assert sql"SELECT key_hash FROM players WHERE id=${c.id}".scalar<str>()? == sha_text(message.publicKey)
+        assert sql"SELECT key_hash FROM devices WHERE player_id=${c.id}".scalar<str>()? == sha_text(message.publicKey)
         let recovery_public = std.crypto.ed25519_public(account_seed(account_recovery_seed(c.recovery)))
         assert sql"SELECT recovery_hash FROM players WHERE id=${c.id}".scalar<str>()? == sha_text(hex_bytes(recovery_public))
         let auth = account(message, ACCOUNT_NONCE, Identity {}, [], 200)?
@@ -107,7 +107,9 @@ test "delete requires current identity and clears personal columns without remov
         let deleted = account(request, ACCOUNT_NONCE, original.who, [], 200)?
         assert deleted.text == "{\"k\":\"deleted\"}" && deleted.revoke
         assert deleted.who.id == c.id && deleted.who.key_hash == original.who.key_hash
-        assert sql"SELECT count(*) FROM players WHERE id=${c.id} AND name IS NULL AND name_folded IS NULL AND key_hash IS NULL AND recovery_hash IS NULL AND deleted_at=200".scalar<i64>()? == 1
+        assert sql"SELECT count(*) FROM players WHERE id=${c.id} AND name IS NULL AND name_folded IS NULL AND recovery_hash IS NULL AND deleted_at=200".scalar<i64>()? == 1
+        assert !active(original.who)?
+        assert sql"SELECT count(*) FROM devices WHERE player_id=${c.id}".scalar<i64>()? == 0
         assert !account(request, ACCOUNT_NONCE, original.who, [], 300)?.revoke
         assert account(account_signed("auth", c.id, c.key, ACCOUNT_NONCE), ACCOUNT_NONCE, Identity {}, [], 300)?.who.id == 0
         let recovery = account_signed("recover", 0, account_recovery_seed(c.recovery), ACCOUNT_NONCE)
@@ -135,7 +137,7 @@ test "admin rename honors unique names and blocking rejects every credential ope
             assert reply.text == "{\"k\":\"no\",\"why\":\"blocked\"}"
             assert reply.who.id == alice.who.id && reply.who.key_hash == alice.who.key_hash && !reply.revoke
         }
-        assert sql"SELECT key_hash FROM players WHERE id=${c.id}".scalar<str>()? == alice.who.key_hash
+        assert sql"SELECT key_hash FROM devices WHERE player_id=${c.id}".scalar<str>()? == alice.who.key_hash
         assert admin("unblock", alice.who.id, "")?
         let reply = account(account_signed("auth", c.id, c.key, ACCOUNT_NONCE), ACCOUNT_NONCE, Identity {}, [], 300)?
         assert reply.who.name == "Charlie"
@@ -171,9 +173,103 @@ test "malformed credentials and entropy fail without changing existing identity 
         let refused = account(recovery, ACCOUNT_NONCE, original.who, account_dice(32), 200)?
         assert refused.text == "{\"k\":\"no\",\"why\":\"invalid\"}" && !refused.revoke
         assert refused.who.key_hash == original.who.key_hash
-        assert sql"SELECT key_hash FROM players WHERE id=${other.who.id}".scalar<str>()? == other.who.key_hash
-        assert sql"SELECT key_hash FROM players WHERE id=${c.id}".scalar<str>()? == original.who.key_hash
+        assert sql"SELECT key_hash FROM devices WHERE player_id=${other.who.id}".scalar<str>()? == other.who.key_hash
+        assert sql"SELECT key_hash FROM devices WHERE player_id=${c.id}".scalar<str>()? == original.who.key_hash
         assert sql"SELECT count(*) FROM players".scalar<i64>()? == 2
         assert sql"SELECT last_seen FROM players WHERE id=${c.id}".scalar<u64>()? == 100
+    }
+}
+
+test "migration 6 keeps stage 3 identity, recovery and history" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        let schema = migrations()
+        assert sql.migrate(schema[0..5])? == 5
+        let dice = account_dice(0)
+        let seed = hex_bytes(dice[0..32])
+        let message = account_signed("auth", 42, seed, ACCOUNT_NONCE)
+        let hash = sha_text(message.publicKey)
+        let recovery = account_keys(account_dice(0))
+        let _ = sql"INSERT INTO players(id,name,name_folded,key_hash,recovery_hash,created_at,last_seen) VALUES(42,'OldName','oldname',$hash,${recovery.recovery_hash},1,1)".exec()?
+        let _ = sql"INSERT INTO matches VALUES('old','code','v1','ranked',15,0,'done',1,2)".exec()?
+        let _ = sql"INSERT INTO match_players(match_id,seat,side,player_id,people,is_bot) VALUES('old',0,0,42,'night',0)".exec()?
+        migrate()?
+        migrate()?
+        let auth = account(message, ACCOUNT_NONCE, Identity {}, [], 200)?
+        assert auth.who.id == 42 && auth.who.name == "OldName" && active(auth.who)?
+        let request = account_signed("recover", 0, account_recovery_seed(recovery.recovery), ACCOUNT_NONCE)
+        let result = account(request, ACCOUNT_NONCE, Identity {}, account_dice(32), 300)?
+        assert result.revoke && result.who.id == 42 && !active(auth.who)?
+        assert sql"SELECT name FROM match_history WHERE match_id='old'".scalar<str>()? == "OldName"
+        assert sql"SELECT count(*) FROM schema_migrations".scalar<i64>()? == 6
+    }
+}
+
+test "social sign-in adds devices without replacing identity, recovery revokes all devices" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let guest = account_registered("GuestName", 0)?
+        let first = std.json.decode<AccountCredentials>(guest.text)?
+        assert link_subject("Alpha", guest.who, 100)?.text == "{\"k\":\"linked\"}"
+        let later = social_account("Alpha", "UntrustedName", Identity {}, account_dice(32), 120, false)?
+        let device = std.json.decode<AccountCredentials>(later.text)?
+        assert device.id == first.id && device.name == first.name && device.key != first.key && device.recovery == ""
+        assert active(guest.who)? && active(later.who)?
+        assert account(account_signed("auth", device.id, device.key, ACCOUNT_NONCE), ACCOUNT_NONCE, Identity {}, [], 130)?.who.id == first.id
+        let other = account_registered("OtherName", 64)?
+        assert link_subject("Alpha", other.who, 135)?.text == "{\"k\":\"no\",\"why\":\"conflict\"}"
+        assert link_subject("Beta", guest.who, 135)?.text == "{\"k\":\"linked\"}"
+        let code = account_signed("recover", 0, account_recovery_seed(first.recovery), ACCOUNT_NONCE)
+        let recovered = account(code, ACCOUNT_NONCE, Identity {}, account_dice(96), 140)?
+        assert recovered.revoke && !active(guest.who)? && !active(later.who)? && active(recovered.who)?
+        assert social_account("Beta", "", Identity {}, account_dice(128), 150, false)?.who.id == first.id
+    }
+}
+
+test "social name choice and deletion leave no reusable subject until purge and expiry" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        assert social_account("Alpha", "", Identity {}, account_dice(0), 100, false)?.text == "{\"k\":\"choose\"}"
+        assert social_account("Alpha", "ab", Identity {}, account_dice(0), 101, true)?.text == "{\"k\":\"no\",\"why\":\"name\"}"
+        let player = social_account("Alpha", "NewName", Identity {}, account_dice(0), 102, true)?
+        let creds = std.json.decode<AccountCredentials>(player.text)?
+        assert creds.id != 0 && creds.recovery.len() == 23
+        let second = social_account("Alpha", "", Identity {}, account_dice(32), 120, false)?
+        assert link_subject("Beta", player.who, 130)?.text == "{\"k\":\"linked\"}"
+        let request = account_signed("delete", creds.id, creds.key, ACCOUNT_NONCE)
+        assert account(request, ACCOUNT_NONCE, player.who, [], 150)?.revoke
+        assert !active(player.who)? && !active(second.who)?
+        assert cleanup_next()? == "Alpha" && cleanup_next()? == "Alpha"
+        assert social_account("Alpha", "Reuse", Identity {}, account_dice(64), 1000, false)?.text == "{\"k\":\"no\",\"why\":\"signin\"}"
+        cleanup_ack("Alpha", 1000)?
+        cleanup_ack("Alpha", 1001)?
+        assert cleanup_next()? == "Beta"
+        assert subject_deleted("Alpha", 1300)? && !subject_deleted("Alpha", 1301)?
+        assert subject_deleted("Beta", 2000)?
+        assert social_account("Alpha", "Resume", Identity {}, account_dice(64), 1001, true)?.who.id == 0
+        assert sql"SELECT count(*) FROM auth_links".scalar<i64>()? == 0
+        cleanup_ack("Beta", 1001)?
+        assert cleanup_next()? == "" && subject_deleted("Beta", 1002)?
+    }
+}
+
+test "social JWT claims and pins are strict and each jti works once" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let seed: [u8; 32] = [9u8; 32]
+        let key = jwt.SigningKey.ed25519_from_array(seed)
+        let pin = hex_bytes(std.crypto.ed25519_public(seed))
+        let other = hex_bytes(std.crypto.ed25519_public([27u8; 32]))
+        let header = jwt.Header.new(.EdDSA)
+        let payload = jwt.Claims { iss: .Some(SIGNIN_ISSUER), sub: .Some("Alpha42"), aud: .Some(.Single(SIGNIN_AUDIENCE)), iat: .Some(100), exp: .Some(160), jti: .Some("0123456789abcdef0123456789abcdef") }
+        let token = jwt.sign(header, payload, key)?
+        assert signin_token(token, 100, "", "")? == ""
+        assert signin_token(token, 100, other, "")? == ""
+        assert signin_token(token, 99, pin, "")? == ""
+        assert signin_token(token, 160, pin, "")? == ""
+        assert signin_token(token, 100, other, pin)? == "Alpha42"
+        assert signin_token(token, 100, pin, "")? == ""
+        assert verified_signin(jwt.sign(header, jwt.Claims { iss: .None, ..payload.clone() }, key)?, pin, 100) is .None
+        assert verified_signin(jwt.sign(header, jwt.Claims { exp: .Some(161), ..payload.clone() }, key)?, pin, 100) is .None
+        assert verified_signin(jwt.sign(header, jwt.Claims { sub: .Some("not/alphanumeric"), ..payload.clone() }, key)?, pin, 100) is .None
     }
 }

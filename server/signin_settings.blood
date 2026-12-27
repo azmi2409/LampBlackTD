@@ -1,0 +1,7 @@
+namespace lampblack
+
+// Raw Ed25519 public keys, lowercase hex. No keys means social sign-in is disabled.
+priv const JWT_PIN_1: str = ""
+priv const JWT_PIN_2: str = ""
+priv const CLEANUP_PIN: str = ""
+priv const SIGNIN_ISSUER: str = "https://auth.lampblack.web.id"

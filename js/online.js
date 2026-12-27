@@ -10,7 +10,7 @@
 
   const $ = id => document.getElementById(id), KEEP = 'lampblack-seat', QUEUE = 'lampblack-queue', ACCOUNT = 'lampblack-account', NAME = 'lampblack-name', KIN = Sim.PEOPLES;
   const get = (k, at = 'localStorage') => { try { return JSON.parse(window[at].getItem(k)); } catch (e) { return null; } }, set = (k, v, at = 'localStorage') => { try { v == null ? window[at].removeItem(k) : window[at].setItem(k, JSON.stringify(v)); } catch (e) { } }, TAB = 'sessionStorage'; // the seat belongs to this tab: it outlives a reload, and a second tab is a second player
-  const WHY = { gone: 'No room has that code. Check it with your friend.', ended: 'That match is over, or its room has closed.', full: 'That room is full.', started: 'That match has already started.', version: 'The game has been updated. Reload it, then try again.', busy: 'The server is full right now. Try again in a few minutes.', away: 'The match server isn\'t answering. Try again in a moment.', elsewhere: 'This account or match is active in another tab. This tab has stopped; nothing will reconnect until you choose to play.', name: 'Use 3–16 letters, digits, underscores or hyphens for your guest name.', taken: 'That name is taken. Choose another.', limited: 'Too many attempts. Wait a few minutes before trying again.', invalid: 'Those account details are not valid. Check your recovery code.', blocked: 'This account cannot play online.', crypto: 'Secure account access is unavailable. Use HTTPS or localhost in a current browser.', uncertain: 'The connection closed after your request was sent. It was not repeated: the server may already have changed your account. If you saved a recovery code, keep it and do not retry it automatically.' };
+  const WHY = { gone: 'No room has that code. Check it with your friend.', ended: 'That match is over, or its room has closed.', full: 'That room is full.', started: 'That match has already started.', version: 'The game has been updated. Reload it, then try again.', busy: 'The server is full right now. Try again in a few minutes.', away: 'The match server isn\'t answering. Try again in a moment.', elsewhere: 'This account or match is active in another tab. This tab has stopped; nothing will reconnect until you choose to play.', name: 'Use 3–16 letters, digits, underscores or hyphens for your game name.', taken: 'That name is taken. Choose another.', limited: 'Too many attempts. Wait a few minutes before trying again.', invalid: 'Those account details are not valid. Check your recovery code.', blocked: 'This account cannot play online.', crypto: 'Secure account access is unavailable. Use HTTPS or localhost in a current browser.', uncertain: 'The connection closed after your request was sent. It was not repeated: the server may already have changed your account. If you saved a recovery code, keep it and do not retry it automatically.' };
   const letters = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5), link = id => location.origin + location.pathname + '?room=' + id;
   const escape = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   let G, net, box, note = '', busy = false, code = '', account = get(ACCOUNT), credentials = null, screen = '', wait = null, recoverText = '', deleteConfirm = false;
@@ -18,6 +18,11 @@
   // ponytail: keep only this account's latest board in memory; persist only if offline browsing is needed.
   const PLACEMENT = 10, PAUSED = 'Ranked is paused for this account until its disputed matches are resolved. You can still play unranked.', BLOCKED = 'This account cannot play ranked. You can still play unranked.';
   WHY.rankedPaused = PAUSED; WHY.rankedBlocked = BLOCKED;
+  WHY.conflict = 'That sign-in belongs to another player. Accounts cannot be merged.';
+  WHY.signin = 'Sign-in expired or could not be verified. Start again.';
+  const AUTH = own ? 'http://localhost:3000' : 'https://auth.lampblack.web.id', PENDING = 'lampblack-signin';
+  const SERVICES = { google: 'Google', twitter: 'X', github: 'GitHub' };
+  let providers, checking = false, exchanging = false;
   const owner = `${Date.now()}:${Math.random()}`;
   let owns = '', channel, duplicate = false;
   const scope = seat => account && (seat.mode === 'queue' || seat.mode === 'ranked') ? `account:${account.id}` : `seat:${seat.room}:${seat.you}`;
@@ -28,13 +33,15 @@
     net = new Net(URL_, { get: () => get(KEEP, TAB), set: v => set(KEEP, v, TAB) }, {
       card: c => { busy = false; wait = null; set(QUEUE, null, TAB); claim(scope({ mode: c.mode, room: c.id, you: c.you })); if (c.on) return; note = ''; if (!playing()) show(); },
       credentials: m => {
-        clearRank(); account = { id: m.id, key: m.key, name: m.name }; set(ACCOUNT, account); credentials = { recovery: m.recovery };
+        clearRank(); account = { id: m.id, key: m.key, name: m.name }; set(ACCOUNT, account); credentials = m.recovery ? { recovery: m.recovery } : null;
         recoverText = ''; busy = false; screen = ''; note = '';
-        if (get(ACCOUNT)?.key !== account.key) note = 'This browser could not save your sign-in key. Keep the code to recover after leaving.';
+        if (get(ACCOUNT)?.key !== account.key) note = 'This browser could not save your sign-in key. ' + (credentials ? 'Keep the code to recover after leaving.' : 'Sign in again next time.');
         else if (channel) channel.postMessage({ k: 'credentials', id: m.id });
         show();
       },
-      account: m => { account = { ...net.identity, name: m.name }; set(ACCOUNT, account); if (!net.queued) busy = false; },
+      choose: () => { busy = false; screen = 'name'; note = ''; show('myName'); },
+      linked: () => { busy = false; screen = 'account'; note = 'Sign-in linked. Use it on another device to play as ' + account.name + '.'; show('linkB'); },
+      account: m => { account = { ...net.identity, name: m.name }; set(ACCOUNT, account); if (!net.queued && !net.operation) busy = false; },
       rating: m => { rating = m; if (!box.hidden && !credentials && !net.card && !net.seat && !net.queued && !screen) show(); },
       leaderboard: m => { board = m; boardLoading = false; if (screen === 'board' && !box.hidden) { note = ''; show(); } },
       waiting: m => {
@@ -43,7 +50,7 @@
         show();
       },
       cancelled: () => { wait = null; owns = ''; set(QUEUE, null, TAB); busy = false; note = 'Search cancelled.'; lobby(); },
-      deleted: () => { if (channel && account) channel.postMessage({ k: 'deleted', id: account.id }); clearRank(); account = null; credentials = null; owns = ''; set(ACCOUNT, null); set(KEEP, null, TAB); screen = ''; busy = false; deleteConfirm = false; note = 'Guest account deleted. Its name and credentials can no longer be used.'; show(); },
+      deleted: () => { if (channel && account) channel.postMessage({ k: 'deleted', id: account.id }); clearRank(); account = null; credentials = null; owns = ''; set(ACCOUNT, null); set(KEEP, null, TAB); screen = ''; busy = false; deleteConfirm = false; note = 'Account deleted. Its devices and sign-ins have been disconnected.'; lobby(); },
       begin: play, end: matchEnd,
       no: (why, request) => {
         if (request === 'leaderboard') {
@@ -56,6 +63,13 @@
         if (rating && why === 'rankedPaused') rating.paused = true;
         if (rating && why === 'rankedBlocked') rating.blocked = true;
         note = why === 'limited' && ranked ? 'Too many ranked search requests. Wait a few minutes before trying again.' : WHY[why] || WHY.away;
+        if (request === 'revoked' && account) {
+          if (get(ACCOUNT)?.key === account.key) set(ACCOUNT, null);
+          clearRank(); account = get(ACCOUNT); net.identity = account; credentials = null; screen = '';
+          note = 'This device key is no longer valid. Sign in again or use your recovery code.';
+          if (!account) loadProviders();
+        }
+        if (screen === 'return' || (screen === 'name' && !net.choosing)) { screen = account ? 'account' : ''; if (!account) loadProviders(); }
         if (playing()) stop(); show();
       },
       lost: () => { if (playing()) strip(); else if (net.card || net.queued) { note = 'Reconnecting… Your place is held for 30 seconds.'; show(); } }, back: () => { if (playing()) strip(); else if (net.card) show(); },
@@ -101,9 +115,75 @@
       }, channel ? 150 : 0);
     }
     if (asked.length === 5) { screen = 'friends'; show(); }
+    const result = new URLSearchParams(location.search).get('signin');
+    if (result) history.replaceState(null, '', location.pathname);
+    if (!asked && !kept && !queued) {
+      if (result && !get(PENDING, TAB)) {
+        note = 'Return to the game where you started sign-in. On iPhone, open Lampblack from the Home Screen.';
+        screen = 'elsewhere'; show();
+      } else if (result === 'error') cancelSignIn('Sign-in cancelled. Your account has not changed.');
+      else resumeSignIn();
+    }
+    addEventListener('pageshow', e => { if (e.persisted) resumeSignIn(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeSignIn(); });
   }
   let ended = null, line = null; const playing = () => !!line;
 
+  /* Only a sign-in attempt contacts auth. A device key is enough for every game after that. */
+  async function loadProviders() {
+    if (checking) return;
+    checking = true;
+    try {
+      const response = await fetch(AUTH + '/providers', { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(60000) });
+      const list = response.ok && (await response.json()).providers;
+      providers = Object.keys(SERVICES).filter(id => Array.isArray(list) && list.includes(id));
+    } catch { providers = []; }
+    checking = false;
+    if (!box.hidden && (screen === 'link' || (!screen && !account && !net.card))) show();
+  }
+  function options() {
+    if (checking) return '<p class="rule" role="status">Checking sign-in options…</p>';
+    if (!providers?.length) return `<p class="rule" role="status">Sign-in services are unavailable. ${btn('id="retryB" class="link"', 'Try again')}</p>`;
+    return `<div class="services">${providers.map(id => btn(`data-service="${id}" ${busy ? 'disabled' : ''}`, (account ? 'Link ' : 'Continue with ') + SERVICES[id])).join('')}</div>`;
+  }
+  function cancelSignIn(message) {
+    set(PENDING, null, TAB); busy = false; note = message;
+    if (account) { screen = 'account'; show('linkB'); } else lobby('guestB');
+  }
+  async function startSignIn(provider) {
+    const hex = b => Array.from(new Uint8Array(b), n => n.toString(16).padStart(2, '0')).join('');
+    if (busy || !providers.includes(provider)) return;
+    busy = true; note = 'Opening ' + SERVICES[provider] + '…'; show();
+    try {
+      const verifier = hex(crypto.getRandomValues(new Uint8Array(32)));
+      const challenge = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+      if (!busy) return;
+      set(PENDING, { verifier, id: account?.id || 0, until: Date.now() + 5 * 60000 }, TAB);
+      if (get(PENDING, TAB)?.verifier !== verifier) return cancelSignIn('Allow this tab to store sign-in progress, then try again.');
+      const form = document.createElement('form'); form.method = 'post'; form.action = AUTH + '/start';
+      for (const [name, value] of Object.entries({ provider, challenge })) {
+        const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; form.append(input);
+      }
+      screen = 'return'; show(); box.append(form); form.submit();
+    } catch { cancelSignIn(WHY.crypto); }
+  }
+  // Safari and an installed game may not share cookies. Only the initiating tab holds the verifier.
+  async function resumeSignIn() {
+    const pending = get(PENDING, TAB);
+    if (!pending || exchanging || net.queued || net.card || playing() || G.playing) return;
+    if (pending.until < Date.now() || pending.id !== (account?.id || 0) || pending.id !== (get(ACCOUNT)?.id || 0)) return cancelSignIn(WHY.signin);
+    exchanging = busy = true; screen = 'return'; note = 'Finishing sign-in. This can take a moment…'; show();
+    try {
+      const response = await fetch(AUTH + '/redeem', { method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(60000),
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ verifier: pending.verifier }) });
+      const token = response.status === 200 && (await response.json()).token;
+      if (get(PENDING, TAB)?.verifier !== pending.verifier) return;
+      if (response.status === 202) { busy = false; note = 'Finish signing in, then come back here and choose Continue.'; show(); return; }
+      if (typeof token !== 'string' || !token || pending.id !== (get(ACCOUNT)?.id || 0)) return cancelSignIn(WHY.signin);
+      set(PENDING, null, TAB); net.leave(false); net.signIn(token, !!pending.id);
+    } catch { if (get(PENDING, TAB)?.verifier === pending.verifier) cancelSignIn('Sign-in is unavailable right now. Try again later.'); }
+    finally { exchanging = false; }
+  }
   /* ---- the room ---- */
   const btn = (attrs, html) => `<button ${attrs}>${html}</button>`, me = () => ({ name: Match.plain(account ? account.name : $('roomName').value), people: G.pref.people });
   const waited = () => Math.max(0, Math.floor(wait.seconds + (Date.now() - wait.at) / 1000));
@@ -119,7 +199,7 @@
   const restriction = () => rating?.blocked ? BLOCKED : rating?.paused ? PAUSED : '';
   function clearRank() { mode = 'queue'; rating = board = null; boardLoading = false; if (screen === 'board') screen = ''; }
   function lobby(focus) {
-    screen = ''; show(focus);
+    screen = ''; if (!account) loadProviders(); show(focus);
     // A rating reply advertises ranked support. Older servers still get the same unranked lobby.
     if (account && !net.authenticated && !net.card && !net.seat && !net.queued && !busy) net.auth(account);
   }
@@ -133,7 +213,7 @@
   function show(focus = box.contains(document.activeElement) && document.activeElement.id) {
     $('menu').hidden = true; box.hidden = false; const c = net.card;
     const message = note ? `<p class="note" role="status">${escape(note)}${note === WHY.away ? ` ${btn('id="learnB" class="link"', 'Play the tutorial meanwhile')}` : note === WHY.version ? ` ${btn('id="reloadB" class="link"', 'Reload')}` : ''}</p>` : '', disabled = busy ? 'disabled' : '';
-    if (credentials) box.innerHTML = `<small class="eyebrow">Guest account · ${escape(account.name)}</small><h2>Keep your way back</h2>${message}<p>This recovery code appears only now. Save it somewhere private. Anyone with it can take over your account.</p><code id="recoveryCode">${escape(credentials.recovery)}</code>${btn('id="copyRecoveryB"', 'Copy code')}<p class="rule">Recovery changes both the key and recovery code, signing out your old devices. We cannot retrieve a lost code.</p><div class="acts">${btn('id="credentialsDoneB" class="big"', 'I saved my recovery code')}</div>`;
+    if (credentials) box.innerHTML = `<small class="eyebrow">Account · ${escape(account.name)}</small><h2>Keep your way back</h2>${message}<p>This recovery code appears only now. Save it somewhere private. Anyone with it can take over your account.</p><code id="recoveryCode">${escape(credentials.recovery)}</code>${btn('id="copyRecoveryB"', 'Copy code')}<p class="rule">Recovery changes both the key and recovery code, signing out your old devices. We cannot retrieve a lost code.</p><div class="acts">${btn('id="credentialsDoneB" class="big"', 'I saved my recovery code')}</div>`;
     else if (wait || net.queued) {
       const ranked = (wait?.mode || net.queueMode) === 'ranked';
       box.innerHTML = `<small class="eyebrow">${ranked ? 'Ranked' : 'Unranked'} · Quick match</small><h2>Finding your rivals</h2>${message}<div class="waiting-clock"><strong id="waitTime">${wait ? elapsed() : '0:00'}</strong><span>time waiting</span></div><p>Stay here while we find players. Two players can duel, and four fill the match.${wait?.fill ? ` <b id="fillSay">${fill()}</b>` : ''}</p>
@@ -145,12 +225,23 @@
       ${account ? `<p>Playing as <b>${escape(account.name)}</b></p>` : `<label>Your name<input id="roomName" maxlength="14" autocomplete="nickname" placeholder="Player" value="${escape(get(NAME) || '')}"></label>`}${btn(`id="makeB" class="big" ${disabled}`, busy ? 'One moment…' : 'Open a room')}
       <form id="joinForm"><label>Or join with a code<input id="roomCode" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" value="${code}"></label>${btn(`id="joinB" type="submit" ${code.length < 5 || busy ? 'disabled' : ''}`, 'Join')}</form><p class="rule">Send your friends the link or the code. No account needed. Two to four of you play, and computer players fill the empty seats.</p>
       <div class="acts">${btn('id="closeB" class="plain"', 'Main menu')}</div>`;
-    else if (screen === 'account') box.innerHTML = `<small class="eyebrow">Guest account</small><h2>${escape(account ? account.name : 'Recover your account')}</h2>${message}${account ? `<p class="rule">Account #${account.id}. This browser stores your sign-in key. Keep your recovery code private; it is not stored here.</p>${deleteConfirm ? `<p class="note">Delete this account permanently? Its name, sign-in key and recovery code will stop working. Finished match history may remain without your name. This cannot be undone.</p>${btn(`id="deleteConfirmB" class="danger" ${disabled}`, busy ? 'Deleting…' : 'Delete permanently')}` : btn('id="deleteB" class="plain"', 'Delete guest account')}` : ''}<form id="recoverForm"><label>Recovery code<input id="recoverCode" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" value="${escape(recoverText)}" required></label>${btn(`id="recoverB" type="submit" ${disabled}`, busy ? 'Recovering…' : 'Recover account')}</form><p class="rule">Recovery replaces your old credentials. Do not share the code or enter it on another website.</p><div class="acts">${btn('id="onlineBackB" class="plain"', 'Back')}</div>`;
+    else if (screen === 'return' || screen === 'elsewhere') box.innerHTML = `<small class="eyebrow">Lampblack · online</small><h2>Sign in</h2>${message}<div class="acts">${!busy && screen === 'return' ? btn('id="resumeB" class="big"', 'Continue') : ''}${btn('id="cancelSignInB" class="plain"', screen === 'return' ? 'Cancel' : 'Back')}</div>`;
+    else if (screen === 'guest' || screen === 'name') box.innerHTML = `<small class="eyebrow">${net.choosing ? 'New account' : 'Play as guest'}</small><h2>Choose a game name</h2>${message}
+      <p class="rule">Use 3–16 letters, digits, underscores or hyphens. Other players will see this name.</p><form id="registerForm"><label>Game name<input id="myName" maxlength="32" autocomplete="nickname" placeholder="Player" value="${escape(get(NAME) || '')}" required></label>${btn(`id="registerB" type="submit" class="big" ${disabled}`, busy ? 'Creating account…' : net.choosing ? 'Create account' : 'Create guest account')}</form><div class="acts">${btn('id="onlineBackB" class="plain"', 'Back')}</div>`;
+    else if (screen === 'link' && account) box.innerHTML = `<small class="eyebrow">Account · ${escape(account.name)}</small><h2 id="linkTitle" tabindex="-1">Link a sign-in</h2>${message}
+      <p>Use another device without losing your name, rating or match history.</p>${options()}<p class="rule">You can link more than one service. Only link accounts you control. Players can’t be merged.</p><div class="acts">${btn('id="accountB" class="plain"', 'Back')}</div>`;
+    else if (screen === 'account') box.innerHTML = `<small class="eyebrow">${account ? 'Account #' + account.id : 'Account recovery'}</small><h2 id="accountTitle" tabindex="-1">${escape(account ? account.name : 'Recover your account')}</h2>${message}
+      ${account ? `<p class="rule">Your sign-in key is saved on this device. Link a service to play on another device without signing out here.</p>${btn(`id="linkB" class="big" ${disabled}`, 'Link a sign-in')}` : ''}
+      <form id="recoverForm"><label>Recovery code<input id="recoverCode" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" value="${escape(recoverText)}" required></label>${btn(`id="recoverB" type="submit" ${disabled}`, busy && !deleteConfirm ? 'Recovering…' : 'Recover account')}</form><p class="rule">Recovery signs out all devices and replaces your code. Keep it private.</p>
+      ${account ? deleteConfirm ? `<p class="note">Delete this account permanently? All device keys, linked sign-ins and the recovery code will stop working. Finished matches may remain without your name. This cannot be undone.</p>${btn(`id="deleteConfirmB" class="danger" ${disabled}`, busy ? 'Deleting…' : 'Delete permanently')}` : btn(`id="deleteB" class="plain" ${disabled}`, 'Delete account') : ''}<div class="acts">${btn('id="onlineBackB" class="plain"', 'Back')}</div>`;
     else if (c && c.on) box.innerHTML = `<h2>Almost there</h2><p>The others are still watching the end. The room opens when everyone is done.</p><div class="acts">${btn('id="outB" class="plain"', 'Leave')}</div>`;
+    else if (!c && !account) box.innerHTML = `<small class="eyebrow">Lampblack · online</small><h2 id="onlineTitle" tabindex="-1">Play online</h2>${message}
+      <p>Sign in to use the same player on any device.</p>${options()}
+      ${btn(`id="guestB" class="big" ${disabled}`, 'Play as guest')}${btn(`id="accountB" class="link" ${disabled}`, 'Have a recovery code?')}<div class="acts">${btn('id="closeB" class="plain"', 'Main menu')}</div>`;
     else if (!c) box.innerHTML = `<small class="eyebrow">Lampblack · online</small><h2 id="onlineTitle" tabindex="-1">Find your rivals</h2>${message}
-      ${account ? `<div class="account-line"><span>Playing as <b>${escape(account.name)}</b></span>${btn('id="accountB" class="plain"', 'Account')}</div>
+      <div class="account-line"><span>Playing as <b>${escape(account.name)}</b></span>${btn('id="accountB" class="plain"', 'Account')}</div>
       ${rating ? `<div id="queueMode" role="group" aria-label="Match type">${btn(`id="unrankedB" aria-pressed="${mode === 'queue'}" ${disabled}`, 'Unranked')}${btn(`id="rankedB" aria-pressed="${mode === 'ranked'}" ${disabled}`, 'Ranked')}</div><div class="rating-line"><p><b>${escape(rating.mmr)} MMR</b><small>${escape(placed(rating.played))}</small></p>${btn(`id="leaderboardB" class="plain" ${disabled}`, 'Leaderboard')}</div>${mode === 'ranked' ? `<p class="rule" id="rankedRule">${restriction() || 'Quick matches count toward your rating. Leaving a ranked match counts as a loss.'}</p>` : ''}` : ''}
-      ${people()}${btn(`id="queueB" class="big" ${busy || mode === 'ranked' && restriction() ? 'disabled' : ''} ${mode === 'ranked' && rating ? 'aria-describedby="rankedRule"' : ''}`, busy ? 'Connecting…' : mode === 'ranked' ? 'Find a ranked match' : 'Find a match')}` : `<p class="rule">Choose a guest name to find a match. No email or password needed.</p><form id="registerForm"><label>Your guest name<input id="myName" maxlength="32" autocomplete="nickname" placeholder="Player" value="${escape(get(NAME) || '')}" required></label>${btn(`id="registerB" type="submit" class="big" ${disabled}`, busy ? 'Creating account…' : 'Create guest account')}</form>${btn('id="accountB" class="plain"', 'Have a recovery code?')}`}
+      ${people()}${btn(`id="queueB" class="big" ${busy || mode === 'ranked' && restriction() ? 'disabled' : ''} ${mode === 'ranked' && rating ? 'aria-describedby="rankedRule"' : ''}`, busy ? 'Connecting…' : mode === 'ranked' ? 'Find a ranked match' : 'Find a match')}
       <div class="acts">${btn('id="closeB" class="plain"', 'Main menu')}</div>`;
     else {
       const host = c.host === c.you, here = c.seats.filter(s => s.here).length, seat = i => { const s = c.seats[i], own = i === c.you;
@@ -181,8 +272,14 @@
       if (navigator.clipboard) navigator.clipboard.writeText(credentials.recovery).then(() => { b.textContent = 'Copied'; }, select);
       else select();
     }
-    else if (b.id === 'accountB') { screen = 'account'; deleteConfirm = false; note = ''; show(); }
-    else if (b.id === 'onlineBackB') { if (busy) net.leave(); busy = false; recoverText = ''; note = ''; lobby('accountB'); }
+    else if (d.service) startSignIn(d.service);
+    else if (b.id === 'retryB') { loadProviders(); show(); }
+    else if (b.id === 'resumeB') resumeSignIn();
+    else if (b.id === 'cancelSignInB') { net.leave(false); cancelSignIn(''); }
+    else if (b.id === 'guestB') { screen = 'guest'; note = ''; show('myName'); }
+    else if (b.id === 'linkB') { screen = 'link'; deleteConfirm = false; recoverText = ''; note = ''; loadProviders(); show('linkTitle'); }
+    else if (b.id === 'accountB') { screen = 'account'; deleteConfirm = false; note = ''; show('accountTitle'); }
+    else if (b.id === 'onlineBackB') { if (busy || net.choosing) net.leave(); busy = false; recoverText = ''; note = ''; lobby('accountB'); }
     else if (b.id === 'deleteB') { deleteConfirm = true; show(); }
     else if (b.id === 'deleteConfirmB') { claim(`account:${account.id}`); busy = true; note = ''; net.deleteAccount(); show(); }
     else if (b.id === 'rankedB' || b.id === 'unrankedB') { mode = b.id === 'rankedB' ? 'ranked' : 'queue'; note = ''; show(); }

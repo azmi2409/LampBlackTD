@@ -19,7 +19,8 @@ const MAX_MISSES: u64 = 10u64
 enum Phase { Free, Hello, Open }
 
 struct Conn { rx: std.bytes.Bytes, tx: std.bytes.Bytes, off: u64 = 0, phase: Phase = Phase.Free, heard: u64 = 0, ws: WsPeer, want: bool = false, shut: bool = false, dead: bool = false, second: u64 = 0, count: u64 = 0, misses: u64 = 0,
-    addr: str = "", nonce: str = "", user: Identity = Identity {}, board_at: u64 = 0 }
+    addr: str = "", nonce: str = "", user: Identity = Identity {}, board_at: u64 = 0,
+    pending_subject: str = "", pending_until: u64 = 0, purge_subject: str = "" }
 
 struct Stats { bad: u64 = 0, ticks: u64 = 0, late_max: u64 = 0, moves: u64 = 0, splits: u64 = 0 }
 
@@ -183,12 +184,54 @@ priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st:
         net.conns[slot].shut = true
         return
     }
-    if msg.k == "auth" || msg.k == "register" || msg.k == "recover" || msg.k == "delete" {
+    if msg.k == "cleanup" || msg.k == "ack" {
+        let sent = std.mem.replace<str>(mut net.conns[slot].purge_subject, "")
+        let text = if net.conns[slot].user.id != 0 || w.place(slot) is .Some(_) || !cleanup_authorized(msg, net.conns[slot].nonce) {
+            "{\"k\":\"no\",\"why\":\"invalid\"}"
+        } else if msg.k == "cleanup" {
+            let subject = cleanup_next()?
+            let text = "{\"k\":\"purge\",\"subject\":\"$subject\"}"
+            net.conns[slot].purge_subject = move subject
+            move text
+        } else if sent != "" && msg.subject == sent {
+            cleanup_ack(sent, w.wall)?
+            "{\"k\":\"acked\"}"
+        } else { "{\"k\":\"no\",\"why\":\"invalid\"}" }
+        queue(mut net, slot, frame_text(text).view_of())
+        challenge(mut net, slot)?
+        return
+    }
+    if msg.k == "link" {
+        let user = net.conns[slot].user
+        let reply = if user.id == 0 || w.place(slot) is .Some(_) || msg.id != user.id || !account_hex(msg.publicKey, 32) || sha_text(msg.publicKey) != user.key_hash || !account_proof(msg, net.conns[slot].nonce) || !active(user)? {
+            account_no(user, "invalid")
+        } else {
+            link_subject(signin_token(msg.token, w.wall, JWT_PIN_1, JWT_PIN_2)?, user, w.wall)?
+        }
+        queue(mut net, slot, frame_text(reply.text).view_of())
+        challenge(mut net, slot)?
+        return
+    }
+    if msg.k == "auth" || msg.k == "register" || msg.k == "recover" || msg.k == "delete" || msg.k == "signin" || msg.k == "name" {
         if w.place(slot) is .Some(_) || (net.conns[slot].user.id != 0 && msg.k != "delete") { net.conns[slot].dead = true; return }
-        let dice: Vec<u8> = if msg.k == "register" || msg.k == "recover" { std.sys.Random.bytes(52)? } else { [] }
-        let reply = account(msg, net.conns[slot].nonce, net.conns[slot].user, dice.view_of(), w.wall)?
+        let reply = if msg.k == "signin" || msg.k == "name" {
+            let subject = if msg.k == "signin" { signin_token(msg.token, w.wall, JWT_PIN_1, JWT_PIN_2)? }
+                else if now < net.conns[slot].pending_until { net.conns[slot].pending_subject.clone() }
+                else { "" }
+            if msg.k == "signin" { net.conns[slot].pending_until = now + CHOICE_SECONDS * SECOND }
+            let result = if subject == "" { account_no(net.conns[slot].user, "signin") } else {
+                social_account(subject, msg.name, net.conns[slot].user, std.sys.Random.bytes(52)?.view_of(), w.wall, msg.k == "name")?
+            }
+            net.conns[slot].pending_subject = if result.retry_name { move subject } else { "" }
+            move result
+        } else {
+            net.conns[slot].pending_subject = ""
+            let dice: Vec<u8> = if msg.k == "register" || msg.k == "recover" { std.sys.Random.bytes(52)? } else { [] }
+            account(msg, net.conns[slot].nonce, net.conns[slot].user, dice.view_of(), w.wall)?
+        }
         if reply.revoke {
             w.queue.remove(reply.who.id)
+            if msg.k == "delete" { forget_room_names(mut w, reply.who.id) }
             for i in 0..net.conns.len() {
                 if i != slot && net.conns[i].user.id == reply.who.id { invalidate(mut net, mut w, i, now) }
             }
@@ -228,6 +271,7 @@ priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st:
             msg.limits = capped_rivals(id, w.wall, now)?
         } else if msg.mode != "queue" { no(mut w, slot, "invalid"); return }
     }
+    if id != 0 && (msg.k == "new" || msg.k == "join") { msg.name = net.conns[slot].user.name.clone() }
     let dice: Vec<u8> = if msg.k == "new" || msg.k == "join" || msg.k == "go" || msg.k == "queue" { std.sys.Random.bytes(24)? } else if msg.k == "acceptBots" { std.sys.Random.bytes(48)? } else { [] }
     if !w.handle(slot, msg, now, dice.view_of(), net.conns[slot].user, net.conns[slot].nonce) { net.conns[slot].dead = true; st.bad += 1 }
     if msg.k == "back" { challenge(mut net, slot)? }
@@ -299,8 +343,10 @@ priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs, sql.Db
 priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.os.Libc, sql.Db, sql.sqlite.Sqlite } fails { std.sys.IoError, std.os.Errno, sql.Error }
 {
+    check_signin_pins()?
     let w = World.new()
     w.wall = std.sys.Clock.wall().ns.to_u64() / SECOND
+    signin_prune(w.wall)?
     let folder = "$dir/ranked"
     if !std.sys.Fs.exists(folder)? { std.sys.Fs.create_dir_mode(folder, 448u32)? }
     let info = std.sys.Fs.lstat(folder)?
@@ -387,6 +433,7 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
         if clock >= sweep {
             sweep = clock + 60 * SECOND
             net.limits.expire(clock)
+            signin_prune(w.wall)?
             let _ = sql.sqlite.Sqlite.wal_checkpoint()?
         }
         if clock >= greet {
@@ -400,6 +447,7 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
             }
         }
         for slot in 0..net.conns.len() {
+            if net.conns[slot].pending_subject != "" && clock >= net.conns[slot].pending_until { net.conns[slot].pending_subject = "" }
             let quiet = if clock > net.conns[slot].heard { clock - net.conns[slot].heard } else { 0 }
             let stale = (net.conns[slot].phase is Phase.Hello && quiet > HELLO_NS) || (net.conns[slot].phase is Phase.Open && quiet > SILENT_NS)
             if net.conns[slot].dead || stale { drop_conn(mut net, mut w, slot, clock) }

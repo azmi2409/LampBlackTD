@@ -37,9 +37,13 @@
     get waiting() { return !this.gone && !this.live; }
     make(me) { this.open({ k: 'new', v: Match.VERSION, ...me }); }
     join(room, me) { this.open({ k: 'join', v: Match.VERSION, room, ...me }); }
+    signIn(token, link = false) {
+      if (link && !this.identity) { this.tell('no', 'invalid'); return false; }
+      this.operation = { k: link ? 'link' : 'signin', token }; this.activate(); return this.flush();
+    }
     register(name) {
       if (typeof name !== 'string' || !/^[\p{L}\p{N}_-]{3,16}$/u.test(name.normalize('NFC'))) { this.tell('no', 'name'); return Promise.resolve(false); }
-      this.operation = { k: 'register', name: name.normalize('NFC') }; this.activate(); return this.flush();
+      this.operation = { k: this.choosing ? 'name' : 'register', name: name.normalize('NFC') }; this.activate(); return this.flush();
     }
     auth(identity) {
       if (!identityOK(identity)) { this.tell('no', 'invalid'); return Promise.resolve(false); }
@@ -99,16 +103,18 @@
       if (this.signing || !this.ws || this.ws.readyState !== 1 || this.gone || this.first) return false;
       const ws = this.ws, op = this.operation; let m, nonce;
       try {
-        if (op && op.k === 'register') { this.operation = null; this.nonce = null; this.uncertain = true; return this.say({ k: 'register', name: op.name }); }
-        const needsAccount = this.queued || matchmade(this.seat?.mode) || (op && op.k === 'delete') || this.wantAuth || this.wantLeaderboard;
-        const k = op && op.k === 'recover' ? 'recover' : this.identity && needsAccount && !this.authenticated ? 'auth' : op && op.k === 'delete' ? 'delete' : this.seat && !this.backSent ? 'back' : null;
+        if (op && ['register', 'signin', 'name'].includes(op.k)) { this.operation = null; this.nonce = null; this.uncertain = true; return this.say(op); }
+        const device = op && (op.k === 'delete' || op.k === 'link');
+        const needsAccount = this.queued || matchmade(this.seat?.mode) || device || this.wantAuth || this.wantLeaderboard;
+        const k = op?.k === 'recover' ? 'recover' : this.identity && needsAccount && !this.authenticated ? 'auth' : device ? op.k : this.seat && !this.backSent ? 'back' : null;
         if (k) {
           if (!this.nonce || (k === 'auth' && this.authSent)) return false;
           nonce = this.nonce; this.nonce = null; this.signing = true;
           if (k === 'back') m = { k, room: this.seat.room, v: Match.VERSION, n: this.match ? this.match.lines : 0, ...(this.seat.mode === 'ranked' && this.seat.game != null ? { game: this.seat.game } : {}), proof: await backProof(this.seat.key, nonce) };
           else m = { k, ...(k === 'recover' ? {} : { id: this.identity.id }), ...await proof(k === 'recover' ? op.key : this.identity.key, k, nonce) };
           if (ws !== this.ws || this.gone) return false;
-          if (k === 'recover' || k === 'delete') { this.operation = null; this.uncertain = true; }
+          if (k === 'link') m.token = op.token;
+          if (k === 'recover' || k === 'delete' || k === 'link') { this.operation = null; this.uncertain = true; }
           if (k === 'auth') this.authSent = true;
           if (k === 'back') this.backSent = true;
           return this.say(m);
@@ -129,6 +135,7 @@
       const was = this.live; this.live = this.authenticated = false; if (was || this.queued) this.tell('lost');
       // A successful register/recovery may already have rotated credentials. Never repeat it after a lost reply.
       if (this.uncertain) { this.uncertain = false; this.operation = null; this.leave(); this.tell('no', 'uncertain'); return; }
+      if (this.choosing) { this.leave(false); this.tell('no', 'signin'); return; }
       if (this.cancelling) { this.leave(); this.tell('cancelled'); return; }
       if (this.finished && !this.wantLeaderboard) { this.gone = true; clearTimeout(this.timer); clearInterval(this.pulse); return; }
       // Someone in a match keeps trying, because the match outlives a restart of the server. A place in the queue is held for 30 seconds. Anyone else is told soon.
@@ -140,7 +147,7 @@
       try { this.sent = time(); this.ws.send(JSON.stringify(m)); return true; } catch (e) { this.drop(this.ws); return false; }
     }
     leave(notify = true) {
-      this.gone = true; this.live = false; if (notify) this.say({ k: this.queued && !this.card ? 'cancel' : 'out' });
+      this.gone = true; this.live = this.choosing = false; if (notify) this.say({ k: this.queued && !this.card ? 'cancel' : 'out' });
       clearTimeout(this.timer); clearInterval(this.pulse); const ws = this.ws; this.ws = null; if (ws) try { ws.close(); } catch (e) {}
       this.match = this.card = this.seat = this.first = this.operation = this.last = null; this.tries = 0; this.queued = this.queueSent = this.uncertain = this.authenticated = this.wantAuth = this.wantLeaderboard = this.cancelling = this.placed = false; this.keep.set(null);
     }
@@ -157,7 +164,10 @@
       const up = () => { const was = this.live; this.live = true; this.tries = 0; this.first = null; if (!was) this.tell('back'); };
       switch (m.k) {
         case 'challenge': if (seedOK(m.nonce)) { this.nonce = m.nonce; this.flush(); } break;
+        case 'choose': this.uncertain = false; this.choosing = true; this.tell('choose'); break;
+        case 'linked': this.uncertain = false; this.tell('linked'); break;
         case 'credentials':
+          this.choosing = false;
           if (!identityOK(m)) { this.leave(); this.tell('no', 'invalid'); break; }
           this.identity = { id: m.id, key: m.key }; this.uncertain = false; this.authenticated = true; this.authSent = false; this.operation = null;
           this.tell('credentials', m); this.flush(); break;
@@ -190,9 +200,13 @@
           break;
         }
         case 'no': {
+          if (this.choosing && (m.why === 'name' || m.why === 'taken')) { this.uncertain = false; this.tell('no', m.why); break; }
           if (m.why === 'limited' && this.boardSent) { this.wantLeaderboard = this.boardSent = false; this.tell('no', m.why, 'leaderboard'); break; }
           const why = m.why === 'gone' && !this.first ? 'ended' : m.why;
-          this.uncertain = false; this.leave(false); this.tell('no', why); break;
+          const revoked = why === 'invalid' && this.authSent;
+          this.uncertain = false; this.leave(false);
+          if (revoked) this.identity = null;
+          this.tell('no', why, revoked ? 'revoked' : undefined); break;
         }
       }
     }
