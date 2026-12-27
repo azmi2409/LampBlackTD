@@ -107,7 +107,7 @@ In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses 
 
 ### Surfaces and light
 
-There are no image files in the game. At the start, `surface.js` grows three tiling maps from noise: grit for concrete and asphalt, streak for metal and planks, hide for skin and cloth. Each packs a normal map, a roughness map and a tone map into one texture.
+The opening screen uses SVG artwork for the lantern and rooftops. At the start, `surface.js` grows three tiling maps from noise: grit for concrete and asphalt, streak for metal and planks, hide for skin and cloth. Each packs a normal map, a roughness map and a tone map into one texture.
 
 One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion darkens corners and the ground under things (`Occlusion` in `surface.js`).
 
@@ -150,8 +150,11 @@ Sound is on by default. Browsers keep a page silent until someone presses someth
 Open **With friends** to play online. The button appears when `HOME` in `js/online.js` holds a match server's address, or when you open the game from your own computer or network.
 
 - **Private room:** no account needed. Give your room name, open a room and send its link or five-character code. Two to four friends can play, with computers in empty seats. The host chooses Quick or Full.
-- **Find a match:** create a guest account with a unique name (3–16 letters, digits, `_` or `-`, ignoring case). Choose your people and join the unranked Quick queue. Four people play 2v2. After a three-second window, the first two otherwise duel with equal computer allies. After 45 seconds alone you can play computers or keep waiting. One place per account; reload or reconnect within 30 seconds to keep it. No ratings or leaderboard.
-- **Account:** copy the recovery code when it appears. Your browser remembers a sign-in key, not the code. On a new device, use **Have a recovery code?** and save the replacement. This signs out the old device. Without the key or code, there is no password reset. Deletion removes the account name and credentials; previous results stay under **Deleted player**.
+- **Find a match:** create a guest account with a unique name (3–16 letters, digits, `_` or `-`, ignoring case). Choose your people and **Unranked** or **Ranked**. Both play Quick (15 waves). Four people play 2v2; otherwise two duel after three seconds with equal computer allies. After 45 seconds you can keep waiting or play computers **unranked**. One queue place per account; reconnect within 30 seconds to keep it.
+- **Ranked:** you start at 1000 MMR. Search starts within 100 points and widens by 50 every ten seconds. The server balances teams and limits each pair of opponents to three rated meetings in 24 hours. Only ranked human seats count. After ten rated matches, check your place and the top 100 on **Leaderboard**.
+- **Leaving:** pressing Leave or being gone at the end costs a loss even if your side wins. A losing teammate who stays loses half the points. A side with no people left forfeits. Server restarts aren't departures.
+- **Disputes:** apart from forfeits, everyone still playing must agree on the winner and final fingerprint. Conflicting reports or a missing final at the deadline mean no rating change pending review. Three open disputes pause ranked play, not private rooms or unranked play. The server keeps anonymous ranked replays privately for 90 days. Agreement cannot detect players colluding to report the same false result.
+- **Account:** copy the recovery code when it appears. Your browser remembers a sign-in key, not the code. On a new device, use **Have a recovery code?** and save the replacement. This signs out the old device. Without the key or code, there is no password reset. Deletion removes the account name, credentials, rating and leaderboard place; previous results stay under **Deleted player**.
 
 Account operations need Web Crypto with Ed25519 on HTTPS or localhost. Never send a recovery code to another player.
 
@@ -180,6 +183,7 @@ node tests/balance.js 8 normal normal
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
 - `tests/online.js` the shared match: the rules' math, harmless names and moves, the view from every seat, and four seats with uneven lines and reloads that must stay equal. With a server's address it plays whole matches through it: `node tests/online.js ws://localhost:8123/ws 10`.
 - With Node 24 and a **local test server**, `node tests/online.js --queue ws://127.0.0.1:8123/ws 200 2` starts 200 queued matches with drops and reloads. See [server tests](server/README.md#tests) for the accelerated clock, crash tests and browser run.
+- `node tests/replay-test.js` checks offline dispute review. On Linux, `node tests/online.js --ranked "$PWD/server/lampblack" 200` runs a disposable ranked queue, checks fingerprints against the archives and reconciles rating changes. See [server tests](server/README.md#tests) for modified clients, upgrades and ranked crash recovery.
 - `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard|all] [seed offset] [kiln|glass|night|due|all]` plays full matches. `node tests/balance.js 20 normal all 0 all` runs 20 per people per difficulty. Add `--quick` for 15 waves or `--json` for match times, shard, element and path counts, and team wins by first boss outcome. Sudden-death times include the last build. Set `CFG.EQUALIZE` to `false` in `js/sim.js` to compare keeping the lead.
 
 `tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. `tests/page/online.js` has a phone page and a computer page play together through a match server on this computer. It needs packages, and a display such as Xvfb on Linux:

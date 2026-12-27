@@ -6,9 +6,19 @@ Written in [Blood](https://github.com/anomalyco/blood) 0.0.23. It opens rooms, s
 - `ws.blood` the server side of one WebSocket connection, which Blood doesn't have yet.
 - `main.blood` the loop that owns every socket, and the logs.
 
-Guest accounts are optional for private rooms and required for the unranked Quick queue. Keep the data folder private. `lampblack.db` uses Blood's `sql.sqlite` adapter over `bsqlite`, WAL and `synchronous=FULL`. `sql.migrate` records numbered, checksummed migrations. `players` holds case-folded unique names and credential verifiers. `matches` holds one outcome per random match ID, not per reusable room code. `match_players` records sides, seats, players, computer seats and departures. `match_history` joins seats with current names and shows **Deleted player** after deletion.
+Guest accounts are optional for private rooms and required for both Quick queues. Keep the data folder private. `lampblack.db` uses Blood's `sql.sqlite` adapter over `bsqlite`, WAL and `synchronous=FULL`. `sql.migrate` records numbered, checksummed migrations. `players` holds case-folded unique names and credential verifiers. `matches` holds one outcome per random match ID, not per reusable room code. `match_players` records sides, seats, players, computer seats and departures. `match_history` joins seats with current names and shows **Deleted player** after deletion.
 
-A running match has a log with seat verifiers, account IDs or private guest names, and ordered moves. On restart the server upgrades old seat keys in place, resumes active matches and retries any terminal result interrupted before commit. Replaying a committed result cannot replace or duplicate it. It commits a match and all four seat rows together before retiring the log and sending `done`. A disagreement stops the match and keeps the log as `*.split`. A draw is `-1`; `NULL` means no agreed winner. Results come from browsers, not an authoritative game simulation. No ranking uses them.
+A running match has a log with seat verifiers, account IDs or private guest names, and ordered moves. On restart the server upgrades old seat keys in place, resumes active matches and retries any terminal result interrupted before commit. Replaying a committed result cannot replace or duplicate it. It commits a match and all four seat rows together before retiring the log and sending `done`. Outside ranked play, a disagreement stops the match and keeps the log as `*.split`. A draw is `-1`; `NULL` means no agreed winner.
+
+### Ranked matches
+
+Ranked Quick matches group by rules version and shown MMR. Both players' search windows must cover the gap: 100 points plus 50 per ten seconds waited. For four people the closest legal team totals win the split. A pair of rivals can play three rated matches per rolling 24 hours; open disputes reserve a meeting until voided or expired. A capped pair can still be teammates. The 45-second computer offer always starts **unranked**.
+
+Only original human seats count. `ratings.blood` uses OpenSkill Plackett–Luce with μ = 25, σ = 25/3, β = 25/6, τ = 25/300, κ = 0.0001 and default γ. Shown MMR is `round(1000 + 40 * (mu - 3 * sigma))`. Migration 4 adds `ratings` and `rating_changes`. The result, seats, skill updates and one change per player commit together. Account deletion removes the current rating. Migration 5 tracks `disputes`, `ranked_blocks` and invalidation of cached standings after administrative changes. Leaderboard ties break by player ID; placement requires ten rated matches.
+
+A player who presses Leave or is disconnected at the end takes a loss regardless of the winner. Their losing teammate loses half the usual points, rounded toward zero; opponents get the full win. A side with no people left forfeits. On restart an absent seat is not a departure unless the log shows it was already away. Otherwise all remaining people must report the same winner and final fingerprint. A mismatch, or a missing final after reconnect grace plus 20 seconds from the first final, opens a dispute. No points move until settlement. Three open disputes pause ranked only. The server does not simulate play: unanimous false reports cannot be detected by agreement alone.
+
+Keep `DIR/ranked` private (0700). Completed ranked logs there retain the rules version, anonymous start, moves, clock, seat reports and outcome, not credentials or names. Startup and hourly cleanup remove logs older than 90 days. Keep the matching rules revision for review. From the project root run `node tests/replay.js /private/path/ENDED-MATCH_ID.jsonl`. Compare the simulated absolute winner and each seat's wrong, missing or unverifiable reports with the recorded outcome. A forfeit is not a simulated win. The script rejects other rules versions. Never publish logs.
 
 ## Run it
 
@@ -31,10 +41,11 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 |---|---|
 | `new`, `join` | open a room, or enter one with its code, with a name, a people and the version of the rules |
 | `register`, `auth`, `recover`, `delete` | register with `name`; otherwise send `publicKey`, `proof` and (except recovery) `id` |
-| `queue`, `cancel`, `acceptBots`, `wait` | queue with `v` and `people`, leave, accept the 45-second offer or keep waiting |
-| `back` | send `room`, `v`, `n` and a challenge proof to receive missed lines; queue seats also authenticate the account |
+| `queue`, `cancel`, `acceptBots`, `wait` | queue with `v`, `people`, `mode` (`queue` by default or `ranked`), leave, accept the 45-second offer or keep waiting |
+| `leaderboard` | authenticated; at most once every two seconds per connection |
+| `back` | send `room`, `v`, `n` and a challenge proof to receive missed lines; queue seats also authenticate the account; ranked seats include `game` to recover committed results |
 | `sit`, `kin`, `len`, `go`, `out` | change seat, people or length, start, leave |
-| `cmd` | a move, passed on as it is |
+| `cmd` | a move; ranked rooms relay only recognized command fields |
 | `fp`, `end` | wave or final fingerprint `h`; `end` includes absolute winning side `win`, not the player's mirrored view |
 
 | From the server | |
@@ -42,12 +53,16 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 | `challenge` | fresh 32-byte `nonce` in lowercase hex |
 | `credentials` | one-time private delivery of `id`, `name`, `key`, `recovery` on registration or recovery |
 | `account`, `deleted` | authenticated identity or confirmed deletion |
-| `waiting`, `cancelled` | elapsed `seconds` and `offer`, or search cancellation |
+| `rating` | after sign-in: `mmr`, `played`, `paused`, `blocked` |
+| `leaderboard` | `top` (up to 100) and `me` with `place` (0 if unplaced), `name`, `mmr`, `played` |
+| `waiting`, `cancelled` | `mode`, elapsed `seconds`, `range`, `offer`, `why` (`rivalLimit` when capped), or search cancellation |
 | `room` | room, `mode` and seat, including the secret only when issuing it |
 | `start`, `cmd`, `bot`, `back` | the numbered lines of the match, the same for everyone |
 | `t` | the match's clock, four times a second |
 | `now`, `who` | you have every line; who is connected |
 | `done`, `split`, `no` | the match ended, the browsers disagreed, or the answer is no and why |
+| ranked `done` | `match`, `win`, `before`, `after`, `delta`, `played`, `reason` from the committed ledger |
+| `disputed` | `match` and `reason` (`missing` or `mismatch`); no immediate rating change |
 
 Sign `lampblack:ACTION:NONCE` as UTF-8 with Ed25519. Public keys and signatures use lowercase hex. The account seed is 256 random bits. The recovery seed is SHA-256 of `lampblack:recovery:` and 20 uppercase Crockford Base32 characters without separators (100 random bits). Only hashes of the hex public keys enter SQLite. A successful recovery invalidates both old credentials and sessions. Seat proofs use HMAC-SHA256 of `lampblack:back:NONCE` keyed by SHA-256 of the original seat token. Legacy running rooms accept old clients during upgrade. Do not log frames or publish the data folder.
 
@@ -63,12 +78,22 @@ server/lampblack 8123 /tmp/lampblack-test '*' 30000 own 1
 node tests/online.js --queue ws://127.0.0.1:8123/ws 200 2
 node tests/durability.js "$PWD/server/lampblack" 50 1
 node tests/interrupted.js "$PWD/server/lampblack"
+node tests/online.js --ranked "$PWD/server/lampblack" 200 12 1
+node tests/online.js --ranked-faults "$PWD/server/lampblack" 1
+node tests/interrupted.js --ranked "$PWD/server/lampblack" 50
+node tests/upgrade.js /absolute/path/to/stage2 "$PWD/server/lampblack"
+node tests/replay-test.js
+node tests/browser-queue.js ws://127.0.0.1:8123/ws 1 1 /tmp/lampblack-browser --ranked
 sh server/deploy/backup_test.sh
 ```
 
 The Linux durability test starts its own isolated server, checks confirmed accounts and results after SIGKILL, and scans logs, SQLite files and non-issuance frames. `interrupted.js` holds the SQLite writer lock during 50 account updates and 50 result saves, kills the process and checks replay, seat counts and integrity after restart. For real browser testing, install Playwright, Google Chrome, Playwright Firefox and `three@0.149.0` locally. Run `node tests/browser-queue.js ws://127.0.0.1:8123/ws` with a separate local server. Screenshots go to a private temporary folder.
 
+`blood test` reads the numeric Python OpenSkill 6.2.0 reference vectors in `ratings_openskill.csv`; no Python package is needed. The ranked Linux tests create disposable identities, play through the real queue and compare archived reports and ledger sums. The fault run checks early, contradictory and missing results. The upgrade check needs an unmodified Stage 2 executable.
+
 ## Administration and backups
+
+Use `lampblack admin DIR ranked-block ID` or `ranked-unblock ID` to change ranked access only. After reviewing a dispute, run `lampblack admin DIR settle MATCH_ID 0` for seats 0–1, `1` for seats 2–3, or `void` for no rating change. Use the match ID, not the room code. A second settlement is rejected. Settlement changes the database, not the original evidence.
 
 Run the binary as the service user with access to its state, for example `lampblack admin /var/lib/lampblack rename 42 NewName`, `lampblack admin /var/lib/lampblack block 42` or `lampblack admin /var/lib/lampblack unblock 42`. Blocking also disconnects current sessions on the next heartbeat. No remote admin endpoint.
 
