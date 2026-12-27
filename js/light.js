@@ -27,16 +27,16 @@
       this.rt = new T.WebGLRenderTarget(4, 4, { type, minFilter: two ? T.LinearMipmapLinearFilter : T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: two }); // smaller copies give damp ground its blur
       this.none = new T.DataTexture(new Uint8Array([40, 28, 26, 255]), 1, 1); this.none.needsUpdate = true;
     }
-    size(w, h) { const k = Math.min(0.6, 1024 / Math.max(w, h)); this.rt.setSize(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))); }
+    size(w, h) { const k = Math.min(0.5, 880 / Math.max(w, h)); this.rt.setSize(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))); }
     draw(scene, eye) {
       const U = root.Surface.uniforms(), c = this.cam, e = eye.matrixWorld.elements;
       // The eye reflected in y = 0. Turning it into a real camera flips left and right, so the surfaces read the picture from 1 - x.
       c.matrixWorld.fromArray([-e[0], e[1], -e[2], 0, e[4], -e[5], e[6], 0, e[8], -e[9], e[10], 0, e[12], -e[13], e[14], 1]);
       c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; c.matrixWorldInverse.copy(c.matrixWorld).invert(); c.near = eye.near; c.far = eye.far;
       c.projectionMatrix.copy(eye.projectionMatrix); c.projectionMatrix.elements[8] *= -1; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-      const ao = U.aoOn.value; U.aoOn.value = 0; U.tMirror.value = this.none; U.mirrorOn.value = 0; U.under.value = 1;
+      const ao = U.aoOn.value, lamp = U.lampOn.value; U.aoOn.value = 0; U.lampOn.value = 0; U.tMirror.value = this.none; U.mirrorOn.value = 0; U.under.value = 1;
       this.r.setRenderTarget(this.rt); this.r.render(scene, c); this.r.setRenderTarget(null);
-      U.aoOn.value = ao; U.tMirror.value = this.rt.texture; U.mirrorOn.value = 1; U.under.value = 0;
+      U.aoOn.value = ao; U.lampOn.value = lamp; U.tMirror.value = this.rt.texture; U.mirrorOn.value = 1; U.under.value = 0;
     }
     off() { const U = root.Surface.uniforms(); U.mirrorOn.value = 0; U.tMirror.value = this.none; }
   }
@@ -61,9 +61,9 @@
           float k1 = (TOP - o.y) / d.y, k2 = (LOW - o.y) / d.y; a = max(0., min(k1, k2)); b = min(b, max(k1, k2)); if (abs(d.y) < .0001) { a = 0.; b = far; }
           vec3 sum = vec3(0.); float left = 1.;
           if (b > a) {
-            vec2 c = floor(mod(gl_FragCoord.xy, 4.)); float j = (mod(c.x * 4. + c.y * 7. + c.x * c.y, 16.) + .5) / 16., s = (b - a) / 20.;
+            vec2 c = floor(mod(gl_FragCoord.xy, 4.)); float j = (mod(c.x * 4. + c.y * 7. + c.x * c.y, 16.) + .5) / 16., s = (b - a) / 16.;
             float ph = .72 + .5 * pow(max(0., dot(d, normalize(vec3(.34, .26, -1.)))), 6.); // the glow behind the dead sun shines through
-            for (int i = 0; i < 20; i++) {
+            for (int i = 0; i < 16; i++) {
               vec3 p = o + d * (a + (float(i) + j) * s); float th = thick(p); vec3 l = vec3(.036, .019, .018) * mix(1., .35, smoothstep(-2., .5, p.y)) * (p.y < 0. ? max(.3, 1. + p.y * .06) : 1.) + vec3(.98, .41, .17) * ph * mix(.7, lit(p), sunOn) * (.10 + 3.7 * mix(pow(gap(p, t), 1.4), .07, smoothstep(30., 64., a + float(i) * s))) * smoothstep(-3., 2.5, p.y) * sunUp;
               for (int k = 0; k < ${LAMPS}; k++) { vec3 q = p - lp[k].xyz; float r = dot(q, q), w = max(0., 1. - r / (lp[k].w * lp[k].w)); if (w > 0.) l += lc[k] * w * w * shape(q, ls[k], t) * (ls[k].w > .5 ? 34. / (1. + r * .10) : ls[k].w < -.5 ? 5. / (.8 + r * .30) : 1.4 / (.35 + r * .5)); }
               float keep = exp(-th * s); sum += l * left * (1. - keep); left *= keep;
