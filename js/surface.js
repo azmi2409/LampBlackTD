@@ -195,7 +195,7 @@
             mat3 im = mat3(instanceMatrix); ex = im * ex; ey = im * ey;
           #endif
           vRx = normalMatrix * ex; vRy = normalMatrix * ey; vGl.w = abs((modelMatrix * instanceMatrix * vec4(rigP, 1.)).z + 26.) - 15.; // how far out of the tollgate`)
-        .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec4(aK.w, iAnim.w, aMt.x, 0.);');
+        .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec4(aK.w * (1. + .94 * min(0., iAnim.w)), max(0., iAnim.w), aMt.x, 0.); vColor.rgb *= 1. + .8 * aK.w * min(0., iAnim.w);'); // below 0 its lights go out
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGl; varying vec3 vRx, vRy; float sM;' + PARS + PBR)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal), no = vec3(dot(n0, rx), dot(n0, ry), dot(n0, rz)); vec2 q = facet(no);
@@ -216,7 +216,7 @@
           outgoingLight = mix(outgoingLight, dG * (1.15 + hot * 1.1), vGl.x); outgoingLight = mix(outgoingLight * (1. + vGl.y * .3), vec3(1.,.97,.9), vGl.y * .07); // a hit lights the metal up without hiding it
           outgoingLight = mix(vec3(.09,.02,.02), outgoingLight, smoothstep(-.7, .5, vGl.w)); // they come out of the dark behind the tollgate\n#include <output_fragment>`);
     };
-    return m;
+    m.customProgramCacheKey = () => 'robot' + rigKey(RIG); return m;
   }
 
   // The living: skin that light sinks into, woven cloth, leather, worn metal, glass, wax and wood, one class for each point (aM.x, plus .4 on cut edges).

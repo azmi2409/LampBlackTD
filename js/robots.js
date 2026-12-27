@@ -55,8 +55,9 @@
   const L = { shell: ['#cfccc2', 1], ash: ['#94979a', 1], coal: ['#3b3d42', 1], black: ['#202226', 1], oxide: ['#9c2d22', 1], wine: ['#7a2a36', 1], amber: ['#d29a26', 1], rust: ['#a4552a', 1], frame: ['#55585e', 2], iron: ['#35373c', 2], steel: ['#9a9da2', 2], brass: ['#c09544', 2], chrome: ['#dfe3e8', 3], glass: ['#0b0c10', 3], rubber: ['#1b1c1f', 0], wood: ['#4c86a6', 0], wood2: ['#76acc6', 0], paper: ['#d8d0bd', 0], eye: ['#ff4230', 0, 1], lamp: ['#ffb54a', 0, 1], team: ['#ffffff', 1, 0, 1], hull: ['#242730', 1], plate2: ['#3d424e', 1], trim: ['#c5c8cf', 2], accent: ['#8c2224', 1], spine: ['#16181f', 2], metal: ['#7b8290', 2], visor: ['#090a0e', 3], core: ['#ff3b28', 0, 1], glow2: ['#ff9933', 0, 1] };
 
   class Bot {
-    constructor(o = {}) { this.pos = []; this.nor = []; this.col = []; this.pv = []; this.k = []; this.q = []; this.mt = []; this.side = 1; this.o = Object.assign({ bob: 0, mid: 0.5, roll: 0, lean: 0 }, o); this.b = { k: 0 }; }
+    constructor(o = {}) { this.pos = []; this.nor = []; this.col = []; this.pv = []; this.k = []; this.q = []; this.mt = []; this.parts = []; this.side = 1; this.o = Object.assign({ bob: 0, mid: 0.5, roll: 0, lean: 0 }, o); this.b = { k: 0 }; }
     add(s, look, p = [0, 0, 0], r = [0, 0, 0], sc) {
+      this.parts.push(this.pos.length / 3);
       const m = r.isMatrix4 ? r : new T.Matrix4().compose(new T.Vector3(...p), new T.Quaternion().setFromEuler(new T.Euler(...r)), sc ? new T.Vector3(...sc) : new T.Vector3(1, 1, 1)), nm = new T.Matrix3().getNormalMatrix(m), v = new T.Vector3(), [c, mat, glow, tint] = L[look], col = new T.Color(c), f = this.side, b = this.b, O = this.o, pv = b.pv || [0, 0, 0], q = b.q || [0, 0, 0, 0], leg = b.k > 10.5 && b.k < 13.5, chain = b.k > 7.5 && b.k < 10.5;
       for (let i = 0; i < s.p.length; i++) { const j = f > 0 ? i : i - i % 3 + 2 - i % 3; v.set(...s.p[j]).applyMatrix4(m); this.pos.push(v.x * f, v.y, v.z); v.set(...s.n[j]).applyMatrix3(nm).normalize(); this.nor.push(v.x * f, v.y, v.z);
         this.col.push(col.r, col.g, col.b); this.pv.push(pv[0] * f, pv[1], pv[2]); this.k.push(b.k, O.lean, tint || 0, glow || 0); this.q.push(q[0], q[1], q[2] + (f < 0 && b.turn ? PI : 0), q[3]); this.mt.push(mat + s.e[j] * 0.4, b.still ? 0 : O.bob, leg || chain ? b.end[0] : O.mid, leg || chain ? b.end[1] : b.still ? 0 : O.roll); }
@@ -74,7 +75,7 @@
     bolts(p, r, n, s, axis = Z) { for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * 2 * PI; this.add(drum(s, s * 1.1, 6, s * 0.2), 'steel', axis === X ? [p[0], p[1] + Math.cos(a) * r, p[2] + Math.sin(a) * r] : [p[0] + Math.sin(a) * r, p[1] + Math.cos(a) * r, p[2]], axis); } return this; }
     // A leg in three pieces. hip, knee and ankle are [x, y, z]; the left one is half a step behind the right.
     leg(o, thigh, shin, foot) { const q = [o.knee[1], o.knee[2], o.ph || 0, o.stride], end = [o.ankle[1], o.ankle[2]], pv = [o.lift, o.hip[1], o.hip[2]], bone = k => ({ k, pv, q, end, turn: true }), f = this.side; this.side = 1; pv[0] = o.lift * f; this.side = f; this.on(bone(11), thigh).on(bone(12), shin).on(bone(13), foot); return this; }
-    geo() { const g = new T.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new T.Float32BufferAttribute(a, s)); f('position', this.pos, 3); f('normal', this.nor, 3); f('color', this.col, 3); f('aPv', this.pv, 3); f('aK', this.k, 4); f('aQ', this.q, 4); f('aMt', this.mt, 4); return weld(g); }
+    geo(more) { const g = new T.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new T.Float32BufferAttribute(a, s)); f('position', this.pos, 3); f('normal', this.nor, 3); f('color', this.col, 3); f('aPv', this.pv, 3); f('aK', this.k, 4); f('aQ', this.q, 4); f('aMt', this.mt, 4); if (more) for (const k in more) f(k, more[k], 4); return weld(g); }
   }
   // Shared corners only once: the graphics chip then works each out a single time.
   function weld(g) { const names = Object.keys(g.attributes), n = g.attributes.position.count, seen = new Map(), keep = [], idx = []; for (let i = 0; i < n; i++) { let key = ''; for (const k of names) { const a = g.attributes[k], s = a.itemSize; for (let j = 0; j < s; j++) key += Math.round(a.array[i * s + j] * 4000) + ','; } let at = seen.get(key); if (at == null) { seen.set(key, at = keep.length); keep.push(i); } idx.push(at); }
@@ -259,6 +260,34 @@
       p.yz += lift;
     }`;
 
-  const cache = {}, model = name => cache[name] || (cache[name] = BOTS[name]().geo());
-  root.Robots = { paceOf: n => (model(n), pace[n]), kit: { Shape, cbox, slab, plate, turn, drum, ring, hose, X, Z }, model, pace, names: Object.keys(BOTS), has: n => Object.prototype.hasOwnProperty.call(BOTS, n), material: () => root.Surface.robot(RIG), depth: () => root.Surface.figureDepth(RIG), RIG };
+  /* ---- a boss that falls: the same robot, still in one piece until iTint.x goes above 0. Then every part flies off on its own, drops, bounces once and lies still.
+     iTint: x  -1 to 0: how far the knees have given way; above 0: seconds since it broke   y, z  how far it leans forward and sideways   w  the clock
+     aC: a part's middle and how hard this robot breaks   aS: two random numbers, how deep it can sink, and when the part lets go ---- */
+  const WRECK = '\nattribute vec4 aC, aS;\n' + RIG.replace('vec2 at(float a)', 'float sink() { return aS.z * clamp(iTint.x > 0. ? 1. : -iTint.x, 0., 1.); }\n    vec2 at(float a)').replace('void rig(inout', 'void rig0(inout').replace('vec2 lift = vec2(', 'vec2 lift = vec2(-sink() ').replace('max(0., sin(a)) * go), t = at(', 'max(0., sin(a)) * go + side * .62 * sink()), t = at(') + `
+    vec3 about(vec3 v, vec3 a, float t) { float c = cos(t), s = sin(t); return v * c + cross(a, v) * s + a * dot(a, v) * (1. - c); }
+    void lean(inout vec3 p, inout vec3 n) { float side = iTint.z < 0. ? -.45 : .45; bend(p, n, vec2(0., .55), at(iTint.y)); vec2 t = at(-iTint.z), c = vec2(side, 0.); p.xy = swing(p.xy - c, t) + c; n.xy = swing(n.xy, t); }
+    void rig(inout vec3 p, inout vec3 n) {
+      rig0(p, n); lean(p, n); float t = iTint.x - aS.w; if (t <= 0.) return;
+      vec3 c = aC.xyz, m = vec3(0., 1.25, .1), k = vec3(0., 1., 0.); rig0(c, k); lean(c, k); k = vec3(0., 1., 0.); lean(m, k);
+      vec3 d = normalize(c - m + vec3(aS.x - .5, .2, aS.y - .5) * .7); float rest = .05 + .09 * aS.x; const float G = 9.8;
+      vec3 v = vec3(d.x * (1.1 + 2.3 * aS.y), 1.3 + 2.6 * aS.x + 1.6 * max(0., d.y), d.z * (1.1 + 2.3 * aS.y)) * aC.w;
+      float land = (v.y + sqrt(v.y * v.y + 2. * G * max(0., c.y - rest))) / G, u = min(t, land), after = max(0., t - land), hop = (.22 + .12 * aS.y) * abs(v.y - G * land), q = min(after, 2. * hop / G);
+      vec3 to = vec3(c.x + v.x * (u + .16 * (1. - exp(-3.5 * after))), max(rest, c.y + v.y * u - .5 * G * u * u) + hop * q - .5 * G * q * q, c.z + v.z * (u + .16 * (1. - exp(-3.5 * after))));
+      vec3 a = normalize(vec3(aS.y - .5, .35 * (aS.x - .5), .5 - aS.x) + .001); float turn = (4. + 9. * fract(aS.x * 7.3)) * (u + .10 * (1. - exp(-4. * after)));
+      p = about(p - c, a, turn) + to; n = about(n, a, turn);
+    }`;
+  const SINK = { bailiff: [0.46, 1.05], eviction: [0.34, 1.0], auditor: [0.5, 1.15] }; // how deep the knees give, and how hard it breaks
+  // Every part that was put on is one piece. Bolts, lenses and trim stay with the nearest big part of the same limb.
+  function wreck(name) {
+    const b = BOTS[name](), n = b.pos.length / 3, [deep, hard] = SINK[name], list = b.parts.map((from, i) => { const to = b.parts[i + 1] || n, lo = [9, 9, 9], hi = [-9, -9, -9]; for (let j = from; j < to; j++) for (let k = 0; k < 3; k++) { const v = b.pos[j * 3 + k]; lo[k] = Math.min(lo[k], v); hi[k] = Math.max(hi[k], v); } return { from, to, c: lo.map((v, k) => (v + hi[k]) / 2), r: Math.hypot(...lo.map((v, k) => hi[k] - v)) / 2, limb: [b.k[from * 4], ...b.pv.slice(from * 3, from * 3 + 3), b.q[from * 4 + 2]].join() }; }).filter(p => p.to > p.from);
+    const big = list.filter(p => p.r > 0.2), C = new Float32Array(n * 4), A = new Float32Array(n * 4); let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    big.forEach(p => { p.a = rnd(); p.b = rnd(); p.late = 0.05 + Math.min(0.32, Math.abs(p.c[1] - 1.25) * 0.14 + rnd() * 0.08); });
+    for (const p of list) { let host = p, best = 9; if (!big.includes(p)) { for (const q of big) if (q.limb === p.limb) { const d = Math.hypot(q.c[0] - p.c[0], q.c[1] - p.c[1], q.c[2] - p.c[2]); if (d < best) { best = d; host = q; } } if (host === p) { p.a = rnd(); p.b = rnd(); p.late = 0.05; } } for (let j = p.from; j < p.to; j++) { C.set([...host.c, hard], j * 4); A.set([host.a, host.b, deep, host.late], j * 4); } }
+    for (let i = 0; i < n; i++) b.k[i * 4 + 2] = 0; // no team colors here: iTint holds the fall
+    return b.geo({ aC: C, aS: A });
+  }
+  let wreckMat = null; const wreckLook = () => wreckMat || (wreckMat = [root.Surface.robot(WRECK), root.Surface.figureDepth(WRECK)]);
+
+  const cache = {}, wrecks = {}, model = name => cache[name] || (cache[name] = BOTS[name]().geo());
+  root.Robots = { paceOf: n => (model(n), pace[n]), kit: { Shape, cbox, slab, plate, turn, drum, ring, hose, X, Z }, model, pace, names: Object.keys(BOTS), has: n => Object.prototype.hasOwnProperty.call(BOTS, n), wreck: name => wrecks[name] || (wrecks[name] = wreck(name)), wreckLook, material: () => root.Surface.robot(RIG), depth: () => root.Surface.figureDepth(RIG), RIG };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

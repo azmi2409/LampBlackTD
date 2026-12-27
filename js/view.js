@@ -6,6 +6,7 @@
   const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], TALL = 1.12, ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
   const FLY = { eye: 0.75, bat: 0.7 }, OILY = new Set(['wrecker']), FOE = new T.Color('#ff3b30'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), BEAM = new T.Color('#e8ffb8'), CAP = 120;
 
+  const FALL = new T.Color(), FLARE = new T.Color('#ffb060').convertSRGBToLinear();
   class View {
     constructor(canvas, opts) {
       const r = this.r = new T.WebGLRenderer(Object.assign({ canvas, antialias: typeof WebGL2RenderingContext === 'undefined', powerPreference: 'high-performance' }, opts));
@@ -27,9 +28,9 @@
     }
     kind(name) {
       if (this.kinds[name]) return this.kinds[name];
-      const bot = B.has(name), live = FG.has(name), g = (bot ? B : live ? FG : M).model(name, 1).clone(), anim = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), tint = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), skin = live && FG.skin(name), depth = bot ? this.metalDepth : live ? skin.depth : this.matDepth;
+      const dead = name.endsWith('!'), bot = dead || B.has(name), live = !dead && FG.has(name), g = (dead ? B.wreck(name.slice(0, -1)) : (bot ? B : live ? FG : M).model(name, 1)).clone(), anim = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), tint = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4), skin = live && FG.skin(name), depth = dead ? B.wreckLook()[1] : bot ? this.metalDepth : live ? skin.depth : this.matDepth;
       anim.setUsage(T.DynamicDrawUsage); tint.setUsage(T.DynamicDrawUsage); g.setAttribute('iAnim', anim); g.setAttribute('iTint', tint);
-      const a = new T.InstancedMesh(g, bot ? this.metal : live ? skin.mat : this.mat, CAP), b = bot || live ? null : new T.InstancedMesh(g, this.ink, CAP); a.instanceMatrix.setUsage(T.DynamicDrawUsage); // robots and people go without the drawn outline
+      const a = new T.InstancedMesh(g, dead ? B.wreckLook()[0] : bot ? this.metal : live ? skin.mat : this.mat, CAP), b = bot || live ? null : new T.InstancedMesh(g, this.ink, CAP); a.instanceMatrix.setUsage(T.DynamicDrawUsage); // robots and people go without the drawn outline
       a.frustumCulled = false; a.castShadow = a.receiveShadow = true; a.customDepthMaterial = depth; a.layers.enable(1); a.layers.enable(2); this.world.solids.push([a, depth]); this.scene.add(a);
       if (b) { b.instanceMatrix = a.instanceMatrix; b.frustumCulled = false; b.renderOrder = -1; this.scene.add(b); }
       return (this.kinds[name] = { a, b, anim, tint, live, n: 0 });
@@ -217,7 +218,8 @@
       }
       if (reel) {
         pad = hp = arrows = 0;
-        for (const c of reel.cast) { W.toWorld(0, c.x, c.y, v); const s = 1.14, wade = this.world.water.depth(0, c.x, c.y); v.y = 0.08 - 0.075 * wade + Math.abs(c.tilt); add(c.name, v, c.yaw, s, [c.ph, c.walk, c.atk, 0], TRIM[(c.lv || 1) - 1], FG.has(c.name) ? c.lv || 1 : c.clock == null ? t : c.clock, c.clock == null ? t : c.clock); shade(v.x, v.z, (S_.FOES[c.name] || S_.RAIDERS[c.name] || { r: 0.4 }).r * 1.12 * s); }
+        for (const c of reel.cast) if (c.fall != null) { W.toWorld(0, c.x, c.y, v); v.y = 0.08 - 0.075 * this.world.water.depth(0, c.x, c.y); add(c.name + '!', v, c.yaw, 1.14, [c.ph, c.walk, c.atk, -c.off], FALL.setRGB(c.fall, c.pitch, c.lean), c.clock); if (c.fall < 0.1) shade(v.x, v.z, S_.FOES[c.name].r * 1.28); }
+        else { W.toWorld(0, c.x, c.y, v); const s = 1.14, wade = this.world.water.depth(0, c.x, c.y); v.y = 0.08 - 0.075 * wade + Math.abs(c.tilt); add(c.name, v, c.yaw, s, [c.ph, c.walk, c.atk, 0], TRIM[(c.lv || 1) - 1], FG.has(c.name) ? c.lv || 1 : c.clock == null ? t : c.clock, c.clock == null ? t : c.clock); shade(v.x, v.z, (S_.FOES[c.name] || S_.RAIDERS[c.name] || { r: 0.4 }).r * 1.12 * s); }
       }
       for (const id of look.keys()) if (!seen.has(id)) look.delete(id);
       this.ghosts = this.ghosts.filter(g => { g.t += dt * 3.2; if (g.t >= 1) return false; const s = g.s * (1 - g.t * g.t); g.p.y += dt * 1.2; if (g.name) add(g.name, g.p, g.yaw + g.t * 4, s, [0, 0, 0, 1 - g.t], g.tint, g.lv); return true; });
@@ -246,7 +248,7 @@
       if (this.aggro.visible) { W.toWorld(0, S_.cellX(an.c), S_.cellY(an.r), v); this.aggro.position.set(v.x, 0.145, v.z); this.aggro.scale.setScalar(S_.aggroOf(S_.FIGHTERS[an.type], true)); }
 
       const sets = { gun: [this.corks, 0], glow: [this.orbs, 0], ring: [this.notes, 0], spool: [this.spools, 0] };
-      for (const s of S.shots) { const o = sets[s.kind]; if (!o || o[1] >= 80) continue; W.toWorld(s.lane, s.px + (s.x - s.px) * alpha, s.py + (s.y - s.py) * alpha, v); q.setFromAxisAngle(up, Math.atan2(s.tx - s.x, s.ty - s.y) + (s.lane > 1 ? Math.PI : 0)); v.y = 0.85; m4.compose(v, q, sc.setScalar(1 + (s.lvl - 1) * 0.25)); o[0].setMatrixAt(o[1]++, m4); }
+      for (const s of reel ? [] : S.shots) { const o = sets[s.kind]; if (!o || o[1] >= 80) continue; W.toWorld(s.lane, s.px + (s.x - s.px) * alpha, s.py + (s.y - s.py) * alpha, v); q.setFromAxisAngle(up, Math.atan2(s.tx - s.x, s.ty - s.y) + (s.lane > 1 ? Math.PI : 0)); v.y = 0.85; m4.compose(v, q, sc.setScalar(1 + (s.lvl - 1) * 0.25)); o[0].setMatrixAt(o[1]++, m4); }
       for (const k in sets) { sets[k][0].count = sets[k][1]; sets[k][0].instanceMatrix.needsUpdate = true; }
       let bn = 0; this.beams = this.beams.filter(b => { b.t -= dt; if (b.t <= 0 || bn >= 24) return false; const dir = v.copy(b.b).sub(b.a), len = dir.length(); q.setFromUnitVectors(up, dir.normalize()); const w = b.w * b.t / b.dur; m4.compose(b.a.clone().add(b.b).multiplyScalar(0.5), q, sc.set(w, len, w)); this.beam.setMatrixAt(bn, m4); this.beam.setColorAt(bn++, b.c || BEAM); return true; }); this.beam.count = bn; this.beam.instanceMatrix.needsUpdate = true; if (this.beam.instanceColor) this.beam.instanceColor.needsUpdate = bn > 0;
       let rn = 0; this.waves = this.waves.filter(w => { w.t += dt / w.dur; if (w.t >= 1) return false; this.rA.array.set([w.x, w.y, w.z, w.rad], rn * 4); this.rB.array.set([w.c.r, w.c.g, w.c.b, 0.2 + w.t * 0.8], rn * 4); rn++; return true; }); this.ring.geometry.instanceCount = rn; this.ring.visible = rn > 0; this.rA.needsUpdate = this.rB.needsUpdate = true;
@@ -278,7 +280,7 @@
       const U = root.Surface.uniforms(), F = this.film, L = this.level; U.time.value = ui && ui.still ? 0 : t; U.hot.value = F ? 1 : 0; this.world.clouds.visible = !F || L < 2; const first = !this.sun.shadow.map;
       if (F && L > 3 && !first) this.mirror.draw(this.scene, this.cam);
       if (L > 1) this.ao.draw(this.scene, this.cam, this.world.solids, L > 2 || !F);
-      const far = title ? this.cam.position.distanceTo(v.set(0, 0, 2)) : reel ? this.cam.position.distanceTo(v.set(cx, reel.look[1], cz)) : cd; this.scene.fog.near = reel ? 14 : far * 0.85; root.Surface.lamps(this.world.lamps, title ? { x: 0, z: 0 } : { x: cx, z: cz }, t); U.lampOn.value = L > (F ? 2 : 1) ? 1 : 0;
+      const far = title ? this.cam.position.distanceTo(v.set(0, 0, 2)) : reel ? this.cam.position.distanceTo(v.set(cx, reel.look[1], cz)) : cd; this.scene.fog.near = reel ? 14 : far * 0.85; root.Surface.lamps(reel && reel.light ? [...this.world.lamps, this.flare(reel)] : this.world.lamps, title ? { x: 0, z: 0 } : { x: cx, z: cz }, t); U.lampOn.value = L > (F ? 2 : 1) ? 1 : 0;
       this.r.shadowMap.needsUpdate = L > 0; this.r.setRenderTarget(F ? F.scene : null); this.r.render(this.scene, this.cam); if (!F) return;
       if (L > 1) this.fog.draw(this.cam, reel ? 0.6 : 1);
       // The whole roof you play on stays sharp; the street and the far roofs go soft. A boss's scene and the start page use a stronger lens. An upright phone shows little but the roof, so it saves the time during play.
@@ -291,12 +293,19 @@
       cam.position.set(p.x + Math.sin(t * 61) * z, reel.eye[1] + Math.sin(t * 47) * z, p.z); cam.up.set(0, 1, 0); cam.lookAt(q.x, reel.look[1] + Math.cos(t * 53) * z * 0.6, q.z); if (reel.roll) cam.rotateZ(reel.roll);
       this.sparks.material.uniforms.k.value = this.h * this.dpr / (2 * Math.tan(cam.fov * Math.PI / 360));
     }
+    // Has a boss's broken self built and its shaders ready before its scene, so the scene starts without a hitch.
+    prepare(names) { for (const name of names) this.kind(name + '!').a.visible = true; this.r.compile(this.scene, this.cam); }
+    // The light of a boss that bursts: one more lamp, for the smoke and for everything around it.
+    flare(reel) { const p = W.toWorld(0, reel.light[0], reel.light[2]); return { x: p.x, y: reel.light[1], z: p.z, c: FLARE, r: 13, p: reel.light[3] }; }
     // Something lands in a scene: water or dust under a foot, rubble and a ring for a blow.
     beat(what, k, cast) {
       for (const c of cast) {
         const slam = what === 'slam', p = W.toWorld(0, c.x + (slam ? 0 : Math.sin(c.ph * 0.5 + 1) > 0 ? 0.5 : -0.5), c.y + (slam ? 1.3 : 0.2)), wet = this.world.water.depth(0, p.x + W.LANE_X, p.z - W.Z0); p.y = 0.1;
         if (what === 'step' || what === 'grind' || slam) { if (wet > 0.2) { this.wet.splash(p, 1.2 + k); if (slam) for (let i = -1; i < 2; i += 2) this.wet.splash({ x: p.x + i * 0.8, y: 0, z: p.z + 0.2 }, 1.4); } this.spark(p, '#8f8679', Math.round(4 + k * 6), 1.6 + k, 0.10, 2.4); }
         if (slam) { this.wave(p, '#ff8a5a', 2.6, 0.5); this.spark(p, '#ffb060', 16, 3.6, 0.09, 4.2); }
+        if (what === 'spit') this.spark({ x: p.x * 0.4 + W.toWorld(0, c.x, c.y).x * 0.6, y: 0.9 + k, z: p.z + 0.5 }, '#ffd08a', 14, 2.6, 0.07, 3.2);
+        if (what === 'burst') { const h = c.heart, o = W.toWorld(0, h[0], h[2]); o.y = h[1]; this.spark(o, '#ffc070', 70, 6.5, 0.13, 6.5); this.spark(o, '#ff6a3a', 40, 4.2, 0.2, 5); this.spark(o, '#5c5656', 40, 2.6, 0.3, 3); this.wave({ x: o.x, y: 0.12, z: o.z }, '#ffe2a0', 5.5, 0.8); this.wave({ x: o.x, y: 0.12, z: o.z }, '#ff7a4a', 3.6, 0.55); this.wet.burst(o, 'oil', 2.6); if (this.world.water.depth(0, h[0], h[2]) > 0.2) this.wet.splash(o, 3); }
+        if (what === 'splash') for (let i = -1; i < 2; i++) this.wet.splash({ x: p.x + i * 0.9, y: 0, z: p.z + 0.6 }, 2.4);
         if (what === 'alarm') { p.z = W.toWorld(0, c.x, c.y).z; this.wave(p, '#ff4a3a', 5, 0.9); this.wave(p, '#ffc86a', 3.4, 0.7); }
       }
     }
