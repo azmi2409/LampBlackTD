@@ -45,10 +45,13 @@ pub fn enqueue(mut w: World, slot: u64, msg: In, now: u64, dice: [u8], user: Ide
 
 pub fn World.start_group(mut w: World, group: Vec<Ticket>, dice: [u8]) {
     let id = code(dice)
-    if w.find(id) is .Some(_) { return }
     let r = w.rooms.len()
     for j in 0..r { if !w.rooms[j].live { r = j; break } }
-    if r == MAX_ROOMS { return }
+    if r >= MAX_ROOMS || w.find(id) is .Some(_) {
+        // Pairs retry on the next tick. A solo offer has no automatic retry.
+        if group.len() == 1 && group[0].slot is .Some(slot) { no(mut w, slot, "busy") }
+        return
+    }
     if r == w.rooms.len() { w.rooms.push(fresh()) }
     w.rooms[r].live = true
     w.rooms[r].id = move id

@@ -98,11 +98,11 @@ priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats
     w.rows.clear()
     // Commit before retiring logs or sending done. A crash between these steps is safe:
     // startup checks the persisted match ID, not its reusable five-character code.
-    for outcome in w.results { save_result(outcome, w.wall)? }
+    for outcome in w.results { save_result(outcome)? }
     w.results.clear()
-    for id in w.drop { let _ = try std.sys.Fs.remove(log_path(dir, id)) }
+    for id in w.drop { std.sys.Fs.remove(log_path(dir, id))? }
     w.drop.clear()
-    for id in w.keep { st.splits += 1; let _ = try std.sys.Fs.rename(log_path(dir, id), "$dir/$id-$now.split") }
+    for id in w.keep { st.splits += 1; std.sys.Fs.rename(log_path(dir, id), "$dir/$id-$now.split")? }
     w.keep.clear()
     for o in w.out { queue(mut net, o.slot, frame_text(o.text).view_of()) }
     for o in w.out { if o.slot < net.conns.len() && !(net.conns[o.slot].phase is Phase.Free) { flush(mut net, o.slot) } }
@@ -221,12 +221,29 @@ priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs, sql.Db
         } }
         let upgraded = upgrade_log(raw)
         if upgraded != "" { std.sys.Fs.write_durable(path, std.bytes.of_str(upgraded), .Stable)? }
-        if split || !w.restore(raw, now) { continue }
+        if split { continue }
+        if pending_result(raw) is .Some(outcome) {
+            save_result(outcome)?
+            if outcome.status == "split" { std.sys.Fs.rename(path, "$dir/${outcome.room}-$now.split")? }
+            else { std.sys.Fs.remove(path)? }
+            continue
+        }
+        if !w.restore(raw, now) { continue }
         if recorded(w.rooms[w.rooms.len() - 1].game)? {
             let _ = try w.rooms.pop()
             std.sys.Fs.remove(path)?
             continue
         }
+        let r = w.rooms.len() - 1
+        let start = std.json.decode<Start>(w.rooms[r].lines[0]) catch { std.json.Bad { .. } => fail sql.Error.Internal }
+        for i in 0..4 {
+            let id = w.rooms[r].seats[i].player
+            if id == 0 { continue }
+            let name = sql"SELECT coalesce(name,'Deleted player') FROM players WHERE id=$id".scalar<str>()?
+            start.seats[i].name = name.clone()
+            w.rooms[r].seats[i].name = move name
+        }
+        w.rooms[r].lines[0] = std.json.encode<Start>(start)
         // The last row may have been cut off; what follows starts on a row of its own.
         let id = w.rooms[w.rooms.len() - 1].id.clone()
         w.rows.push(Row { id: move id, text: "" })
@@ -291,7 +308,12 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
                     if got > 0 { net.conns[slot].heard = now }
                     texts.clear()
                     net.conns[slot].ws.feed(mut net.conns[slot].rx, mut net.conns[slot].tx, mut texts)
-                    for text in texts { if !net.conns[slot].dead && !net.conns[slot].shut { take(mut net, mut w, slot, text, now, mut st)? } }
+                    for text in texts {
+                        if net.conns[slot].dead || net.conns[slot].shut { break }
+                        take(mut net, mut w, slot, text, now, mut st)?
+                        // Retire this log before a pipelined rematch can reuse its room code.
+                        if w.results.len() > 0 { settle_out(mut net, mut w, dir, now, mut st)? }
+                    }
                     if net.conns[slot].ws.closing { net.conns[slot].shut = true }
                     settle_out(mut net, mut w, dir, now, mut st)?
                 }

@@ -25,7 +25,7 @@ pub fn Lineup.remove(mut q: Lineup, id: u64) {
 pub fn Lineup.join(mut q: Lineup, t: Ticket) -> Option<u64> {
     if q.find(t.player) is .Some(i) {
         let old = q.tickets[i].slot
-        if q.tickets[i].version == t.version {
+        if q.tickets[i].version == t.version && (old is .Some(_) || t.since < q.tickets[i].away + 30 * SECOND) {
             q.tickets[i].slot = t.slot
             q.tickets[i].name = t.name.clone()
             q.tickets[i].people = t.people.clone()

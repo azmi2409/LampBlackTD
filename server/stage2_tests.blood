@@ -6,20 +6,30 @@ test "numbered migrations preserve rows and a replay cannot overwrite a result" 
         migrate()?
         let _ = sql"INSERT INTO players(id,name,created_at,last_seen) VALUES(1,'Ash',100,100)".exec()?
         migrate()?
-        assert sql"SELECT count(*) FROM schema_migrations".scalar<i64>()? == 2
+        assert sql"SELECT count(*) FROM schema_migrations".scalar<i64>()? == 3
         let w = playing()
         w.rooms[0].seats[0].player = 1
         w.wall = 120
         assert w.hear(2, ask("out"), S, [])
+        w.wall = 124
         assert w.hear(1, In { k: "end", h: "ok", win: 1 }, S, [])
-        let a = w.results[0].clone()
-        save_result(a, 124)?
-        save_result(a, 125)?
+        let raw = ""
+        for row in w.rows { raw.push(row.text); raw.push("\n") }
+        assert pending_result(raw[0..raw.len() - 5]) is .None
+        let .Some(a) = pending_result(raw) else { assert false; return }
+        save_result(a)?
+        a.end = 125
+        save_result(a)?
         assert recorded(a.id)?
         assert sql"SELECT ended_at FROM matches WHERE winner=1".scalar<i64>()? == 124
         assert sql"SELECT count(*) FROM match_players".scalar<i64>()? == 4
         assert sql"SELECT left_at FROM match_players WHERE side=1 AND is_bot=0".scalar<i64>()? == 120
         assert sql"SELECT player_id FROM match_players WHERE seat=0".scalar<i64>()? == 1
+        assert sql"SELECT name FROM match_history WHERE seat=0".scalar<str>()? == "Ash"
+        let _ = sql"UPDATE players SET name=NULL,deleted_at=130 WHERE id=1".exec()?
+        assert sql"SELECT name FROM match_history WHERE seat=0".scalar<str>()? == "Deleted player"
+        assert sql"SELECT name FROM match_history WHERE seat=1".scalar<str>()? == "Computer"
+        assert sql"SELECT name FROM match_history WHERE seat=2".scalar<str>()? == "Guest"
     }
 }
 
@@ -50,6 +60,7 @@ test "queue waits for four, otherwise duels the first pair with equal empty seat
         let group = w.queue.pick(if size == 4 { S } else { 4 * S })
         w.start_group(group, std.rand.stream_bytes(23, 120).view_of())
         assert w.rooms[0].seats[0].player == 1 && w.rooms[0].seats[2].player == 2
+        assert !w.rows[1].text.contains("P1") && w.rooms[0].lines[0].contains("P1")
         assert w.rooms[0].seats[1].used == (size == 4) && w.rooms[0].seats[3].used == (size == 4)
         assert w.rooms[0].waves == 15 && w.rooms[0].on && w.queue.tickets.len() == size % 2
         if size == 3 { assert w.queue.tickets[0].player == 3 }

@@ -168,7 +168,10 @@ priv fn result(mut w: World, r: u64, status: str) {
         let left = if s.used && s.slot is .None && s.departed == 0 { w.wall } else { s.departed }
         seats.push(Participant { player: s.player, people: s.people.clone(), bot: !s.used, left })
     }
-    w.results.push(Outcome { id: w.rooms[r].game.clone(), room: w.rooms[r].id.clone(), version: w.rooms[r].v.clone(), mode: w.rooms[r].mode.clone(), waves: w.rooms[r].waves, winner: w.rooms[r].winner, status: status.clone(), start: w.rooms[r].started, seats: move seats })
+    let outcome = Outcome { id: w.rooms[r].game.clone(), room: w.rooms[r].id.clone(), version: w.rooms[r].v.clone(), mode: w.rooms[r].mode.clone(), waves: w.rooms[r].waves, winner: w.rooms[r].winner, status: status.clone(), start: w.rooms[r].started, end: w.wall, seats: move seats }
+    // A complete terminal row survives SIGKILL even if SQLite has not committed yet.
+    log(mut w, r, "result:${std.json.encode<Outcome>(outcome)}")
+    w.results.push(move outcome)
 }
 
 /// Closes a room. Its log goes too, unless the browsers disagreed.
@@ -211,9 +214,14 @@ priv fn begin(mut w: World, r: u64, dice: [u8]) {
     for s in w.rooms[r].seats { keys.push(s.key.clone()); players.push(s.player) }
     let kept = std.json.encode<Kept>(Kept { id: w.rooms[r].id.clone(), v: w.rooms[r].v.clone(), waves: w.rooms[r].waves, keys: move keys, players: move players, game: w.rooms[r].game.clone(), mode: w.rooms[r].mode.clone(), started: w.wall })
     log(mut w, r, kept)
-    let start = std.json.encode<Start>(Start { seed: seed(dice), waves: w.rooms[r].waves, seats: seats_of(w.rooms[r]) })
+    let start = Start { seed: seed(dice), waves: w.rooms[r].waves, seats: seats_of(w.rooms[r]) }
+    let text = std.json.encode<Start>(start)
     cards(mut w, r)
-    add(mut w, r, start)
+    // Account names can change or be deleted. Only IDs belong in the replay file.
+    for i in 0..4 { if w.rooms[r].seats[i].player != 0 { start.seats[i].name = "" } }
+    log(mut w, r, std.json.encode<Start>(start))
+    all(mut w, r, text)
+    w.rooms[r].lines.push(move text)
 }
 
 /// Compares one browser's fingerprint with the first one for the same wave.
@@ -275,8 +283,8 @@ pub fn World.handle(mut w: World, slot: u64, msg: In, now: u64, dice: [u8], who:
     if msg.k == "hi" { return true }
     if msg.k == "new" || msg.k == "join" || msg.k == "back" {
         if w.place(slot) is .Some(_) { return false }
-        if msg.k == "back" { return back(mut w, slot, msg, now, who, nonce) }
         if who.id != 0 && w.queue.find(who.id) is .Some(_) { no(mut w, slot, "busy"); return true }
+        if msg.k == "back" { return back(mut w, slot, msg, now, who, nonce) }
         if !word(msg.v, 24) || !name_ok(msg.name) || !word(msg.people, 12) { return false }
         if msg.k == "new" {
             let r = w.rooms.len()
@@ -434,6 +442,12 @@ pub fn upgrade_log(raw: str) -> str {
     let text = std.json.encode<Kept>(kept)
     text.push(raw[end..raw.len()])
     move text
+}
+
+pub fn pending_result(raw: str) -> Option<Outcome> {
+    let .Ok(at) = (try std.text.rfind(raw, "\nresult:")) else { return .None }
+    let outcome = std.json.decode<Outcome>(raw[at + 8..raw.len()].trim()) catch { std.json.Bad { .. } => return .None }
+    .Some(move outcome)
 }
 
 /// Rebuilds a running match from its log, as after a crash. False when the log is of no use.

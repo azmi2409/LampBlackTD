@@ -22,24 +22,30 @@ pub fn migrate() needs { sql.Db } fails { sql.Error } {
             player_id INTEGER REFERENCES players(id), people TEXT NOT NULL, is_bot INTEGER NOT NULL,
             left_at INTEGER, PRIMARY KEY(match_id, seat));
             CREATE INDEX player_history ON match_players(player_id, match_id)" },
+        sql.Migration { version: 3, name: "history", up: "CREATE VIEW match_history AS
+            SELECT mp.*, CASE WHEN mp.is_bot THEN 'Computer' WHEN mp.player_id IS NULL THEN 'Guest'
+            WHEN p.deleted_at IS NOT NULL THEN 'Deleted player' ELSE p.name END AS name
+            FROM match_players mp LEFT JOIN players p ON p.id=mp.player_id" },
     ])?
 }
 
 // No display names in history: deleted IDs cannot disclose old names.
+@derive(std.Json)
 pub struct Participant { pub player: u64, pub people: str, pub bot: bool, pub left: u64 }
+@derive(std.Json)
 pub struct Outcome {
     pub id: str, pub room: str, pub version: str, pub mode: str, pub waves: u64,
-    pub winner: i64, pub status: str, pub start: u64, pub seats: Vec<Participant>,
+    pub winner: i64, pub status: str, pub start: u64, pub end: u64, pub seats: Vec<Participant>,
 }
 
 pub fn recorded(id: str) -> bool needs { sql.Db } fails { sql.Error } {
     sql"SELECT count(*) FROM matches WHERE id=$id".scalar<i64>()? != 0
 }
 
-pub fn save_result(result: Outcome, at: u64) needs { sql.Db } fails { sql.Error } {
+pub fn save_result(result: Outcome) needs { sql.Db } fails { sql.Error } {
     let _ = sql.tx_write(|mut tx: sql.Tx| -> i64 {
         let win: Option<i64> = if result.status == "done" && result.winner >= -1 && result.winner <= 1 { .Some(result.winner) } else { .None }
-        let rows = tx.exec(sql"INSERT INTO matches(id,room,rules_version,mode,waves,winner,status,started_at,ended_at) VALUES(${result.id},${result.room},${result.version},${result.mode},${result.waves},$win,${result.status},${result.start},$at) ON CONFLICT(id) DO NOTHING")?
+        let rows = tx.exec(sql"INSERT INTO matches(id,room,rules_version,mode,waves,winner,status,started_at,ended_at) VALUES(${result.id},${result.room},${result.version},${result.mode},${result.waves},$win,${result.status},${result.start},${result.end}) ON CONFLICT(id) DO NOTHING")?
         if rows > 0 {
             for i in 0..result.seats.len() {
                 let s = result.seats[i].clone()
