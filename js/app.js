@@ -3,7 +3,6 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id), body = document.body.classList, get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
-  const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 
   /* ---- a new version ---- */
   const EVERY = 5 * 60000, UPDATED = 'lampblack-updated'; let mine = '', stale = false;
@@ -36,7 +35,7 @@
 
   /* ---- a line about installing: from the second visit, in the place of the start page's story, until it is closed or done ---- */
   const VISITS = 'lampblack-visits', CLOSED = 'lampblack-install-closed', visits = (+get(VISITS) || 0) + 1; set(VISITS, visits);
-  if (installed || visits < 2 || get(CLOSED)) return;
+  if (visits < 2 || get(CLOSED)) return; // an installed game needs no check of its own: it gets neither offer below, and a Mac window in full screen would look like one
   const row = document.createElement('p'); row.id = 'install'; row.className = 'lead'; const story = $('menu').querySelector('.lead'); story.before(row);
   const showing = v => { row.hidden = !v; story.hidden = v; }; showing(false);
   const offer = (say, button = '') => { row.innerHTML = `<span>${say}</span>${button}<button id="installX" aria-label="Hide this">✕</button>`; showing(true); $('installX').onclick = () => { set(CLOSED, 1); showing(false); }; };
