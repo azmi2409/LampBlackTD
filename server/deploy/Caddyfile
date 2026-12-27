@@ -9,6 +9,7 @@ play.example.com {
 		root * /srv/lampblack
 		header Cache-Control no-cache
 		header X-Robots-Tag noindex
+		header /js/sw.js Service-Worker-Allowed /
 		encode gzip
 		file_server
 	}

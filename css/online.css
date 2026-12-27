@@ -1,6 +1,6 @@
 /* Online play uses the match's own panels, tabs, cards and buttons. Their colors are at the top of style.css. */
-#online { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%; border-radius: 14px 14px 0 0; padding: 18px 18px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-#online .acts { position: sticky; bottom: 0; background: var(--foot); padding: 6px 0 max(16px, env(safe-area-inset-bottom, 0px)); }
+#online { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(92% - var(--st)); border-radius: 14px 14px 0 0; padding: 18px 18px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#online .acts { position: sticky; bottom: 0; background: var(--foot); padding: 6px 0 max(16px, var(--sb)); }
 #online label { display: grid; gap: 4px; font-weight: 700; } #online input { width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--tray); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 500 17px/1 Barlow, system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
 #online input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; } #online input::placeholder { color: #8d8076; }
 #makeB { width: 100%; margin: 12px 0 18px; }
@@ -14,10 +14,10 @@
 #roomKin, #roomLen { display: grid; gap: 6px; margin-bottom: 8px; } #roomKin { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
 #roomLen { grid-template-columns: 1fr 1fr; } #roomLen button { background: var(--card); box-shadow: var(--rim); padding: 9px; text-align: left; } #roomLen small { display: block; margin-top: 4px; font-weight: 500; color: var(--soft); } #roomLen [aria-checked=true] { background: var(--picked); box-shadow: var(--ring); opacity: 1; } #roomLen [aria-checked=true] small { color: inherit; }
 #online .link { min-height: 0; padding: 0; background: none; color: var(--lit); text-decoration: underline; text-underline-offset: 3px; font-size: inherit; text-align: left; }
-#wire { position: absolute; top: calc(68px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 1; margin: 0; padding: 7px 14px; border-radius: 12px; background: var(--ink); color: var(--night); font-weight: 700; font-size: 14px; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#wire { position: absolute; top: calc(68px + var(--st)); left: 50%; transform: translateX(-50%); z-index: 1; margin: 0; padding: 7px 14px; border-radius: 12px; background: var(--ink); color: var(--night); font-weight: 700; font-size: 14px; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 @media (min-width: 900px) and (min-height: 620px) { #online { left: 32px; right: auto; bottom: auto; top: 50%; transform: translateY(-50%); width: 440px; border-radius: 10px; max-height: calc(100% - 32px); padding: 26px 26px 0; } }
-@media (max-height: 520px) and (min-width: 560px) { #online { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 16px 0 0 16px; } }
-@media (max-width: 640px) { #wire { top: 112px; } }
+@media (max-height: 520px) and (min-width: 560px) { #online { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 16px 0 0 16px; padding-right: max(18px, var(--sr)); } }
+@media (max-width: 640px) { #wire { top: calc(112px + var(--st)); } }
 #online .eyebrow { display: block; margin-bottom: 4px; color: var(--soft); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 #online h2 { text-wrap: balance; }
 #online p { line-height: 1.45; text-wrap: pretty; }
@@ -57,5 +57,5 @@
 #online .bot-offer { border-left: 3px solid var(--lit); padding: 0 0 0 14px; margin: 18px 0 12px; }
 #online .bot-offer h3 { margin-bottom: 4px; }
 #online .bot-offer .plain { width: 100%; margin-top: 4px; }
-@media (max-width: 420px) { #online { max-height: calc(100% - 20px); padding-inline: 16px; } #online h2 { margin-top: 4px; } #online .rule { font-size: 13px; } }
+@media (max-width: 420px) { #online { max-height: calc(100% - 20px - var(--st)); padding-inline: 16px; } #online h2 { margin-top: 4px; } #online .rule { font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { #online button { transition: none; } }

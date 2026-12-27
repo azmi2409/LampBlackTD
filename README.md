@@ -85,6 +85,12 @@ Choose one path when upgrading a special fighter to level 3. The upgrade price i
 
 Siren Crank never attacks. Its pulse applies offensive shard effects to a nearby enemy. Leaf also heals nearby crew and Rock wards them. Overlapping speed bonuses use the strongest aura.
 
+## Install it
+
+Lampblack can sit on a home screen or a computer like an app and open full screen. In Chrome or Edge, choose **Install** (from the second visit the start page has a line for it). On an iPhone or iPad, open Share and choose **Add to Home Screen**. An app on an iPhone has its own empty storage, so bring a guest account over with its recovery code, and links to a private room open in Safari: type the code in the app instead.
+
+An installed game changes to a new version when it opens, when you come back to the start page, or when you press Play online. It never does so during a match. Once kept on the device, it opens without a connection too, and the tutorial works there.
+
 ## Run it locally
 
 There is no build step and nothing to install. In this folder, run:
@@ -107,6 +113,8 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/wet.js` the weather: shallow water, rain, splashes, oil and blood. It reads the match and never changes it.
 - `js/reel.js` the bosses' scenes: who stands where, where the camera is and when something lands. It never touches the match.
 - `js/light.js` how the picture is finished: reflections, fog, glow and the film curve.
+- `js/app.js` the game as an app: noticing a new version, the line about installing. `js/sw.js` is the service worker that keeps one whole version on the device. It compares `revision.txt`, which the deployment writes, so none of this happens on your own computer. It also needs the header `Service-Worker-Allowed: /` on `js/sw.js` (in `server/deploy/Caddyfile`). Without that header the browser refuses it, and only opening offline is lost.
+- `css/app/` the icons, the web app manifest and the picture that shows when someone shares the link. `favicon.svg` is a simpler lantern for 16 to 48 pixels, `icon.svg` the full one that the larger icons were made from. The maskable ones have more room around the lantern, because Android cuts them to its own shape. The whole folder can be copied to another page of the game.
 - `js/game.js` taps, panels, the tutorial (`LESSON`) and the loop. `Sim.solo` still runs the tutorial and the match behind the start page. `js/audio.js` plays the effects and makes the music. `js/boot.js` runs the loading screen: the library, the files in order, then the sounds.
 
 In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses `springhold-` names from the first version, so people keep their settings.
@@ -188,6 +196,7 @@ node tests/balance.js 8 normal normal
 - `tests/rules.js` the rules, exact replay, and packing a match's state.
 - `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
 - `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound files.
+- `tests/app.js` checks that the icons and the manifest are there and the right size, and plays the service worker through new versions, lost connections and half-finished downloads.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
 - `tests/online.js` the shared match: the rules' math, harmless names and moves, the view from every seat, and four seats with uneven lines and reloads that must stay equal. With a server's address it plays whole matches through it: `node tests/online.js ws://localhost:8123/ws 10`.
 - With Node 24 and a **local test server**, `node tests/online.js --queue ws://127.0.0.1:8123/ws 200 2` starts 200 queued matches with drops and reloads. See [server tests](server/README.md#tests) for the accelerated clock, crash tests and browser run.
