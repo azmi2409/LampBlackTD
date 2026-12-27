@@ -102,23 +102,25 @@
   }
 
   function build(scene) {
-    const canal = root.Surface.water(), flat = root.Surface.city(), W = { spin: [], rings: [], orbs: [], flags: [], solids: [], lamps: [] }, depth = root.Surface.plainDepth(), both = root.Surface.plainDepth(); both.side = T.DoubleSide;
+    const canal = root.Surface.water(), flat = root.Surface.city(), W = { spin: [], rings: [], orbs: [], flags: [], solids: [], lamps: [], beams: [] }, depth = root.Surface.plainDepth(), both = root.Surface.plainDepth(); both.side = T.DoubleSide;
     const solid = (m, casts) => { m.receiveShadow = true; m.castShadow = !!casts; m.layers.enable(1); if (casts) m.layers.enable(2); W.solids.push([m, depth]); return m; }; // layer 1 is what ambient occlusion and the fog see, layer 2 what the water mirrors
     const stand = b => split(b).map((q, i) => solid(meshOf(q, flat), i));
     // Sky: a shut-off sun behind miles of smoke
     const sky = new T.Mesh(new T.SphereGeometry(300, 24, 18), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 d; void main(){ vec3 v = normalize(d); float h = v.y;
-        vec3 up = mix(vec3(.56,.25,.16), vec3(.27,.14,.15), smoothstep(0.,.26,h)); up = mix(up, vec3(.085,.065,.085), smoothstep(.2,.85,h));
-        vec3 dn = mix(vec3(.54,.26,.16), vec3(.25,.20,.16), smoothstep(0.,.3,-h)); dn = mix(dn, vec3(.10,.11,.10), smoothstep(.3,.95,-h));
+      fragmentShader: `varying vec3 d;` + root.Surface.SMOKE + `void main(){ vec3 v = normalize(d); float h = v.y;
+        vec3 edge = pow(smoke(v), vec3(1. / 2.2)), up = mix(edge, vec3(.27,.14,.15), smoothstep(0.,.30,h)); 
+        vec2 q = v.xz / (h + .12); q *= 5.5; q += .5 * sin(q.yx * 1.1 + vec2(1.3, 0.)); float n = sin(q.x * 2.3 + q.y * 1.1) + sin(q.y * 2.9 - q.x * 1.3 + 2.) + .6 * sin(q.x * 5.1 + q.y * 3.7) + .4 * sin(q.y * 9.3 - q.x * 4.1); // high up the smoke is torn. You seldom see it, but the water does
+        up = mix(up, mix(vec3(.13,.115,.15), vec3(.60,.50,.49), smoothstep(-.4, 1.9, n)), smoothstep(.22,.55,h));
+        vec3 dn = mix(edge, vec3(.22,.16,.14), smoothstep(0.,.3,-h)); dn = mix(dn, vec3(.10,.11,.10), smoothstep(.3,.95,-h));
         float band = sin(v.y * 46. + sin(v.x * 5.) * 1.6) * .5 + .5; vec3 c = (h > 0. ? up : dn) * (1. - band * .12);
         float s = distance(v, normalize(vec3(.34,.26,-1.))); c += vec3(.85,.30,.12) * exp(-s * 5.5) * .55; c = mix(c, vec3(.07,.05,.06), smoothstep(.125,.12,s)); c += vec3(1.,.55,.28) * smoothstep(.012,.0,abs(s - .125)) * 1.9;
         gl_FragColor = vec4(c, 1.); }` }));
     sky.layers.enable(2); sky.renderOrder = -10; scene.add(sky); W.sky = sky;
 
     // Pools of light on the ground, added over the dark
-    const glows = [], fires = [], lights = [], air = (to, x, y, z, color, r, p) => to.push({ x, y, z, c: new T.Color(color).convertSRGBToLinear(), r, p }), pool = (x, y, z, color, r) => glows.push([x, y, z, new T.Color(color), r]);
+    const glows = [], fires = [], lights = [], air = (to, x, y, z, color, r, p, more) => to.push({ x, y, z, c: new T.Color(color).convertSRGBToLinear(), r, p, ...more }), pool = (x, y, z, color, r) => glows.push([x, y, z, new T.Color(color), r]);
     for (let team = 0; team < 2; team++) {
       const b = bag(), r = seeded(31 + team * 7), s = team ? -1 : 1, at = (x, y, z) => team ? [-x, y, 2 * MID - z] : [x, y, z];
       for (const side of [-1, 1]) {
@@ -127,13 +129,13 @@
         // Tollgate: two concrete pylons, a gantry with signal lights, a roller door onto the dark
         for (const e of [-1, 1]) { put(b, M.box(1.1, 4.3, 1.1), '#6d6461', at(X + e * 3.25, 2.1, Z0 - 0.7)); for (let i = 0; i < 4; i++) put(b, M.box(1.14, 0.3, 1.14), i % 2 ? '#b8324a' : '#c9bda0', at(X + e * 3.25, 0.5 + i * 0.3, Z0 - 0.7)); put(b, M.box(0.5, 0.5, 0.2), '#26232a', at(X + e * 2.0, 4.55, Z0 - 0.1)); put(b, M.sph(0.17, 8, 6), '#ff4a3a', at(X + e * 2.0, 4.55, Z0 + 0.02), null, null, 0, 1); }
         put(b, M.box(8.2, 0.9, 1.3), '#4b4544', at(X, 4.6, Z0 - 0.7)); put(b, M.box(8.5, 0.16, 1.6), '#6d6461', at(X, 5.12, Z0 - 0.7)); { const g = at(X, 0.1, Z0 + 1.2); pool(g[0], 0.09, g[2], '#ff3a28', 4.2); air(lights, g[0], 1.6, g[2] - s * 0.6, '#ff3a28', 7, 1.5); }
-        for (const e of [-1, 1]) { const g = at(X + e * 4.85, 0, Z0 - 0.35); put(b, M.cyl(0.4, 0.4, 0.95, 12), '#5c4c40', [g[0], 0.47, g[2]]); for (const y of [0.18, 0.5, 0.84]) put(b, M.cyl(0.43, 0.43, 0.05, 12), '#3d3a40', [g[0], y, g[2]]); put(b, M.cyl(0.35, 0.35, 0.03, 12), '#ff8a3c', [g[0], 0.95, g[2]], null, null, 0, 1); for (const k of [-0.22, 0, 0.22]) put(b, M.box(0.09, 0.14, 0.06), '#ff8a3c', [g[0] + k, 0.33, g[2] + s * (0.4 - Math.abs(k) * 0.28)], null, null, 0, 1); fires.push([g[0], 0.9, g[2], 0.85]); pool(g[0], 0.1, g[2], '#ff8436', 2.9); air(lights, g[0], 1.5, g[2], '#ff7a30', 5, 1.1); }
+        for (const e of [-1, 1]) { const g = at(X + e * 4.85, 0, Z0 - 0.35); put(b, M.cyl(0.4, 0.4, 0.95, 12), '#5c4c40', [g[0], 0.47, g[2]]); for (const y of [0.18, 0.5, 0.84]) put(b, M.cyl(0.43, 0.43, 0.05, 12), '#3d3a40', [g[0], y, g[2]]); put(b, M.cyl(0.35, 0.35, 0.03, 12), '#ff8a3c', [g[0], 0.95, g[2]], null, null, 0, 1); for (const k of [-0.22, 0, 0.22]) put(b, M.box(0.09, 0.14, 0.06), '#ff8a3c', [g[0] + k, 0.33, g[2] + s * (0.4 - Math.abs(k) * 0.28)], null, null, 0, 1); fires.push([g[0], 0.9, g[2], 0.85]); pool(g[0], 0.1, g[2], '#ff8436', 2.9); air(lights, g[0], 1.5, g[2], '#ff7a30', 6, 1.1, { fire: true }); }
         const door = new T.Mesh(new T.PlaneGeometry(5.5, 4.2), new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { t: { value: 0 }, hot: { value: 0 } },
           vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
           fragmentShader: `varying vec2 u; uniform float t, hot; void main(){ float open = hot * .82; float slat = step(.5, fract(u.y * 13.)); vec3 shut = mix(vec3(.17,.15,.16), vec3(.24,.21,.22), slat); float inside = step(u.y, open); float scan = smoothstep(.05, 0., abs(fract(u.y * 1.2 - t * .35) - .5)); 
             vec3 deep = vec3(.09,.02,.02) + vec3(.9,.16,.08) * (pow(1. - abs(u.x - .5) * 2., 2.) * .35 + scan * .6); vec3 c = mix(shut, deep, inside); c += vec3(1.9,.4,.2) * smoothstep(.05,0.,abs(u.y - open)) * hot; gl_FragColor = vec4(c, 1.); }` }));
         door.position.set(...at(X, 2.05, Z0 - 0.75)); if (team) door.rotation.y = Math.PI; door.layers.enable(1); door.layers.enable(2); W.solids.push([door, both]); scene.add(door); W.rings.push(door);
-        const siren = new T.Group(), sb = bag(); put(sb, M.cyl(0.3, 0.34, 0.4, 10), '#ff4a3a', [0, 0.2, 0], null, null, 0, 1); put(sb, M.box(1.5, 0.12, 0.12), '#ff9a7a', [0, 0.25, 0], null, null, 0, 1); siren.add(meshOf(sb, flat)); siren.position.set(...at(X, 5.2, Z0 - 0.7)); siren.children[0].layers.enable(2); scene.add(siren); W.spin.push([siren, 1.6 * side, 'y']);
+        const siren = new T.Group(), sb = bag(); put(sb, M.cyl(0.3, 0.34, 0.4, 10), '#ff4a3a', [0, 0.2, 0], null, null, 0, 1); put(sb, M.box(1.5, 0.12, 0.12), '#ff9a7a', [0, 0.25, 0], null, null, 0, 1); siren.add(meshOf(sb, flat)); siren.position.set(...at(X, 5.2, Z0 - 0.7)); siren.children[0].layers.enable(2); scene.add(siren); W.spin.push([siren, 1.6 * side, 'y']); { const g = siren.position, l = { beam: 26, turn: 0 }; air(lights, g.x, g.y + 0.25, g.z, '#ff3a28', 17, 6, l); W.beams.push([lights[lights.length - 1], 1.6 * side]); }
         // Catwalk to the lamp
         const v = new T.Vector3(), v2 = new T.Vector3(), lane = side < 0 ? 0 : 1;
         for (let i = 0; i < 15; i++) { const p = 0.1 + i * 0.0385; bridge(lane, p, 0, v); bridge(lane, p + 0.02, 0, v2); const a = Math.atan2(v2.x - v.x, v2.z - v.z); put(b, M.box(2.3, 0.1, 0.4), i % 2 ? '#6b5a4a' : '#5c4c40', at(v.x, v.y - 0.06, v.z), [0, a + (team ? Math.PI : 0), 0]); for (const e of [-1, 1]) { put(b, M.box(0.07, 0.6, 0.07), '#8f8679', at(v.x + Math.cos(a) * e * 1.14, v.y + 0.25, v.z - Math.sin(a) * e * 1.14)); put(b, M.box(0.05, 0.05, 0.5), '#8f8679', at(v.x + Math.cos(a) * e * 1.14, v.y + 0.55, v.z - Math.sin(a) * e * 1.14), [0, a + (team ? Math.PI : 0), 0]); } }
@@ -153,7 +155,7 @@
       const flame = new T.Mesh(M.lathe([[0.02, -0.75], [0.5, -0.5], [0.72, -0.08], [0.6, 0.32], [0.34, 0.75], [0.12, 1.2], [0.01, 1.55]], 14), new T.ShaderMaterial({ uniforms: { t: { value: 0 }, hurt: { value: 0 }, tint: { value: new T.Color(team ? '#ff9ac0' : '#d9f0a8') } },
         vertexShader: 'varying vec3 n, e; varying float y; uniform float t; void main(){ vec3 p = position; y = p.y; float lick = (p.y + .75) * .09; p.x += sin(t * 6. + p.y * 4.) * lick; p.z += cos(t * 5. + p.y * 3.) * lick; p.y *= 1. + sin(t * 8.) * .05; vec4 q = modelViewMatrix * vec4(p, 1.); n = normalize(normalMatrix * normal); e = normalize(-q.xyz); gl_Position = projectionMatrix * q; }',
         fragmentShader: 'varying vec3 n, e; varying float y; uniform vec3 tint; uniform float hurt; void main(){ float f = pow(abs(dot(normalize(n), normalize(e))), 1.4); vec3 c = mix(tint * 1.1, vec3(1.9,1.75,1.4), f); c = mix(c, vec3(2.,.5,.3), hurt * .7); gl_FragColor = vec4(c, 1.); }' }));
-      flame.position.set(cp[0], 3, cp[2]); flame.layers.enable(2); air(lights, cp[0], 3.2, cp[2], team ? '#ff7ab0' : '#c8e88a', 11, 1.8); scene.add(flame); W.orbs.push(flame); pool(cp[0], 0.12, cp[2], team ? '#ff7ab0' : '#c8e88a', 8.5);
+      flame.position.set(cp[0], 3, cp[2]); flame.layers.enable(2); air(lights, cp[0], 3.2, cp[2], team ? '#ff7ab0' : '#c8e88a', 12, 2.2, { cage: true }); scene.add(flame); W.orbs.push(flame); pool(cp[0], 0.12, cp[2], team ? '#ff7ab0' : '#c8e88a', 8.5);
     }
     // The rest of the city: dead towers, a few windows, smoke stacks
     const far = bag(), r = seeded(77);
@@ -170,7 +172,7 @@
     const gA = new T.InstancedBufferAttribute(new Float32Array(80 * 4), 4), gC = new T.InstancedBufferAttribute(new Float32Array(80 * 3), 3); gg.setAttribute('iA', gA); gg.setAttribute('iC', gC);
     const gm = new T.Mesh(gg, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: { value: 0 } },
       vertexShader: 'attribute vec4 iA; attribute vec3 iC; varying vec2 u; varying vec3 c; uniform float t; void main(){ u = uv * 2. - 1.; c = iC * (.9 + .1 * sin(t * 7. + iA.x * 3.)); gl_Position = projectionMatrix * viewMatrix * vec4(iA.xyz + position * iA.w, 1.); }',
-      fragmentShader: 'varying vec2 u; varying vec3 c; void main(){ float d = max(0., 1. - length(u)); gl_FragColor = vec4(c * d * d * .5, 1.); }' })); gm.frustumCulled = false; gm.renderOrder = 2; scene.add(gm);
+      fragmentShader: 'varying vec2 u; varying vec3 c; void main(){ float d = max(0., 1. - length(u)); gl_FragColor = vec4(c * d * d * .22, 1.); }' })); gm.frustumCulled = false; gm.renderOrder = 2; scene.add(gm);
     // Fires: one card each, all in one draw
     const fq = new T.PlaneGeometry(1, 1), fg = new T.InstancedBufferGeometry(), fA = new T.InstancedBufferAttribute(new Float32Array(40 * 4), 4); fg.index = fq.index; fg.setAttribute('position', fq.attributes.position); fg.setAttribute('uv', fq.attributes.uv); fg.setAttribute('iA', fA);
     const fm = new T.Mesh(fg, root.Surface.fire()); fm.frustumCulled = false; fm.renderOrder = 3; fm.layers.enable(2); scene.add(fm);
@@ -185,7 +187,7 @@
     };
     const m4 = new T.Matrix4(), q = new T.Quaternion(), pV = new T.Vector3(), sV = new T.Vector3();
     W.tick = (t, hot) => {
-      for (const [o, v, ax] of W.spin) o.rotation[ax] = t * v * (1 + hot * 2); gm.material.uniforms.t.value = t;
+      for (const [o, v, ax] of W.spin) o.rotation[ax] = t * v * (1 + hot * 2); for (const [l, v] of W.beams) { l.turn = t * v * (1 + hot * 2); l.p = 6 * (W.show ? 1 : 0.16); } gm.material.uniforms.t.value = t;
       for (const d of W.rings) { d.material.uniforms.t.value = t; d.material.uniforms.hot.value += (hot - d.material.uniforms.hot.value) * 0.06; }
       for (let i = 0; i < n; i++) { const c = W.cloud[i]; pV.set(((c[0] + t * 0.5 + 85) % 170) - 85, c[1], c[2]); sV.set(c[3] * 1.35, c[3] * 0.42, c[3]); m4.compose(pV, q, sV); clouds.setMatrixAt(i, m4); }
       clouds.instanceMatrix.needsUpdate = true;

@@ -106,7 +106,7 @@ Then open http://localhost:8000. The page loads Three.js r149 from jsDelivr (unp
 - `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
 - `js/wet.js` the weather: shallow water, rain, splashes, oil and blood. It reads the match and never changes it.
 - `js/reel.js` the bosses' scenes: who stands where, where the camera is and when something lands. It never touches the match.
-- `js/light.js` how the picture is finished: reflections, fog, glow and the film curve.
+- `js/light.js` how the picture is finished: reflections, light in the smoke, depth of field, glow and the film curve.
 - `js/game.js` taps, panels, the tutorial (`LESSON`) and the loop. `Sim.solo` still runs the tutorial and the match behind the start page. `js/audio.js` plays the effects and makes the music. `js/boot.js` runs the loading screen: the library, the files in order, then the sounds.
 
 In the code, `mills` are the oil pumps and `brass` is oil. Browser storage uses `springhold-` names from the first version, so people keep their settings.
@@ -120,18 +120,20 @@ The opening screen uses SVG artwork for the lantern and rooftops. At the start, 
 One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion darkens corners and the ground under things (`Occlusion` in `surface.js`).
 
 - **Subsurface scattering:** skin, cloth, wax and leaves let light sink in, so it spreads past the edge of the shadow (`SINK` in `surface.js`).
-- **Fresnel light:** edges of figures catch the burning sky or the cold smoke, and water turns into a mirror at low angles.
-- **Planar reflection:** the scene is drawn once more from below the roofs (`Mirror`), and the puddles and the canal look into it.
+- **Physically based light:** city, robots, fighters, pumps and water share one model (`PBR` and `SHADE` in `surface.js`). Colors are painted by eye and lit in linear numbers. The sun and the five nearest lamps use the GGX highlight, the sky is a blurred reflection scaled by a split-sum fit, and metal takes its color from what it reflects.
+- **Planar reflection:** the scene is drawn once more from below the roofs (`Mirror`), and the puddles, the pools and the canal look into it. The smoke high up is torn so there is something to see in them from above.
 - **Caustics:** two drifting copies of a net of light, bright where they agree, on the canal floor and in the deeper puddles.
 - **Robots:** bevelled plates, pistons, hoses and lenses, made of chipped paint, bare steel, polished rods or rubber (`robot` in `surface.js`). Legs bend at real knees and are driven by the ground covered, so feet stay where they are put down (`RIG` in `robots.js`).
 - **Fighters:** each body is modelled from soft shapes that melt together, then cut into a mesh when the game starts (`Clay` in `figures.js`), with shade baked into its folds. The arms are placed so both hands hold the tool, and stay on it through every blow. Skin, cloth, leather, metal, glass, wax and wood each take light their own way (`living` in `surface.js`).
 - **Ground:** each people has its own tiles, road and litter (`GROUND` in `world.js`): brick, mossy pavers, steel plates or old flagstones.
 - **Shallow water:** a stream crosses every road and a few pools lie between the tiles (`POOLS` in `wet.js`). One small depth map tells the shader where the water is and the feet when to splash. It is only for looks: nobody walks slower.
 - **Rain and spills:** the graphics chip moves every raindrop. Robots leak oil, fighters bleed in their people's color, and the rain washes the stains away after the fight.
-- **Volumetric fog:** each ray is walked in 18 steps, asking the shadow map where the sun gets in and adding the nearest eight lamps and fires (`Fog`).
+- **Volumetric light:** each ray is walked in 16 steps (`Fog`), asking the shadow map and the holes in the smoke (`gap` in `surface.js`) where the sun gets in, and adding the nearest eight lamps and fires. The same holes light the ground, so a shaft ends in its own patch of light. The siren over each gate turns a red beam.
+- **Atmospheric perspective:** the farther something is, the more smoke stands before it. Blue goes first, and the smoke glows toward the dead sun (`SMOKE` and `haze`). It replaces three.js's flat fog in every material, and the sky starts from the same colors.
+- **Depth of field:** the roof you play on is sharp, the street and the far roofs go soft (`Lens`). Boss scenes and the start page use a stronger lens. An upright phone skips it during play.
 - **Glow and tone:** fire and lamps are drawn brighter than white, bleed into their surroundings, and the ACES film curve brings it all back to the screen (`Film`).
 
-If a device falls behind, the game lowers the resolution first, then drops reflections, ambient occlusion, fog and shadows, one at a time. If that doesn't make it faster, they come back. A browser that can't draw light brighter than white gets the plain picture without reflections, fog, glow and film curve.
+If a device falls behind, the game lowers the resolution first, then drops depth of field, reflections, ambient occlusion with the lamplight on surfaces, fog and shadows, one at a time. If that doesn't make it faster, they come back. A browser that can't draw light brighter than white gets the plain picture without reflections, fog, depth of field, glow and film curve.
 
 ### Sound
 

@@ -421,7 +421,7 @@ window.startLampblack = ready => {
     requestAnimationFrame(frame); tick(Math.min(0.1, (now - lastT) / 1000 || 0.016));
     const ms = now - lastT; lastT = now; if (ms < 200 && !reel) govern(ms);
   }
-  // If the device falls behind, drop the resolution, then reflections, ambient occlusion, fog and shadows, one at a time.
+  // If the device falls behind, drop the resolution, then depth of field, reflections, ambient occlusion, fog and shadows, one at a time.
   // If none of that made it faster, the drawing was not what held it up, so everything comes back.
   let pace = 16, from = null;
   function govern(ms) {
