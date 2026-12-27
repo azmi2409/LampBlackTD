@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Lampblack</title>
+<link rel="icon" type="image/svg+xml" href="css/lantern.svg">
 <meta name="claude:search" content="Lampblack is a dark, dystopian 3D lane defense game played in the browser. You lead one of four peoples of a ruined city (orcs, elves, humans or undead), place fighters on a rooftop, watch them hold off 15 or 25 waves of robots, pump oil for income and send raiders at two computer rivals, with a computer ally beside you. Smoky red sky, concrete, lamplight. Also: tower defense, auto battler, income wars, 2v2. Earlier name: Springhold.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,13 +14,9 @@
 </head>
 <body class="menu loading">
 <div id="load">
-  <svg id="lantern" viewBox="0 0 120 150" aria-hidden="true">
-    <defs><radialGradient id="halo"><stop offset="0" stop-color="#f3ffc4" stop-opacity=".9"/><stop offset=".35" stop-color="#d7ea9c" stop-opacity=".32"/><stop offset="1" stop-color="#d7ea9c" stop-opacity="0"/></radialGradient></defs>
-    <circle class="halo" cx="60" cy="88" r="60" fill="url(#halo)"/>
-    <path class="cage" d="M60 6v14M46 34q14-16 28 0M34 46h52l-6-12H40zM38 46l-5 72h54l-5-72M28 118h64v12H28zM60 46v14"/>
-    <g class="flame"><path d="M62 60c1 13 17 21 17 37a19 17 0 0 1-38 0c0-9 5-13 8-20 2 4 3 6 6 7 3-7 7-14 7-24z"/><path class="heart" d="M61 88c1 6 8 9 8 16a9 9 0 0 1-18 0c0-6 8-9 10-16z"/></g>
-  </svg>
+  <div id="lantern" aria-hidden="true"><img src="css/lantern.svg" alt="" fetchpriority="high"></div>
   <p id="loadName">Lampblack</p>
+  <p class="subtitle">Rooftop defense</p>
   <div id="loadFoot">
   <div id="loadBar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
   <p id="loadSay" aria-live="polite">Loading</p>
@@ -58,7 +55,11 @@
 <section id="dock" aria-label="Spend your oil">
   <div id="tabs">
     <div id="purse" title="Oil now, and what each wave pays you"><b id="oil">0</b><span id="income">+0 a wave</span></div>
-    <div class="seg" role="tablist"><button role="tab" data-t="fight" aria-selected="true">Fighters</button><button role="tab" data-t="mill">Pumps</button><button role="tab" data-t="raid">Raiders</button></div>
+    <div class="seg" role="tablist" aria-label="Spend oil">
+      <button role="tab" data-t="fight" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Zm0 4v12q-5-3-5-7V8Z" fill-rule="evenodd"/></svg>Fighters</button>
+      <button role="tab" data-t="mill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7 19 2l3 6-3 1-2-3L3 11ZM9 11l5-1 4 11H5Zm3 2-2 5h4ZM3 12v6H1v-6Zm16-2h2v7h-2Z" fill-rule="evenodd"/></svg>Pumps</button>
+      <button role="tab" data-t="raid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 4 10 6 10-6v5l-10 6L2 9Zm0 8 10 6 10-6v4l-10 6-10-6Z"/></svg>Raiders</button>
+    </div>
     <button id="go">Start wave</button>
   </div>
   <p id="tell" class="unseen" aria-live="polite"></p>
@@ -73,7 +74,7 @@
 <button id="hear" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="wv" d="M14.5 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12"/></svg><span>Sound on</span></button>
 
 <main id="menu" class="sheet" inert>
-  <h1>Lampblack</h1>
+  <h1><img src="css/lantern.svg" alt="">Lampblack</h1>
   <p class="lead">The Tally ran the city until it woke up and switched off the sun. Now orcs, elves, humans and undead are at war with its robots for the last lamps.</p>
   <div id="kin" role="radiogroup" aria-label="Your people"></div>
   <p id="kinSay"></p>
