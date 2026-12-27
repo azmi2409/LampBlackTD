@@ -24,7 +24,7 @@
   const pack = S => JSON.parse(JSON.stringify(S, (k, v) => k === 'events' ? undefined : v));
 
   // A friend's name goes into the page, so only letters, digits and a few signs stay.
-  const plain = name => String(name == null ? '' : name).normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() || 'Player';
+  const plain = name => Array.from(String(name == null ? '' : name).normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim()).slice(0, 16).join('').trim() || 'Player';
 
   // Computer players take the empty seats. Both teams are dealt the same peoples, so a duel has two equal allies.
   const BOTS = ['Juno', 'Orrin', 'Vesper'];

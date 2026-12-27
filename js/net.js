@@ -1,48 +1,141 @@
-/* Lampblack online: the connection. It keeps your seat in one room, feeds the shared match, and comes back by itself after a drop or a reload.
-   No page code in here, so the tests run it as it is. */
+/* Lampblack online transport. Browser and Node 24 use the same WebCrypto and WebSocket APIs. */
 (function (root) {
   'use strict';
   const Match = root.Match || require('./match.js');
-  const QUIET = 12000;  // the server speaks at least every 5 seconds; silent for this long, the line is dead
-  const time = () => Date.now();
+  const QUIET = 12000, time = () => Date.now(), utf8 = s => new TextEncoder().encode(s);
+  const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  const bytes = s => Uint8Array.from(s.match(/../g), b => parseInt(b, 16));
+  const seedOK = s => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
+  const identityOK = a => a && Number.isSafeInteger(a.id) && a.id > 0 && seedOK(a.key);
+  async function signer(seed) {
+    const key = await root.crypto.subtle.importKey('pkcs8', bytes('302e020100300506032b657004220420' + seed), 'Ed25519', true, ['sign']);
+    const jwk = await root.crypto.subtle.exportKey('jwk', key);
+    const raw = atob(jwk.x.replace(/-/g, '+').replace(/_/g, '/'));
+    return { key, publicKey: hex(Uint8Array.from(raw, c => c.charCodeAt(0))) };
+  }
+  async function proof(seed, k, nonce) {
+    const s = await signer(seed);
+    return { publicKey: s.publicKey, proof: hex(new Uint8Array(await root.crypto.subtle.sign('Ed25519', s.key, utf8('lampblack:' + k + ':' + nonce)))) };
+  }
+  async function backProof(key, nonce) {
+    const hash = await root.crypto.subtle.digest('SHA-256', utf8(key));
+    const secret = await root.crypto.subtle.importKey('raw', hash, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return hex(new Uint8Array(await root.crypto.subtle.sign('HMAC', secret, utf8('lampblack:back:' + nonce))));
+  }
 
   class Net {
-    /* keep: { get(), set(value) } remembers the seat across a reload.
-       on: { card, begin, end, no, lost, back, refused, renamed } are called when something happens. */
-    constructor(url, keep, on) { this.url = url; this.keep = keep || { get: () => null, set() { } }; this.on = on || {}; this.ws = null; this.card = null; this.match = null; this.here = [true, true, true, true]; this.live = false; this.gone = true; this.tries = 0; this.sent = 0; this.heard = 0; this.timer = null; this.pulse = null; }
+    /* keep: {get(), set(seat)}; identity is optional and does not open a connection. */
+    constructor(url, keep, on, identity) {
+      this.url = url; this.keep = keep || { get: () => null, set() {} }; this.on = on || {};
+      this.identity = identityOK(identity) ? { id: identity.id, key: identity.key } : null;
+      this.ws = this.card = this.match = this.seat = null; this.here = [true, true, true, true];
+      this.live = false; this.gone = true; this.tries = 0; this.sent = this.heard = 0;
+      this.timer = this.pulse = null; this.queued = false; this.nonce = null; this.authenticated = false;
+    }
     tell(what, ...v) { if (this.on[what]) this.on[what](...v); }
     get waiting() { return !this.gone && !this.live; }
-
     make(me) { this.open({ k: 'new', v: Match.VERSION, ...me }); }
     join(room, me) { this.open({ k: 'join', v: Match.VERSION, room, ...me }); }
-    // After a reload: the seat, and the match as it stood when the last wave ended.
+    register(name) {
+      if (typeof name !== 'string' || !/^[\p{L}\p{N}_-]{3,16}$/u.test(name.normalize('NFC'))) { this.tell('no', 'name'); return Promise.resolve(false); }
+      this.operation = { k: 'register', name: name.normalize('NFC') }; this.activate(); return this.flush();
+    }
+    auth(identity) {
+      if (!identityOK(identity)) { this.tell('no', 'invalid'); return Promise.resolve(false); }
+      this.identity = { id: identity.id, key: identity.key }; this.wantAuth = true; this.authenticated = false; this.activate(); return this.flush();
+    }
+    async recover(code) {
+      const normal = typeof code === 'string' ? code.toUpperCase().replace(/[\s-]/g, '') : '';
+      if (!/^[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{20}$/.test(normal)) { this.tell('no', 'invalid'); return false; }
+      try {
+        const key = hex(new Uint8Array(await root.crypto.subtle.digest('SHA-256', utf8('lampblack:recovery:' + normal))));
+        this.operation = { k: 'recover', key }; this.activate(); return this.flush();
+      } catch (e) { this.tell('no', 'crypto'); return false; }
+    }
+    deleteAccount() {
+      if (!this.identity) { this.tell('no', 'invalid'); return Promise.resolve(false); }
+      this.operation = { k: 'delete' }; this.activate(); return this.flush();
+    }
+    queue(people) { this.people = people; this.queued = true; this.queueSent = false; this.activate(); this.flush(); }
+    cancel() {
+      this.queued = false; this.queueSent = false;
+      if (!this.authenticated || !this.ws || this.ws.readyState !== 1) { this.leave(); this.tell('cancelled'); return; }
+      this.cancelling = true; this.say({ k: 'cancel' });
+    }
+    acceptBots() { return this.say({ k: 'acceptBots' }); }
+    waitMore() { return this.say({ k: 'wait' }); }
     resume() {
-      const k = this.keep.get(); if (!k || !k.room || !k.key || k.v !== Match.VERSION) { if (k) this.keep.set(null); return false; }
-      this.seat = k; if (k.match) { try { this.match = this.fresh(k.you); this.match.load(k.match); this.match.fast = true; } catch (e) { this.match = null; } }
+      const k = this.keep.get();
+      if (!k || !k.room || !k.key || k.v !== Match.VERSION || (k.mode === 'queue' && !this.identity)) { if (k) this.keep.set(null); return false; }
+      this.seat = k;
+      if (k.match) { try { this.match = this.fresh(k.you); this.match.load(k.match); this.match.fast = true; } catch (e) { this.match = null; } }
       this.open(null); return true;
     }
-    open(first) { this.gone = false; this.first = first; this.connect(); clearInterval(this.pulse); this.pulse = setInterval(() => { if (this.ws && time() - this.heard > QUIET) this.drop(this.ws); }, 2000); }
+    activate() { if (this.gone) this.open(null); }
+    open(first) {
+      const previous = this.ws; this.ws = null; if (previous) try { previous.close(); } catch (e) {}
+      this.gone = false; this.live = this.finished = false; this.first = first; this.connect(); clearInterval(this.pulse);
+      this.pulse = setInterval(() => { if (this.ws && time() - this.heard > QUIET) this.drop(this.ws); }, 2000);
+    }
     connect() {
-      clearTimeout(this.timer); let ws; this.heard = time();
-      try { ws = this.ws = new WebSocket(this.url); } catch (e) { return this.drop(null); }
-      ws.onopen = () => { if (ws !== this.ws) return; if (this.first) this.say(this.first); else this.say({ k: 'back', v: Match.VERSION, room: this.seat.room, key: this.seat.key, n: this.match ? this.match.lines : 0 }); };
-      ws.onmessage = e => { if (ws === this.ws) { this.heard = time(); let m; try { m = JSON.parse(e.data); } catch (x) { return; } this.take(m); if (time() - this.sent > 5000) this.say({ k: 'hi' }); } };
+      clearTimeout(this.timer); this.heard = time(); this.nonce = null; this.authenticated = false; this.authSent = false; this.backSent = false; this.queueSent = false;
+      let ws; try { ws = this.ws = new root.WebSocket(this.url); } catch (e) { return this.drop(null); }
+      ws.onopen = () => { if (ws === this.ws && this.first) this.say(this.first); };
+      ws.onmessage = e => {
+        if (ws !== this.ws) return; this.heard = time(); let m;
+        try { m = JSON.parse(e.data); } catch (x) { return; }
+        this.take(m); if (time() - this.sent > 5000) this.say({ k: 'hi' });
+      };
       ws.onclose = ws.onerror = () => this.drop(ws);
     }
-    // Back on screen after a while: don't wait for the pulse to notice a dead line.
+    async flush() {
+      if (this.signing || !this.ws || this.ws.readyState !== 1 || this.gone || this.first) return false;
+      const ws = this.ws, op = this.operation; let m, nonce;
+      try {
+        if (op && op.k === 'register') { this.operation = null; this.nonce = null; this.uncertain = true; return this.say({ k: 'register', name: op.name }); }
+        const needsAccount = this.queued || (this.seat && this.seat.mode === 'queue') || (op && op.k === 'delete') || this.wantAuth;
+        const k = op && op.k === 'recover' ? 'recover' : this.identity && needsAccount && !this.authenticated ? 'auth' : op && op.k === 'delete' ? 'delete' : this.seat && !this.backSent ? 'back' : null;
+        if (k) {
+          if (!this.nonce || (k === 'auth' && this.authSent)) return false;
+          nonce = this.nonce; this.nonce = null; this.signing = true;
+          if (k === 'back') m = { k, room: this.seat.room, v: Match.VERSION, n: this.match ? this.match.lines : 0, proof: await backProof(this.seat.key, nonce) };
+          else m = { k, ...(k === 'recover' ? {} : { id: this.identity.id }), ...await proof(k === 'recover' ? op.key : this.identity.key, k, nonce) };
+          if (ws !== this.ws || this.gone) return false;
+          if (k === 'recover' || k === 'delete') { this.operation = null; this.uncertain = true; }
+          if (k === 'auth') this.authSent = true;
+          if (k === 'back') this.backSent = true;
+          return this.say(m);
+        }
+        if (this.queued && this.authenticated && !this.queueSent && !this.seat) { this.queueSent = true; return this.say({ k: 'queue', v: Match.VERSION, people: this.people }); }
+        return false;
+      } catch (e) { if (ws === this.ws) { this.leave(); this.tell('no', 'crypto'); } return false; }
+      finally { this.signing = false; if (nonce && this.nonce && ws === this.ws && !this.gone) queueMicrotask(() => this.flush()); }
+    }
     check() { if (this.ws && time() - this.heard > QUIET / 2) this.drop(this.ws); }
     drop(ws) {
-      if (ws !== this.ws) return; this.ws = null; if (ws) try { ws.close(); } catch (e) { }
-      if (this.gone) return; const was = this.live; this.live = false; if (was) this.tell('lost');
-      if (this.first && ++this.tries > 3) { this.leave(); return this.tell('no', 'away'); } // never got in at all
+      if (ws !== this.ws) return; this.ws = null; if (ws) try { ws.close(); } catch (e) {}
+      if (this.gone) return;
+      const was = this.live; this.live = false; if (was || this.queued) this.tell('lost');
+      // A successful register/recovery may already have rotated credentials. Never repeat it after a lost reply.
+      if (this.uncertain) { this.uncertain = false; this.operation = null; this.leave(); this.tell('no', 'uncertain'); return; }
+      if (this.cancelling) { this.leave(); this.tell('cancelled'); return; }
+      if (this.finished) { this.gone = true; clearTimeout(this.timer); clearInterval(this.pulse); return; }
+      if (this.first && ++this.tries > 3) { this.leave(); this.tell('no', 'away'); return; }
       this.timer = setTimeout(() => this.connect(), Math.min(4000, 300 * 1.6 ** Math.min(8, this.tries++)));
     }
-    say(m) { if (this.ws && this.ws.readyState === 1) { this.sent = time(); this.ws.send(JSON.stringify(m)); return true; } return false; }
-    leave() { this.say({ k: 'out' }); this.gone = true; this.live = false; clearTimeout(this.timer); clearInterval(this.pulse); const ws = this.ws; this.ws = null; if (ws) try { ws.close(); } catch (e) { } this.match = this.card = this.seat = null; this.first = null; this.tries = 0; this.keep.set(null); }
-
+    say(m) {
+      if (!this.ws || this.ws.readyState !== 1) return false;
+      try { this.sent = time(); this.ws.send(JSON.stringify(m)); return true; } catch (e) { this.drop(this.ws); return false; }
+    }
+    leave(notify = true) {
+      this.gone = true; this.live = false; if (notify) this.say({ k: this.queued && !this.card ? 'cancel' : 'out' });
+      clearTimeout(this.timer); clearInterval(this.pulse); const ws = this.ws; this.ws = null; if (ws) try { ws.close(); } catch (e) {}
+      this.match = this.card = this.seat = this.first = this.operation = null; this.tries = 0; this.queued = this.queueSent = this.uncertain = this.authenticated = this.wantAuth = this.cancelling = false; this.keep.set(null);
+    }
     fresh(you) {
       return new Match(you, {
-        move: s => this.say({ k: 'cmd', s }), print: (w, h) => this.say({ k: 'fp', w, h }), end: h => { this.last = h; this.say({ k: 'end', h }); },
+        move: s => this.say({ k: 'cmd', s }), print: (w, h) => this.say({ k: 'fp', w, h }),
+        end: (h, win) => { this.last = { h, win }; this.say({ k: 'end', h, win }); },
         save: match => { if (this.seat) this.remember({ match }); }, refused: why => this.tell('refused', why), renamed: (a, b) => this.tell('renamed', a, b)
       });
     }
@@ -51,18 +144,33 @@
     take(m) {
       const up = () => { const was = this.live; this.live = true; this.tries = 0; this.first = null; if (!was) this.tell('back'); };
       switch (m.k) {
-        case 'room': this.card = m; if (!this.seat || this.seat.key !== m.key || this.seat.you !== m.you) this.remember({ room: m.id, key: m.key, you: m.you, v: Match.VERSION, match: null }); if (!m.on) { this.match = null; if (this.seat.match) this.remember({ match: null }); up(); } this.tell('card', m); break;
-        case 'start': this.match = this.fresh(this.card.you); this.match.line(m); this.last = null; up(); this.begin(); break;
+        case 'challenge': if (seedOK(m.nonce)) { this.nonce = m.nonce; this.flush(); } break;
+        case 'credentials':
+          if (!identityOK(m)) { this.leave(); this.tell('no', 'invalid'); break; }
+          this.identity = { id: m.id, key: m.key }; this.uncertain = false; this.authenticated = true; this.authSent = false; this.operation = null;
+          this.tell('credentials', m); this.flush(); break;
+        case 'account': this.authenticated = true; this.authSent = this.wantAuth = false; this.uncertain = false; this.tell('account', m); this.flush(); break;
+        case 'waiting': this.queued = true; this.queueSent = true; up(); this.tell('waiting', m); break;
+        case 'cancelled': this.queued = this.queueSent = this.cancelling = false; this.tell('cancelled'); break;
+        case 'deleted': this.identity = null; this.uncertain = false; this.leave(); this.tell('deleted'); break;
+        case 'room': {
+          const old = this.seat, sameRoom = old && old.room === m.id, same = sameRoom && old.you === m.you;
+          this.card = m; this.queued = false; this.first = null;
+          if (!same) { this.seat = null; this.remember({ room: m.id, key: m.key || (sameRoom ? old.key : ''), you: m.you, mode: m.mode || 'private', v: Match.VERSION, match: null }); }
+          else if (m.key) this.remember({ key: m.key });
+          if (!m.on) { this.match = null; if (this.seat.match) this.remember({ match: null }); up(); }
+          this.tell('card', m); break;
+        }
+        case 'start': if (this.card) { this.match = this.fresh(this.card.you); this.match.line(m); this.last = null; up(); this.begin(); } break;
         case 'cmd': case 'bot': case 'back': if (this.match) this.match.line(m); break;
         case 't': if (this.match) this.match.clock(m.t); break;
-        case 'now': if (this.match) { this.match.clock(m.t); const lost = this.match.settle(); if (this.last) this.say({ k: 'end', h: this.last }); up(); this.begin(); if (lost) this.tell('refused', 'Your last move didn\'t get through.'); } break;
+        case 'now': if (this.match) { this.match.clock(m.t); const lost = this.match.settle(); if (this.last) this.say({ k: 'end', ...this.last }); up(); this.begin(); if (lost) this.tell('refused', 'Your last move didn\'t get through.'); } break;
         case 'who': this.here = m.here; break;
-        case 'done': case 'split': this.over = this.match; this.tell('end', m.k); break;
-        case 'no': { const why = m.why === 'gone' && !this.first ? 'ended' : m.why; this.leave(); this.tell('no', why); break; }
+        case 'done': case 'split': this.over = this.match; if (this.card && this.card.mode === 'queue') { this.finished = true; this.keep.set(null); this.seat = null; } this.tell('end', m.k); break;
+        case 'no': { const why = m.why === 'gone' && !this.first ? 'ended' : m.why; this.uncertain = false; this.leave(false); this.tell('no', why); break; }
       }
     }
-    // A move of yours. While the line is down nothing is sent, so nothing is shown either.
-    send(cmd) { return this.live && this.ws && this.ws.readyState === 1 ? this.match.send(cmd) : { ok: false, why: 'Reconnecting. Try again in a moment.' }; }
+    send(cmd) { return this.live && this.match && this.ws && this.ws.readyState === 1 ? this.match.send(cmd) : { ok: false, why: 'Reconnecting. Try again in a moment.' }; }
   }
   root.Net = Net;
   if (typeof module !== 'undefined') module.exports = Net;

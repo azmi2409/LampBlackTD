@@ -1,4 +1,8 @@
 // node tests/online.js [server] [matches] [at once] [seed] [waves] [how readily people leave, 1 is seldom]
+// node tests/online.js --queue ws://127.0.0.1:8123/ws [matches=200] [at once=1] [seed=1] [accounts.json]
+// Queue mode: real Net + four humans/match; compare wave/final hashes and absolute winners, drop/reload seats, require exactly matches done.
+// Reuse private accounts.json (chmod 600) on subsequent runs against same local DB. Missing accounts register at <=10/min; no limiter bypass.
+// Queue waves are server policy, not overridden. For fast local runs start Linux binary: ./lampblack 8123 /tmp/lampblack-queue '*' 30000 own 5
 // Without a server: checks the rules' math and the shared match in one process, with a small stand-in that only orders and times the moves.
 // With one (ws://localhost:8123/ws): plays whole matches through it. Two to four people each, who lose the line, reload the page or leave at random.
 const assert = require('assert'), Sim = require('../js/sim.js'), AI = require('../js/ai.js'), Match = require('../js/match.js'), Net = require('../js/net.js');
@@ -15,7 +19,7 @@ function alone() {
   // 0. The rules use only math that every browser rounds the same way: no powers, no hypot, no sines, no clock and no chance of their own.
   for (const [name, text] of [['sim.js', Sim.text], ['ai.js', AI.text]]) { const code = text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), odd = code.match(/\*\*|Math\.(?!(?:abs|sqrt|min|max|round|floor|ceil|imul|sign|trunc)\b)\w+|\bDate\b|\bperformance\b|toLocale\w*/); assert(!odd, `${name} uses ${odd}, which browsers may work out differently. Online matches need the same result everywhere; see "Online matches" in the README.`); }
   // 1. Names and moves from elsewhere are harmless.
-  assert.equal(Match.plain('<img src=x onerror=alert(1)>'), 'img srcx onerr'); assert.equal(Match.plain('  \u0000 '), 'Player'); assert.equal(Match.plain('Dewi  Ayu'), 'Dewi Ayu');
+  assert.equal(Match.plain('<img src=x onerror=alert(1)>'), 'img srcx onerror'); assert.equal(Match.plain('  \u0000 '), 'Player'); assert.equal(Match.plain('Dewi  Ayu'), 'Dewi Ayu');
   for (const bad of [null, 7, 'x', [], {}, { k: 'raid', target: '__proto__', type: 'bat' }, { k: 'raid', target: 'map', type: 'bat' }, { k: 'build', type: 'constructor', c: 0, r: 0 }, { k: 'build', type: 'gun', c: 1.5, r: 9 }, { k: 'up', at: { 0: 1 } }, { k: 'sell' }, { k: 'boss', element: {} }, { k: 'shard', type: 'gun', element: '__proto__' }]) {
     const S = Sim.solo(3, 'normal'), was = Match.print(S), c = Match.clean(bad); assert(!Sim.command(S, 0, c.at ? { ...c, id: -1 } : c).ok, JSON.stringify(bad)); assert.equal(Match.print(S), was);
   }
@@ -54,7 +58,7 @@ async function played() {
       const q = { i, store: null, ended: false }, keep = { get: () => q.store && JSON.parse(q.store), set: v => { q.store = v && JSON.stringify(v); } }, done = () => { if (!q.ended) { q.ended = true; clearInterval(q.beat); q.net.gone || q.net.leave(); if (!--left) finish(); } };
       const on = { card: c => { code = c.id; q.card = c; }, no: why => { q.why = why; if (why !== 'ended') console.log('turned away:', why); done(); }, refused: () => { out.refused++; }, begin: m => {
         if (m.watched) return; m.watched = true; const { print, end } = m.out, see = (k, h) => { (prints[k] = prints[k] || new Set()).add(h); out.checks++; if (prints[k].size > 1) out.unequal++; };
-        m.out.print = (w, h) => { see(w, h); print(w, h); }; m.out.end = (h, win) => { see('end', h); if (!prints.won) { prints.won = 1; out.wins[win + 1]++; } end(h); };
+        m.out.print = (w, h) => { see(w, h); print(w, h); }; m.out.end = (h, win) => { see('end', h); if (!prints.won) { prints.won = 1; out.wins[win + 1]++; } end(h, win); };
         const line = m.line.bind(m); m.line = l => { if (l.k === 'bot' && q.i === 0) out.away++; line(l); };
       }, end: k => { if (k === 'split') out.stopped++; done(); } };
       q.join = () => { q.net = new Net(url, keep, on); }; q.join();
@@ -76,4 +80,13 @@ async function played() {
   const lane = async () => { while (next < +count) { await play(next++); if (out.matches % 10 === 0) console.error(JSON.stringify(out)); } };
   await Promise.all(Array.from({ length: +wide }, lane)); out.minutes = +((Date.now() - t0) / 6e4).toFixed(1); console.log(JSON.stringify(out)); process.exit(out.unequal || out.stopped || out.unfinished ? 1 : 0);
 }
-if (url) played(); else alone();
+if (url === '--help') {
+  console.log('node tests/online.js [ws://127.0.0.1:8123/ws] [matches=10] [at once=4] [seed=1] [waves=15] [leavers=1]\nnode tests/online.js --queue ws://127.0.0.1:8123/ws [matches=200] [at once=1] [seed=1] [accounts.json]\nQueue: local only, 4 reusable accounts/concurrent match, automatic paced registration; private account file must stay with its server DB. Exact done count, hashes, winners, drops and reloads checked. No account/room limiter bypass.');
+} else if (url === '--queue') {
+  (async () => {
+    const Q = require('./queue.js'), [, , , server = 'ws://127.0.0.1:8123/ws', total = 200, concurrent = 1, seed = 1, filename] = process.argv;
+    Q.localURL(server); const count = Q.positive(total, 'matches'), wide = Q.positive(concurrent, 'at once'), secrets = new Set(), wires = [];
+    const accounts = await Q.accountsFor(server, 4 * Math.min(count, wide), filename, secrets, wires);
+    const { stats } = await Q.runQueue({ url: server, count, wide, seed: Number(seed), accounts, secrets, wires }); console.log(JSON.stringify(stats));
+  })().catch(e => { console.error(e.message); process.exitCode = 1; });
+} else if (url) played(); else alone();

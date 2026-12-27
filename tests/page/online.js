@@ -7,10 +7,10 @@ if(!process.send){
   const bad=[],ok=(n,v)=>{console.log(v?'ok':'FAIL',n);if(!v)bad.push(n)},until=async(c,js,ms=20000,...a)=>{const end=Date.now()+ms;while(Date.now()<end){if(await c.ask(js,...a))return true;await wait(60)}return false};
   (async()=>{
     const A=make('phone',390,780);ok('the phone opens',await until(A,()=>!$('friends').hidden));await A.ask(()=>snap('menu'));
-    await A.ask(()=>{click($('friends'));$('myName').value='Dewi <b>';$('myName').dispatchEvent(new w.Event('input',{bubbles:true}));snap('join');click($('makeB'))});
+    await A.ask(()=>{click($('friends'));$('roomName').value='Dewi <b>';$('roomName').dispatchEvent(new w.Event('input',{bubbles:true}));snap('join');click($('makeB'))});
     ok('a room opens with a code',await until(A,()=>!!$('roomId')));const code=await A.ask(()=>$('roomId').textContent);ok('five letters, and nobody to start with yet',/^[A-Z2-9]{5}$/.test(code)&&await A.ask(()=>$('goB').disabled&&/Waiting for a friend/.test($('goB').textContent)));
     const X=make('desk',1280,800,{ROOM:'ZZZZZ'});ok('a link opens the join screen',await until(X,()=>$('roomCode')&&$('roomCode').value==='ZZZZZ'));await X.ask(()=>click($('joinB')));ok('a wrong code says so',await until(X,()=>/No room has that code/.test($('online').textContent)));
-    await X.ask(c=>{$('roomCode').value=c.toLowerCase();$('roomCode').dispatchEvent(new w.Event('input',{bubbles:true}));$('myName').value='Raka';$('myName').dispatchEvent(new w.Event('input',{bubbles:true}));click($('joinB'))},code);
+    await X.ask(c=>{$('roomCode').value=c.toLowerCase();$('roomCode').dispatchEvent(new w.Event('input',{bubbles:true}));$('roomName').value='Raka';$('roomName').dispatchEvent(new w.Event('input',{bubbles:true}));click($('joinB'))},code);
     ok('the friend is in, across from the host',await until(X,()=>!!$('roomId')&&/Dewi b/.test(d.querySelectorAll('.sides section')[1].textContent)));ok('names can\'t carry page code',await X.ask(()=>!$('online').querySelector('.sides b b')));
     ok('only the host can start',await X.ask(()=>$('goB').disabled&&/Waiting for Dewi b to start/.test($('goB').textContent)));
     await X.ask(()=>click($('online').querySelectorAll('[data-sit]')[1]));ok('the friend can cross to the other side',await until(A,()=>/Raka/.test(d.querySelectorAll('.sides section')[0].textContent)));await X.ask(()=>click($('online').querySelector('[data-sit="2"]')));await until(A,()=>/Raka/.test(d.querySelectorAll('.sides section')[1].textContent));

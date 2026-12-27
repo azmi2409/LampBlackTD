@@ -1,5 +1,5 @@
-/* Playing with friends: the room, and one line about the connection during a match. */
-#online { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%; border-radius: 20px 20px 0 0; padding: 18px 18px 0; }
+/* Online play uses the same cream sheet, stencil titles and lamp colors as the game. */
+#online { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%; border-radius: 20px 20px 0 0; padding: 18px 18px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 #online .acts { position: sticky; bottom: 0; background: var(--cream); padding: 6px 0 max(16px, env(safe-area-inset-bottom, 0px)); }
 #online label { display: grid; gap: 4px; font-weight: 700; } #online input { width: 100%; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--cream2); color: var(--ink); font: 500 17px/1 Barlow, system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
 #online input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; } #online input::placeholder { color: #8d8076; }
@@ -19,3 +19,32 @@
 @media (min-width: 900px) and (min-height: 620px) { #online { left: 32px; right: auto; bottom: auto; top: 50%; transform: translateY(-50%); width: 440px; border-radius: 24px; max-height: calc(100% - 32px); padding: 26px 26px 0; } }
 @media (max-height: 520px) and (min-width: 560px) { #online { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 20px 0 0 20px; } }
 @media (max-width: 640px) { #wire { top: 112px; } }
+#online .eyebrow { display: block; margin-bottom: 4px; color: var(--soft); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+#online h2 { text-wrap: balance; }
+#online p { line-height: 1.45; text-wrap: pretty; }
+#online button, #online summary { min-height: 44px; }
+#online button:focus-visible, #online summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+#online button:active:not(:disabled) { transform: translateY(1px); }
+#registerForm, #recoverForm { display: grid; gap: 10px; }
+#registerB, #queueB, #credentialsDoneB, #acceptBotsB { width: 100%; }
+#queueB { margin: 12px 0 16px; }
+#online .account-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 6px 0 14px; }
+#online .account-line span { min-width: 0; overflow-wrap: anywhere; }
+#queueKin { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; background: var(--cream2); border-radius: 12px; padding: 3px; }
+#queueKin button { background: none; padding: 0 4px; font-size: 14px; }
+#queueKin [aria-checked=true] { background: var(--ink); color: var(--night); }
+#privateRooms { border-top: 1px solid var(--line); padding-top: 4px; margin-top: 12px; }
+#privateRooms summary { display: list-item; padding: 12px 0; font-weight: 700; cursor: pointer; }
+#privateRooms #makeB { margin: 8px 0 12px; }
+#online #recoveryCode { display: block; padding: 18px 12px; border: 2px solid var(--lit); border-radius: 12px; background: var(--cream2); font: 700 clamp(15px, 4vw, 20px)/1.5 ui-monospace, monospace; text-align: center; letter-spacing: .02em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+#recoverForm { margin-top: 20px; }
+#recoverCode { font-size: 15px !important; font-family: ui-monospace, monospace !important; }
+#online .danger { background: var(--ink); color: var(--cream); width: 100%; }
+#online .waiting-clock { display: flex; align-items: baseline; gap: 14px; border-block: 1px solid var(--line); padding: 20px 0; margin: 16px 0; }
+#waitTime { font: 400 58px/1 'Saira Stencil One', Impact, sans-serif; font-variant-numeric: tabular-nums; color: var(--lit); }
+#online .waiting-clock span { color: var(--soft); font-size: 14px; }
+#online .bot-offer { border-left: 3px solid var(--lit); padding: 0 0 0 14px; margin: 18px 0 12px; }
+#online .bot-offer h3 { margin-bottom: 4px; }
+#online .bot-offer .plain { width: 100%; margin-top: 4px; }
+@media (max-width: 420px) { #online { max-height: calc(100% - 20px); padding-inline: 16px; } #online h2 { margin-top: 4px; } #online .rule { font-size: 13px; } }
+@media (prefers-reduced-motion: reduce) { #online button { transition: none; } }
