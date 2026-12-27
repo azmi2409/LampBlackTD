@@ -1,0 +1,15 @@
+[Unit]
+Description=Checked online backup of Lampblack SQLite
+After=lampblack.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/lampblack/sqlite-backup.sh backup
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/backups/lampblack
+RestrictAddressFamilies=AF_UNIX

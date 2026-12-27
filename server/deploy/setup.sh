@@ -31,26 +31,35 @@ points=$(getent ahostsv4 "$SITE" | awk 'NR == 1 { print $1 }')
 if command -v cloud-init > /dev/null; then cloud-init status --wait > /dev/null || true; fi
 apt() { apt-get -yq -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold "$@"; }
 apt update
-apt install git curl ca-certificates
+apt install git curl ca-certificates clang lld sqlite3
 
 # Building takes about 650 MB of memory, which a 1 GB machine only has with some swap.
 if [ ! -f /swapfile ]; then fallocate -l 1G /swapfile; chmod 600 /swapfile; mkswap /swapfile; swapon /swapfile; echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
 
-rm -rf /opt/lampblack-src
-git clone -q --depth 1 --branch "$BRANCH" "$REPO" /opt/lampblack-src
-cd /opt/lampblack-src
+# Build away from the running binary and its state. Failed downloads/tests leave both intact.
+source_dir=$(mktemp -d /opt/lampblack-src.XXXXXX)
+trap 'rm -rf -- "$source_dir"' EXIT
+trap 'exit 1' HUP INT TERM
+git clone -q --depth 1 --branch "$BRANCH" "$REPO" "$source_dir"
+cd "$source_dir"
 
-# Our Caddyfile goes in before Caddy does: then Caddy never starts with another one, and a second run knows the machine is ours.
+if [ ! -x /root/.blood/bin/blood ]; then
+  mkdir "$source_dir/installer"
+  (cd "$source_dir/installer" && curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/v0.0.23/tools/install/install.sh && sh install.sh --version 0.0.23)
+fi
+export BLOOD_TOOLCHAIN=0.0.23 BLOOD_TOOLCHAIN_AUTO=1
+mkdir -p /opt/lampblack
+(cd server && /root/.blood/bin/blood pkg fetch && /root/.blood/bin/blood test && /root/.blood/bin/blood build -o /opt/lampblack/new)
+
+# Snapshot the previous database before publishing an upgrade. Stage 1 logs stay untouched.
+install -d -m 700 /var/backups/lampblack
+install -m 700 server/deploy/sqlite-backup.sh /opt/lampblack/sqlite-backup.sh
+if [ -f /var/lib/lampblack/lampblack.db ]; then /opt/lampblack/sqlite-backup.sh backup; fi
+
+# Caddy never starts with its stock site, and a second run knows the machine is ours.
 mkdir -p /etc/caddy
 sed "s/play\.example\.com/$SITE/" server/deploy/Caddyfile > "$CADDY"
 apt install caddy
-
-if [ ! -x /root/.blood/bin/blood ]; then
-  (cd "$(mktemp -d)" && curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh --version 0.0.23)
-fi
-mkdir -p /opt/lampblack
-(cd server && /root/.blood/bin/blood test && /root/.blood/bin/blood build -o /opt/lampblack/new)
-mv /opt/lampblack/new /opt/lampblack/lampblack
 
 # The game's page, with this machine as its match server. The game's own site isn't touched.
 grep -q "const HOME = '" js/online.js || { echo "js/online.js has no HOME to fill in." >&2; exit 1; }
@@ -62,10 +71,15 @@ chmod -R a+rX /srv/lampblack.new
 rm -rf /srv/lampblack
 mv /srv/lampblack.new /srv/lampblack
 
+# Never replace /var/lib/lampblack: stage 1 match logs and the new database survive upgrades.
+install -m 644 server/deploy/lampblack-backup.service server/deploy/lampblack-backup.timer /etc/systemd/system/
 sed "s/play\.example\.com/$SITE/" server/deploy/lampblack.service > /etc/systemd/system/lampblack.service
+chmod 755 /opt/lampblack/new
+mv /opt/lampblack/new /opt/lampblack/lampblack
 systemctl daemon-reload
 systemctl enable -q lampblack caddy
 systemctl restart lampblack
+systemctl enable -q --now lampblack-backup.timer
 systemctl reload-or-restart caddy
 
 sleep 2
