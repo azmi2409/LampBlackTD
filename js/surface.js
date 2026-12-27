@@ -266,8 +266,9 @@
           vec2 a = texture2D(tWater, w.xz * .17 + time * vec2(.012, .02)).rg + texture2D(tWater, w.zx * .31 - time * vec2(.021, .009)).rg - 1.; vec3 n = normalize(vec3(a.x * .34, 1., a.y * .34)), v = normalize(cameraPosition - w);
           float f = .55 + .45 * pow(1. - max(0., dot(n, v)), 5.); vec3 sky = mix(vec3(.030,.026,.034), vec3(.20,.05,.022), pow(1. - max(0., v.y), 2.));
           vec3 seen = mix(sky, pow(texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + a * vec2(.022, .036)).rgb, vec3(2.2)), mirrorOn);
+          seen /= 1. + 14. * min(seen.r, min(seen.g, seen.b)); // the gray sky is dimmed, fires and lamps are not
           float spark = pow(max(0., dot(n, normalize(v + vec3(.53,.73,.43)))), 320.) * 3.;
-          vec3 c = pow(seen * f * 1.7 + vec3(.0020,.0095,.0088) + vec3(1.,.72,.45) * spark, vec3(1. / 2.2)); gl_FragColor = vec4(c, min(1., .22 + f));
+          vec3 c = pow(seen * vec3(.62,1.08,.98) * f * 1.6 + vec3(.0030,.0270,.0195) * (.6 + 1.2 * pow(texture2D(tWater, w.xz * .11 + a * .1).b, 2.)) + vec3(1.,.72,.45) * spark, vec3(1. / 2.2)); gl_FragColor = vec4(c, min(1., .22 + f));
         }` });
   }
   // Fire: upright cards that turn to the camera. Noise climbs through a flame shape; the core is far brighter than white, so it glows.

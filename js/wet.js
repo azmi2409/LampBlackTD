@@ -49,9 +49,10 @@
           vec3 n = normalize(vec3(a.x * .34, 1., a.y * .34)), v = normalize(cameraPosition - w), body = l.z < .5 ? tint[0] : l.z < 1.5 ? tint[1] : l.z < 2.5 ? tint[2] : tint[3];
           float f = .55 + .45 * pow(1. - max(0., dot(n, v)), 5.); vec3 sky = mix(vec3(.032,.028,.036), vec3(.22,.06,.028), pow(1. - max(0., n.y * v.y), 2.));
           vec3 seen = mix(sky, pow(texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + a * vec2(.020, .034)).rgb, vec3(2.2)), mirrorOn);
+          seen /= 1. + 14. * min(seen.r, min(seen.g, seen.b)); // the gray sky is dimmed, fires and lamps are not
           vec2 c = w.xz + a * .3; float net = min(texture2D(tWater, c * .26 + time * vec2(.017, .011)).b, texture2D(tWater, c.yx * .33 - time * vec2(.013, .019)).b);
           float in_ = smoothstep(.10, .30, d), glint = pow(max(0., dot(n, normalize(v + vec3(.53, .73, .43)))), 240.), lap = smoothstep(.10, .20, d) * smoothstep(.42, .24, d) * (.45 + a.x * 1.6);
-          vec3 col = seen * f * 2.1 + pow(body * (1.4 + d * 1.0), vec3(2.2)) * (1. - f) + (vec3(.02) + body) * 2.4 * net * net * (1. - .5 * in_ * d) * (1. - f) + vec3(1., .72, .45) * glint * 2.4 + vec3(.12, .13, .13) * max(0., lap) * .5 + vec3(.22, .28, .32) * max(0., a.x + a.y) * .16;
+          vec3 col = seen * mix(vec3(1.), .35 + 1.3 * body / max(body.r, max(body.g, body.b)), .7) * f * 1.9 + pow(body * (2.0 + d * 1.2), vec3(2.2)) * (1. - .6 * f) + (vec3(.02) + body) * 2.4 * net * net * (1. - .5 * in_ * d) * (1. - f) + vec3(1., .72, .45) * glint * 2.4 + vec3(.12, .13, .13) * max(0., lap) * .5 + vec3(.22, .28, .32) * max(0., a.x + a.y) * .16;
           float thick = mix(.30, .52 + .34 * d + f * .5, in_); gl_FragColor = vec4(pow(col, vec3(1. / 2.2)) * in_, min(1., thick) * smoothstep(.015, .10, d)); // the rim is only a dark, wet edge
         }` }));
     mesh.frustumCulled = false; mesh.renderOrder = -3; scene.add(mesh);

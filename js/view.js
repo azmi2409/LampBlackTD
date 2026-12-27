@@ -178,7 +178,7 @@
     draw(S, dt, alpha, ui) {
       this.t += dt; const t = this.t, look = this.look, v = new T.Vector3(), m4 = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), sc = new T.Vector3();
       if (this.wetTurn !== this.world.water.turn) { this.wetTurn = this.world.water.turn; this.wet.clear(); }
-      const battle = S.phase === 'battle'; this.world.tick(t, ui && ui.reel || battle && S.queue.length ? 1 : 0);
+      const battle = S.phase === 'battle'; this.world.show = !!(ui && (ui.title || ui.reel)); this.world.tick(t, ui && ui.reel || battle && S.queue.length ? 1 : 0);
       for (const k in this.kinds) this.kinds[k].n = 0;
       let sh = 0, hp = 0, pad = 0, arrows = 0, shields = 0; const seen = new Set(), laneElements = [S_.waveElement(S, 0), S_.waveElement(S, 1), S_.waveElement(S, 2), S_.waveElement(S, 3)];
       const add = (name, p, yaw, s, anim, tint, lv, clock) => {

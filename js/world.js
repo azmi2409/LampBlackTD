@@ -187,7 +187,7 @@
     };
     const m4 = new T.Matrix4(), q = new T.Quaternion(), pV = new T.Vector3(), sV = new T.Vector3();
     W.tick = (t, hot) => {
-      for (const [o, v, ax] of W.spin) o.rotation[ax] = t * v * (1 + hot * 2); for (const [l, v] of W.beams) l.turn = t * v * (1 + hot * 2); gm.material.uniforms.t.value = t;
+      for (const [o, v, ax] of W.spin) o.rotation[ax] = t * v * (1 + hot * 2); for (const [l, v] of W.beams) { l.turn = t * v * (1 + hot * 2); l.p = 6 * (W.show ? 1 : 0.16); } gm.material.uniforms.t.value = t;
       for (const d of W.rings) { d.material.uniforms.t.value = t; d.material.uniforms.hot.value += (hot - d.material.uniforms.hot.value) * 0.06; }
       for (let i = 0; i < n; i++) { const c = W.cloud[i]; pV.set(((c[0] + t * 0.5 + 85) % 170) - 85, c[1], c[2]); sV.set(c[3] * 1.35, c[3] * 0.42, c[3]); m4.compose(pV, q, sV); clouds.setMatrixAt(i, m4); }
       clouds.instanceMatrix.needsUpdate = true;
