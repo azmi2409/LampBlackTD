@@ -147,7 +147,13 @@ Sound is on by default. Browsers keep a page silent until someone presses someth
 
 ### Online matches
 
-Two to four friends can share a match from a room code. Computer players take the empty seats. The code is here, but the button **With friends** only shows once `HOME` in `js/online.js` holds a match server's address, or when you open the game from your own computer or network.
+Open **With friends** to play online. The button appears when `HOME` in `js/online.js` holds a match server's address, or when you open the game from your own computer or network.
+
+- **Private room:** no account needed. Give your room name, open a room and send its link or five-character code. Two to four friends can play, with computers in empty seats. The host chooses Quick or Full.
+- **Find a match:** create a guest account with a unique name (3–16 letters, digits, `_` or `-`, ignoring case). Choose your people and join the unranked Quick queue. Four people play 2v2. After a three-second window, the first two otherwise duel with equal computer allies. After 45 seconds alone you can play computers or keep waiting. One place per account; reload or reconnect within 30 seconds to keep it. No ratings or leaderboard.
+- **Account:** copy the recovery code when it appears. Your browser remembers a sign-in key, not the code. On a new device, use **Have a recovery code?** and save the replacement. This signs out the old device. Without the key or code, there is no password reset. Deletion removes the account name and credentials; previous results stay under **Deleted player**.
+
+Account operations need Web Crypto with Ed25519 on HTTPS or localhost. Never send a recovery code to another player.
 
 The server ([`server/`](server/README.md), written in Blood) knows nothing about the rules. It puts everyone's moves in one order and gives each a time a little ahead. Every browser runs `sim.js` and `ai.js` on that same list, so all of them work out the same match. After each wave they compare a fingerprint of it.
 
@@ -173,6 +179,7 @@ node tests/balance.js 8 normal normal
 - `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound files.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.
 - `tests/online.js` the shared match: the rules' math, harmless names and moves, the view from every seat, and four seats with uneven lines and reloads that must stay equal. With a server's address it plays whole matches through it: `node tests/online.js ws://localhost:8123/ws 10`.
+- With Node 24 and a **local test server**, `node tests/online.js --queue ws://127.0.0.1:8123/ws 200 2` starts 200 queued matches with drops and reloads. See [server tests](server/README.md#tests) for the accelerated clock, crash tests and browser run.
 - `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard|all] [seed offset] [kiln|glass|night|due|all]` plays full matches. `node tests/balance.js 20 normal all 0 all` runs 20 per people per difficulty. Add `--quick` for 15 waves or `--json` for match times, shard, element and path counts, and team wins by first boss outcome. Sudden-death times include the last build. Set `CFG.EQUALIZE` to `false` in `js/sim.js` to compare keeping the lead.
 
 `tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. `tests/page/online.js` has a phone page and a computer page play together through a match server on this computer. It needs packages, and a display such as Xvfb on Linux:

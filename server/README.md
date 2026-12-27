@@ -6,11 +6,14 @@ Written in [Blood](https://github.com/anomalyco/blood) 0.0.23. It opens rooms, s
 - `ws.blood` the server side of one WebSocket connection, which Blood doesn't have yet.
 - `main.blood` the loop that owns every socket, and the logs.
 
-There are no accounts and no database yet. Each running match has one log file with the names players typed, a secret key for each seat, and the moves. It is deleted when the match ends. If browsers ever work out different matches, that match stops and its log is kept as `*.split`, to find out why.
+Guest accounts are optional for private rooms and required for the unranked Quick queue. Keep the data folder private. `lampblack.db` uses Blood's `sql.sqlite` adapter over `bsqlite`, WAL and `synchronous=FULL`. `sql.migrate` records numbered, checksummed migrations. `players` holds case-folded unique names and credential verifiers. `matches` holds one outcome per random match ID, not per reusable room code. `match_players` records sides, seats, players, computer seats and departures. Display deleted IDs as **Deleted player**; never use a name as an ID.
+
+A running match has a log with seat verifiers, starting names and ordered moves. On restart the server upgrades old seat keys in place, resumes active matches and ignores already committed results. It commits a match and all four seat rows together before retiring the log and sending `done`. A disagreement stops the match and keeps the log as `*.split`. A draw is `-1`; `NULL` means no agreed winner. Results come from browsers, not an authoritative game simulation. No ranking uses them.
 
 ## Run it
 
 ```
+blood pkg fetch
 blood test
 blood build -o lampblack
 ./lampblack 8123 data
@@ -27,18 +30,48 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 | From the browser | |
 |---|---|
 | `new`, `join` | open a room, or enter one with its code, with a name, a people and the version of the rules |
-| `back` | return to a seat with its key, and get every line since number `n` |
+| `register`, `auth`, `recover`, `delete` | register with `name`; otherwise send `publicKey`, `proof` and (except recovery) `id` |
+| `queue`, `cancel`, `acceptBots`, `wait` | queue with `v` and `people`, leave, accept the 45-second offer or keep waiting |
+| `back` | send `room`, `v`, `n` and a challenge proof to receive missed lines; queue seats also authenticate the account |
 | `sit`, `kin`, `len`, `go`, `out` | change seat, people or length, start, leave |
 | `cmd` | a move, passed on as it is |
-| `fp`, `end` | a fingerprint of the match after a wave, or at the end |
+| `fp`, `end` | wave or final fingerprint `h`; `end` includes absolute winning side `win`, not the player's mirrored view |
 
 | From the server | |
 |---|---|
-| `room` | the room as you see it, with your seat's key |
+| `challenge` | fresh 32-byte `nonce` in lowercase hex |
+| `credentials` | one-time private delivery of `id`, `name`, `key`, `recovery` on registration or recovery |
+| `account`, `deleted` | authenticated identity or confirmed deletion |
+| `waiting`, `cancelled` | elapsed `seconds` and `offer`, or search cancellation |
+| `room` | room, `mode` and seat, including the secret only when issuing it |
 | `start`, `cmd`, `bot`, `back` | the numbered lines of the match, the same for everyone |
 | `t` | the match's clock, four times a second |
 | `now`, `who` | you have every line; who is connected |
 | `done`, `split`, `no` | the match ended, the browsers disagreed, or the answer is no and why |
+
+Sign `lampblack:ACTION:NONCE` as UTF-8 with Ed25519. Public keys and signatures use lowercase hex. The account seed is 256 random bits. The recovery seed is SHA-256 of `lampblack:recovery:` and 20 uppercase Crockford Base32 characters without separators (100 random bits). Only hashes of the hex public keys enter SQLite. A successful recovery invalidates both old credentials and sessions. Seat proofs use HMAC-SHA256 of `lampblack:back:NONCE` keyed by SHA-256 of the original seat token. Legacy running rooms accept old clients during upgrade. Do not log frames or publish the data folder.
+
+The queue groups by rules version. Four connected clients start immediately, otherwise the first pair duels after three seconds. A disconnected queue place waits 30 seconds but cannot be matched. A second tab takes over the same place. In-memory per-address limits per minute: 10 registrations, 30 private rooms, five recovery attempts. Only loopback may supply `X-Real-IP`; Caddy replaces it with the peer address. No IPs go into SQLite.
+
+## Tests
+
+Run `blood test` in `server/`, `npm test` from the project root. For stress runs, use a disposable server and Node 24. `TICK_MS=1` accelerates the server clock without changing game rules. Never expose a test server publicly.
+
+```
+server/lampblack 8123 /tmp/lampblack-test '*' 30000 own 1
+# In a second terminal, from the project root:
+node tests/online.js --queue ws://127.0.0.1:8123/ws 200 2
+node tests/durability.js "$PWD/server/lampblack" 50 1
+sh server/deploy/backup_test.sh
+```
+
+The Linux durability test starts its own isolated server, checks confirmed accounts and results after SIGKILL, and scans logs, SQLite files and non-issuance frames. For real browser testing, install Playwright, Google Chrome, Playwright Firefox and `three@0.149.0` locally. Run `node tests/browser-queue.js ws://127.0.0.1:8123/ws` with a separate local server. Screenshots go to a private temporary folder.
+
+## Administration and backups
+
+Run the binary as the service user with access to its state, for example `lampblack admin /var/lib/lampblack rename 42 NewName`, `lampblack admin /var/lib/lampblack block 42` or `lampblack admin /var/lib/lampblack unblock 42`. Blocking also disconnects current sessions on the next heartbeat. No remote admin endpoint.
+
+`lampblack-backup.timer` makes a daily online SQLite snapshot under `/var/backups/lampblack`, retained seven days. For a manual copy, run `sudo /opt/lampblack/sqlite-backup.sh backup`. Keep backups private: they contain account verifiers and may predate a deletion. To restore, stop the service, keep the original state separately and run `sudo /opt/lampblack/sqlite-backup.sh restore SNAPSHOT_DIR EMPTY_DATA_DIR` into a new physical directory, not a symlink. Verify the reported counts, restore service ownership, then start with that directory as state. Snapshots contain the database, not in-progress match logs.
 
 ## Put it online
 
@@ -55,4 +88,4 @@ It stops before it changes anything if the machine already serves something else
 
 To give the game's own site the button, set `HOME` in `js/online.js` to `wss://play.example.com/ws`.
 
-It has been run whole with stand-ins for the machine's services, not on a real machine yet.
+An upgrade builds and tests before replacing the binary. It snapshots an existing database and leaves the state directory in place, including running stage 1 logs.
