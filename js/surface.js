@@ -105,7 +105,7 @@
   // after three.js has added up the sun: hollows, the sky's reflection, the lamps. floor: how dark a hollow may get
   const SHADE = (floor = 0) => `
     float ao = ${floor.toFixed(2)} + ${(1 - floor).toFixed(2)} * mix(1., texture2D(tAO, gl_FragCoord.xy / aoRes).r, aoOn), nv = max(.001, dot(geometry.normal, geometry.viewDir)); vec3 iN = (vec4(geometry.normal, 0.) * viewMatrix).xyz, iV = (vec4(geometry.viewDir, 0.) * viewMatrix).xyz;
-    reflectedLight.indirectDiffuse *= ao * ao; vec3 wp = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz; float through = lampOn > .5 ? .84 + .46 * gap(wp, time) : 1.; reflectedLight.directDiffuse *= mix(1., ao, .35) * through; reflectedLight.directSpecular *= ao * through;
+    reflectedLight.indirectDiffuse *= ao * ao; vec3 wp = cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz; float through = lampOn > .5 ? .78 + .62 * gap(wp, time) : 1.; reflectedLight.directDiffuse *= mix(1., ao, .35) * through; reflectedLight.directSpecular *= ao * through;
     float hole = clamp(pow(nv + ao, exp2(-16. * material.roughness - 1.)) - 1. + ao, 0., 1.);
     reflectedLight.indirectSpecular = around(reflect(-iV, iN), material.roughness) * envBRDF(material.specularColor, material.roughness, nv) * hole;
     if (lampOn > .5) { float a2 = max(.0025, material.roughness * material.roughness); a2 *= a2;
@@ -133,7 +133,7 @@
           vec3 no = normalize(vNo); vec2 q = facet(no); float flatUp = step(.9, no.y);
           vec4 g = texture2D(tGrit, q * .21), m = texture2D(tStreak, q * vec2(.42, .55)), far = texture2D(tGrit, q * .037 + .31), s = mix(g, m, max(0., vMat.y));
           float metal = max(0., vMat.y), calm = max(0., -vMat.y), stain = mix(far.a, g.a, .25), wet = smoothstep(.53, .60, far.a + (g.a - .5) * .25) * flatUp * (1. - metal);
-          sN = (s.xy * 2. - 1.) * mix(1., .25, wet) * mix(1., .6, calm) * smoothstep(110., 30., vViewPosition.z); sR = mix(s.b, .2, wet); sF = metal;
+          sN = (s.xy * 2. - 1.) * mix(1., .25, wet) * mix(1., .6, calm) * smoothstep(110., 30., vViewPosition.z); sR = mix(s.b * mix(1., .74, flatUp), .16, wet); sF = metal; // rain leaves a film on whatever faces up
           float bay = abs(abs(vPo.z + 26.) - 25.6), canal = step(abs(vPo.x), 1.5) * step(bay, 11.9) * smoothstep(-.12, -.2, vPo.y) * step(-1.7, vPo.y);
           sW = vec3(wet * (1. - calm * .55), flatUp * (1. - metal) * smoothstep(.40, .60, stain) * (1. - calm * .6), canal); diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.75,.95,.92), vec3(.30,.62,.60), clamp(-vPo.y / 1.3, 0., 1.)), canal);
           diffuseColor.rgb *= mix(1., mix(.62 + s.a * .72, .78 + s.a * .38, calm) * mix(.78 + stain * .4, .88 + stain * .2, calm) * mix(1., mix(.66, .80, calm), wet), 1. - vMat.x);` + LINEAR)
@@ -263,7 +263,7 @@
       fragmentShader: `varying vec3 w; uniform sampler2D tWater, tMirror; uniform float mirrorOn, time; uniform vec2 aoRes;
         void main() {
           vec2 a = texture2D(tWater, w.xz * .17 + time * vec2(.012, .02)).rg + texture2D(tWater, w.zx * .31 - time * vec2(.021, .009)).rg - 1.; vec3 n = normalize(vec3(a.x * .34, 1., a.y * .34)), v = normalize(cameraPosition - w);
-          float f = .46 + .54 * pow(1. - max(0., dot(n, v)), 5.); vec3 sky = mix(vec3(.030,.026,.034), vec3(.20,.05,.022), pow(1. - max(0., v.y), 2.));
+          float f = .55 + .45 * pow(1. - max(0., dot(n, v)), 5.); vec3 sky = mix(vec3(.030,.026,.034), vec3(.20,.05,.022), pow(1. - max(0., v.y), 2.));
           vec3 seen = mix(sky, pow(texture2D(tMirror, vec2(1. - gl_FragCoord.x / aoRes.x, gl_FragCoord.y / aoRes.y) + a * vec2(.022, .036)).rgb, vec3(2.2)), mirrorOn);
           float spark = pow(max(0., dot(n, normalize(v + vec3(.53,.73,.43)))), 320.) * 3.;
           vec3 c = pow(seen * f * 1.7 + vec3(.0020,.0095,.0088) + vec3(1.,.72,.45) * spark, vec3(1. / 2.2)); gl_FragColor = vec4(c, min(1., .22 + f));

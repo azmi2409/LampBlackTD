@@ -112,7 +112,7 @@
       fragmentShader: `varying vec3 d;` + root.Surface.SMOKE + `void main(){ vec3 v = normalize(d); float h = v.y;
         vec3 edge = pow(smoke(v), vec3(1. / 2.2)), up = mix(edge, vec3(.27,.14,.15), smoothstep(0.,.30,h)); 
         vec2 q = v.xz / (h + .12); q *= 5.5; q += .5 * sin(q.yx * 1.1 + vec2(1.3, 0.)); float n = sin(q.x * 2.3 + q.y * 1.1) + sin(q.y * 2.9 - q.x * 1.3 + 2.) + .6 * sin(q.x * 5.1 + q.y * 3.7) + .4 * sin(q.y * 9.3 - q.x * 4.1); // high up the smoke is torn. You seldom see it, but the water does
-        up = mix(up, mix(vec3(.13,.115,.15), vec3(.44,.37,.37), smoothstep(-.6, 1.7, n)), smoothstep(.22,.55,h));
+        up = mix(up, mix(vec3(.13,.115,.15), vec3(.60,.50,.49), smoothstep(-.4, 1.9, n)), smoothstep(.22,.55,h));
         vec3 dn = mix(edge, vec3(.22,.16,.14), smoothstep(0.,.3,-h)); dn = mix(dn, vec3(.10,.11,.10), smoothstep(.3,.95,-h));
         float band = sin(v.y * 46. + sin(v.x * 5.) * 1.6) * .5 + .5; vec3 c = (h > 0. ? up : dn) * (1. - band * .12);
         float s = distance(v, normalize(vec3(.34,.26,-1.))); c += vec3(.85,.30,.12) * exp(-s * 5.5) * .55; c = mix(c, vec3(.07,.05,.06), smoothstep(.125,.12,s)); c += vec3(1.,.55,.28) * smoothstep(.012,.0,abs(s - .125)) * 1.9;

@@ -64,7 +64,7 @@
             vec2 c = floor(mod(gl_FragCoord.xy, 4.)); float j = (mod(c.x * 4. + c.y * 7. + c.x * c.y, 16.) + .5) / 16., s = (b - a) / 20.;
             float ph = .72 + .5 * pow(max(0., dot(d, normalize(vec3(.34, .26, -1.)))), 6.); // the glow behind the dead sun shines through
             for (int i = 0; i < 20; i++) {
-              vec3 p = o + d * (a + (float(i) + j) * s); float th = thick(p); vec3 l = vec3(.036, .019, .018) * (p.y < 0. ? max(.3, 1. + p.y * .06) : 1.) + vec3(.98, .41, .17) * ph * mix(.7, lit(p), sunOn) * (.10 + 3.7 * mix(pow(gap(p, t), 1.4), .07, smoothstep(30., 64., a + float(i) * s))) * smoothstep(-3., 2.5, p.y) * sunUp;
+              vec3 p = o + d * (a + (float(i) + j) * s); float th = thick(p); vec3 l = vec3(.036, .019, .018) * mix(1., .35, smoothstep(-2., .5, p.y)) * (p.y < 0. ? max(.3, 1. + p.y * .06) : 1.) + vec3(.98, .41, .17) * ph * mix(.7, lit(p), sunOn) * (.10 + 3.7 * mix(pow(gap(p, t), 1.4), .07, smoothstep(30., 64., a + float(i) * s))) * smoothstep(-3., 2.5, p.y) * sunUp;
               for (int k = 0; k < ${LAMPS}; k++) { vec3 q = p - lp[k].xyz; float r = dot(q, q), w = max(0., 1. - r / (lp[k].w * lp[k].w)); if (w > 0.) l += lc[k] * w * w * shape(q, ls[k], t) * (ls[k].w > .5 ? 34. / (1. + r * .10) : ls[k].w < -.5 ? 5. / (.8 + r * .30) : 1.4 / (.35 + r * .5)); }
               float keep = exp(-th * s); sum += l * left * (1. - keep); left *= keep;
             }

@@ -12,9 +12,9 @@
       r.outputEncoding = T.LinearEncoding;
       this.scene = new T.Scene(); this.scene.fog = new T.Fog('#4a2a22', 30, 0.0075); // where the haze starts and how thick it is: see surface.js
       this.cam = new T.PerspectiveCamera(36, 1, 0.5, 420);
-      this.scene.add(new T.HemisphereLight(new T.Color('#c2bccb').convertSRGBToLinear(), new T.Color('#7a5444').convertSRGBToLinear(), 0.62));
+      this.scene.add(new T.HemisphereLight(new T.Color('#c2bccb').convertSRGBToLinear(), new T.Color('#7a5444').convertSRGBToLinear(), 0.50));
       // One low sun throws soft shadows. Its box follows the camera, so the shadow map stays sharp where you look.
-      const sun = this.sun = new T.DirectionalLight(new T.Color('#ffc592').convertSRGBToLinear(), 1.75), sh = sun.shadow; sun.castShadow = true; sh.mapSize.set(1024, 1024); sh.camera.near = 1; sh.camera.far = 90; sh.bias = -0.0012; sh.normalBias = 0.035; this.scene.add(sun, sun.target);
+      const sun = this.sun = new T.DirectionalLight(new T.Color('#ffc592').convertSRGBToLinear(), 2.05), sh = sun.shadow; sun.castShadow = true; sh.mapSize.set(1024, 1024); sh.camera.near = 1; sh.camera.far = 90; sh.bias = -0.0012; sh.normalBias = 0.035; this.scene.add(sun, sun.target);
       r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; this.sunDir = new T.Vector3(8, 11, 6.5).normalize(); sun.position.copy(this.sunDir);
       this.scene.traverse(o => { if (o.isLight) o.layers.enable(2); }); this.world = W.build(this.scene);
       this.t = 0; this.look = new Map(); this.ghosts = []; this.beams = []; this.waves = []; this.shake = 0;
