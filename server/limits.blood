@@ -1,0 +1,36 @@
+namespace lampblack
+
+pub fn hex_bytes(data: [u8]) -> str { std.enc.hex_str(data) }
+pub fn sha_text(value: str) -> str { std.enc.hex_32(std.crypto.sha256(value)) }
+
+// Only the loopback reverse proxy overwrites X-Real-IP. Never bucket by a supplied list.
+pub fn client_ip(peer: str, forwarded: str) -> str {
+    if peer == "127.0.0.1" && forwarded.len() <= 45 {
+        if (try std.sys.IpAddr.parse(forwarded)) is .Ok(ip) { return ip.text() }
+    }
+    peer.clone()
+}
+
+pub const SECOND: u64 = 1_000_000_000u64
+pub struct Window { pub addr: str, pub kind: str, pub since: u64, pub count: u64 }
+pub struct Limits { pub buckets: Vec<Window> }
+
+pub fn Limits.expire(mut limits: Limits, now: u64) {
+    let keep: Vec<Window> = []
+    for b in limits.buckets { if now < b.since + 60 * SECOND { keep.push(b.clone()) } }
+    limits.buckets = move keep
+}
+
+pub fn Limits.allow(mut limits: Limits, addr: str, kind: str, now: u64) -> bool {
+    let cap = if kind == "register" { 10u64 } else if kind == "recover" { 5u64 } else if kind == "new" { 30u64 } else { return true }
+    for i in 0..limits.buckets.len() {
+        if limits.buckets[i].addr != addr || limits.buckets[i].kind != kind { continue }
+        if now >= limits.buckets[i].since + 60 * SECOND { limits.buckets[i].since = now; limits.buckets[i].count = 0 }
+        if limits.buckets[i].count >= cap { return false }
+        limits.buckets[i].count += 1
+        return true
+    }
+    if limits.buckets.len() >= 16384 { return false }
+    limits.buckets.push(Window { addr: addr.clone(), kind: kind.clone(), since: now, count: 1 })
+    true
+}

@@ -1,0 +1,57 @@
+namespace lampblack
+
+// Set on every writer open, before migrating or accepting connections. sql.sqlite defaults to NORMAL.
+pub fn durable() needs { sql.sqlite.Sqlite } fails { sql.Error } {
+    sql.sqlite.Sqlite.pragma_exec("synchronous = FULL")?
+    if sql.sqlite.Sqlite.pragma_i64("synchronous")? != 2 { fail sql.Error.Internal }
+}
+
+pub fn migrate() needs { sql.Db } fails { sql.Error } {
+    let _ = sql.migrate([
+        sql.Migration { version: 1, name: "players", up: "CREATE TABLE players (
+            id INTEGER PRIMARY KEY, name TEXT, name_folded TEXT UNIQUE,
+            key_hash TEXT UNIQUE, recovery_hash TEXT UNIQUE,
+            created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+            blocked INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER)" },
+        sql.Migration { version: 2, name: "results", up: "CREATE TABLE matches (
+            id TEXT PRIMARY KEY NOT NULL, room TEXT NOT NULL, rules_version TEXT NOT NULL,
+            mode TEXT NOT NULL, waves INTEGER NOT NULL, winner INTEGER, status TEXT NOT NULL,
+            started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL);
+            CREATE TABLE match_players (
+            match_id TEXT NOT NULL REFERENCES matches(id), seat INTEGER NOT NULL, side INTEGER NOT NULL,
+            player_id INTEGER REFERENCES players(id), people TEXT NOT NULL, is_bot INTEGER NOT NULL,
+            left_at INTEGER, PRIMARY KEY(match_id, seat));
+            CREATE INDEX player_history ON match_players(player_id, match_id)" },
+    ])?
+}
+
+// No display names in history: deleted IDs cannot disclose old names.
+pub struct Participant { pub player: u64, pub people: str, pub bot: bool, pub left: u64 }
+pub struct Outcome {
+    pub id: str, pub room: str, pub version: str, pub mode: str, pub waves: u64,
+    pub winner: i64, pub status: str, pub start: u64, pub seats: Vec<Participant>,
+}
+
+pub fn recorded(id: str) -> bool needs { sql.Db } fails { sql.Error } {
+    sql"SELECT count(*) FROM matches WHERE id=$id".scalar<i64>()? != 0
+}
+
+pub fn save_result(result: Outcome, at: u64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+        let win: Option<i64> = if result.status == "done" && result.winner >= -1 && result.winner <= 1 { .Some(result.winner) } else { .None }
+        let rows = tx.exec(sql"INSERT INTO matches(id,room,rules_version,mode,waves,winner,status,started_at,ended_at) VALUES(${result.id},${result.room},${result.version},${result.mode},${result.waves},$win,${result.status},${result.start},$at) ON CONFLICT(id) DO NOTHING")?
+        if rows > 0 {
+            for i in 0..result.seats.len() {
+                let s = result.seats[i].clone()
+                let player: Option<u64> = if s.player == 0 { .None } else { .Some(s.player) }
+                let left: Option<u64> = if s.left == 0 { .None } else { .Some(s.left) }
+                let _ = tx.exec(sql"INSERT INTO match_players(match_id,seat,side,player_id,people,is_bot,left_at) VALUES(${result.id},$i,${i / 2},$player,${s.people},${s.bot},$left)")?
+            }
+        }
+        rows
+    })?
+}
+
+pub fn active(who: Identity) -> bool needs { sql.Db } fails { sql.Error } {
+    sql"SELECT count(*) FROM players WHERE id=${who.id} AND key_hash=${who.key_hash} AND blocked=0 AND deleted_at IS NULL".scalar<i64>()? == 1
+}

@@ -1,0 +1,179 @@
+namespace lampblack
+
+priv const ACCOUNT_NONCE: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+@derive(std.Json)
+priv struct AccountCredentials { k: str, id: u64, name: str, key: str, recovery: str }
+
+priv fn account_dice(start: u8) -> [u8; 52] {
+    let out: [u8; 52] = [0u8; 52]
+    for i in 0u64..52u64 { out[i] = start + start / 32 + i.to_u8() }
+    out
+}
+priv fn account_signed(kind: str, id: u64, seed: str, nonce: str) -> In {
+    let raw = account_seed(seed)
+    let public = std.crypto.ed25519_public(raw)
+    let signature = std.crypto.ed25519_sign_bytes(raw, std.bytes.of_str("lampblack:$kind:$nonce"))
+    In { k: kind.clone(), id, publicKey: hex_bytes(public), proof: hex_bytes(signature) }
+}
+priv fn account_recovery_seed(code: str) -> str {
+    let normalized = ""
+    for c in std.bytes.of_str(code) { if c != 45 { normalized.push_byte(c) } }
+    sha_text("lampblack:recovery:$normalized")
+}
+priv fn account_registered(name: str, start: u8) -> AccountReply needs { sql.Db } fails { sql.Error } {
+    account(In { k: "register", name: name.clone() }, ACCOUNT_NONCE, Identity {}, account_dice(start), 100)?
+}
+
+// Native folding catches aliases that ASCII lower() misses; length counts Unicode scalars.
+test "account names use folded Unicode uniqueness and reject unsafe or blocked names" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let first = account_registered("Σigma", 0)?
+        assert first.who.id > 0
+        assert account_registered("ςIGMA", 1)?.text == "{\"k\":\"no\",\"why\":\"taken\"}"
+        for name in ["ab", "abcdefghijklmnopq", "a b", "a\"b", "a\nb", "AdMiN", "xxNAZIxx", "🐈🐈🐈"] {
+            let reply = account_registered(name, 2)?
+            assert reply.text == "{\"k\":\"no\",\"why\":\"name\"}"
+            assert reply.who.id == 0 && !reply.revoke
+        }
+        assert account_registered("abcdefghijklmnop", 3)?.who.id > 0
+        assert account_registered("猫猫猫", 4)?.who.id > 0
+        assert account_registered("Player_2-X", 5)?.who.id > 0
+    }
+}
+
+test "register stores only public key hashes and auth binds proof to action nonce and id" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let registered = account_registered("Alice", 0)?
+        let c = std.json.decode<AccountCredentials>(registered.text)?
+        assert c.k == "credentials" && c.id == registered.who.id && c.name == "Alice"
+        assert account_hex(c.key, 32)
+        assert c.recovery == "01234-56789-ABCDE-FGHJK"
+        let message = account_signed("auth", c.id, c.key, ACCOUNT_NONCE)
+        assert registered.who.key_hash == sha_text(message.publicKey)
+        assert sql"SELECT key_hash FROM players WHERE id=${c.id}".scalar<str>()? == sha_text(message.publicKey)
+        let recovery_public = std.crypto.ed25519_public(account_seed(account_recovery_seed(c.recovery)))
+        assert sql"SELECT recovery_hash FROM players WHERE id=${c.id}".scalar<str>()? == sha_text(hex_bytes(recovery_public))
+        let auth = account(message, ACCOUNT_NONCE, Identity {}, [], 200)?
+        assert auth.who.id == c.id && auth.who.name == "Alice" && !auth.revoke
+        assert auth.text == "{\"k\":\"account\",\"id\":${c.id},\"name\":\"Alice\"}"
+        assert sql"SELECT last_seen FROM players WHERE id=${c.id}".scalar<u64>()? == 200
+        let other_nonce = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        assert account(message, other_nonce, auth.who, [], 300)?.text == "{\"k\":\"no\",\"why\":\"invalid\"}"
+        let wrong_id = account_signed("auth", c.id + 1, c.key, ACCOUNT_NONCE)
+        assert account(wrong_id, ACCOUNT_NONCE, auth.who, [], 300)?.who.id == c.id
+        let wrong_action = In { k: "delete", id: c.id, publicKey: message.publicKey.clone(), proof: message.proof.clone() }
+        assert account(wrong_action, ACCOUNT_NONCE, auth.who, [], 300)?.text == "{\"k\":\"no\",\"why\":\"invalid\"}"
+        assert sql"SELECT last_seen FROM players WHERE id=${c.id}".scalar<u64>()? == 200
+    }
+}
+
+test "recover atomically rotates both credentials and old keys stop working" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let original = account_registered("Alice", 0)?
+        let before = std.json.decode<AccountCredentials>(original.text)?
+        let request = account_signed("recover", 0, account_recovery_seed(before.recovery), ACCOUNT_NONCE)
+        let unchanged = account(request, ACCOUNT_NONCE, original.who, account_dice(0), 150)?
+        assert unchanged.text == "{\"k\":\"no\",\"why\":\"invalid\"}" && !unchanged.revoke
+        let recovered = account(request, ACCOUNT_NONCE, Identity {}, account_dice(32), 200)?
+        let after = std.json.decode<AccountCredentials>(recovered.text)?
+        assert recovered.revoke && recovered.who.id == before.id && after.id == before.id
+        assert after.name == before.name && after.key != before.key && after.recovery != before.recovery
+        assert recovered.who.key_hash != original.who.key_hash
+        let replay = account(request, ACCOUNT_NONCE, original.who, account_dice(64), 300)?
+        assert replay.text == "{\"k\":\"no\",\"why\":\"invalid\"}" && !replay.revoke
+        assert replay.who.key_hash == original.who.key_hash
+        let old_auth = account_signed("auth", before.id, before.key, ACCOUNT_NONCE)
+        assert account(old_auth, ACCOUNT_NONCE, Identity {}, [], 300)?.who.id == 0
+        let old_delete = account_signed("delete", before.id, before.key, ACCOUNT_NONCE)
+        assert !account(old_delete, ACCOUNT_NONCE, original.who, [], 300)?.revoke
+        let new_auth = account_signed("auth", after.id, after.key, ACCOUNT_NONCE)
+        assert account(new_auth, ACCOUNT_NONCE, Identity {}, [], 300)?.who.id == after.id
+        let next_recovery = account_signed("recover", 0, account_recovery_seed(after.recovery), ACCOUNT_NONCE)
+        assert account(next_recovery, ACCOUNT_NONCE, Identity {}, account_dice(64), 400)?.revoke
+    }
+}
+
+test "delete requires current identity and clears personal columns without removing history id" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let original = account_registered("Alice", 0)?
+        let c = std.json.decode<AccountCredentials>(original.text)?
+        let request = account_signed("delete", c.id, c.key, ACCOUNT_NONCE)
+        let denied = account(request, ACCOUNT_NONCE, Identity {}, [], 200)?
+        assert denied.text == "{\"k\":\"no\",\"why\":\"invalid\"}" && !denied.revoke
+        let deleted = account(request, ACCOUNT_NONCE, original.who, [], 200)?
+        assert deleted.text == "{\"k\":\"deleted\"}" && deleted.revoke
+        assert deleted.who.id == c.id && deleted.who.key_hash == original.who.key_hash
+        assert sql"SELECT count(*) FROM players WHERE id=${c.id} AND name IS NULL AND name_folded IS NULL AND key_hash IS NULL AND recovery_hash IS NULL AND deleted_at=200".scalar<i64>()? == 1
+        assert !account(request, ACCOUNT_NONCE, original.who, [], 300)?.revoke
+        assert account(account_signed("auth", c.id, c.key, ACCOUNT_NONCE), ACCOUNT_NONCE, Identity {}, [], 300)?.who.id == 0
+        let recovery = account_signed("recover", 0, account_recovery_seed(c.recovery), ACCOUNT_NONCE)
+        assert account(recovery, ACCOUNT_NONCE, Identity {}, account_dice(32), 300)?.who.id == 0
+        assert !admin("rename", c.id, "Renamed")? && !admin("unblock", c.id, "")?
+        assert account_registered("ALICE", 32)?.who.id != c.id
+    }
+}
+
+test "admin rename honors unique names and blocking rejects every credential operation" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let alice = account_registered("Alice", 0)?
+        let bob = account_registered("Bobby", 32)?
+        let c = std.json.decode<AccountCredentials>(alice.text)?
+        assert !admin("rename", alice.who.id, "bOBBY")?
+        assert !admin("rename", alice.who.id, "admin")?
+        assert admin("rename", alice.who.id, "AliCe")?
+        assert admin("rename", alice.who.id, "Charlie")?
+        assert sql"SELECT name_folded FROM players WHERE id=${alice.who.id}".scalar<str>()? == "charlie"
+        assert admin("block", alice.who.id, "")?
+        for kind in ["auth", "delete", "recover"] {
+            let seed = if kind == "recover" { account_recovery_seed(c.recovery) } else { c.key.clone() }
+            let reply = account(account_signed(kind, c.id, seed, ACCOUNT_NONCE), ACCOUNT_NONCE, alice.who, account_dice(64), 200)?
+            assert reply.text == "{\"k\":\"no\",\"why\":\"blocked\"}"
+            assert reply.who.id == alice.who.id && reply.who.key_hash == alice.who.key_hash && !reply.revoke
+        }
+        assert sql"SELECT key_hash FROM players WHERE id=${c.id}".scalar<str>()? == alice.who.key_hash
+        assert admin("unblock", alice.who.id, "")?
+        let reply = account(account_signed("auth", c.id, c.key, ACCOUNT_NONCE), ACCOUNT_NONCE, Identity {}, [], 300)?
+        assert reply.who.name == "Charlie"
+        assert !admin("unknown", bob.who.id, "")? && !admin("block", 0, "")? && !admin("block", 999, "")?
+    }
+}
+
+test "malformed credentials and entropy fail without changing existing identity or rows" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let original = account_registered("Alice", 0)?
+        let c = std.json.decode<AccountCredentials>(original.text)?
+        let valid = account_signed("auth", c.id, c.key, ACCOUNT_NONCE)
+        for bad in [
+            In { k: "auth", id: c.id, publicKey: "00", proof: valid.proof.clone() },
+            In { k: "auth", id: c.id, publicKey: valid.publicKey.clone(), proof: "zz" },
+            In { k: "auth", id: c.id, publicKey: valid.publicKey.upper(), proof: valid.proof.clone() },
+            In { k: "auth", id: 9_007_199_254_740_992u64, publicKey: valid.publicKey.clone(), proof: valid.proof.clone() },
+            In { k: "auth", id: c.id, publicKey: "0000000000000000000000000000000000000000000000000000000000000000", proof: "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" },
+        ] {
+            let reply = account(bad, ACCOUNT_NONCE, original.who, [], 200)?
+            assert reply.text == "{\"k\":\"no\",\"why\":\"invalid\"}" && !reply.revoke
+            assert reply.who.id == c.id && reply.who.name == "Alice" && reply.who.key_hash == original.who.key_hash
+        }
+        let empty_register = account(In { k: "register", name: "Other" }, ACCOUNT_NONCE, original.who, [], 200)?
+        assert empty_register.who.id == c.id && empty_register.text == "{\"k\":\"no\",\"why\":\"invalid\"}"
+        let recovery = account_signed("recover", 0, account_recovery_seed(c.recovery), ACCOUNT_NONCE)
+        assert !account(recovery, ACCOUNT_NONCE, original.who, [], 200)?.revoke
+        // Reusing entropy must not overwrite another account's credential hashes.
+        let collision = account_registered("Other", 0)?
+        assert collision.who.id == 0 && !collision.revoke
+        let other = account_registered("Other", 32)?
+        let refused = account(recovery, ACCOUNT_NONCE, original.who, account_dice(32), 200)?
+        assert refused.text == "{\"k\":\"no\",\"why\":\"invalid\"}" && !refused.revoke
+        assert refused.who.key_hash == original.who.key_hash
+        assert sql"SELECT key_hash FROM players WHERE id=${other.who.id}".scalar<str>()? == other.who.key_hash
+        assert sql"SELECT key_hash FROM players WHERE id=${c.id}".scalar<str>()? == original.who.key_hash
+        assert sql"SELECT count(*) FROM players".scalar<i64>()? == 2
+        assert sql"SELECT last_seen FROM players WHERE id=${c.id}".scalar<u64>()? == 100
+    }
+}
