@@ -42,4 +42,17 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 
 ## Put it online
 
-`deploy/setup.sh` sets up a new Ubuntu 24.04 machine: it builds the server there, runs it as a service with few rights (`lampblack.service`), and puts Caddy in front for encryption (`Caddyfile`). Point the address at the machine first, then run `sh setup.sh play.example.com` there as root, and set `HOME` in `js/online.js` to `wss://play.example.com/ws`. It hasn't been run on a real machine yet.
+`deploy/setup.sh` puts the server on a new Ubuntu 24.04 machine of its own, with 1 GB of memory or more. Point an address at the machine, let in ports 80 and 443, then run this there:
+
+```
+curl -fsSLO https://raw.githubusercontent.com/azmi2409/LampBlackTD/BRANCH/server/deploy/setup.sh
+sudo sh setup.sh play.example.com BRANCH
+```
+
+It builds the server on the machine, runs it as a service with few rights (`lampblack.service`), and puts Caddy in front for encryption (`Caddyfile`). It also serves a copy of that branch's game at `https://play.example.com/`, with `HOME` filled in, so a branch can be played online while the game's own site stays as it is.
+
+It stops before it changes anything if the machine already serves something else, or if the address doesn't point at it yet. Run it again to update; matches carry on. Pages that may connect are listed in `lampblack.service`: the game's own site, and the machine's address.
+
+To give the game's own site the button, set `HOME` in `js/online.js` to `wss://play.example.com/ws`.
+
+It has been run whole with stand-ins for the machine's services, not on a real machine yet.

@@ -1,11 +1,11 @@
-# /etc/systemd/system/lampblack.service
+# /etc/systemd/system/lampblack.service. setup.sh puts the real address in place of play.example.com.
 [Unit]
 Description=Lampblack match server
 After=network.target
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/opt/lampblack/lampblack 8123 /var/lib/lampblack https://lampblacktd.azmi.web.id
+ExecStart=/opt/lampblack/lampblack 8123 /var/lib/lampblack https://lampblacktd.azmi.web.id,https://play.example.com
 Restart=always
 RestartSec=0.2
 # A user of its own that can write to one folder and nothing else.

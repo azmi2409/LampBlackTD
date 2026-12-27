@@ -1,39 +1,74 @@
 #!/bin/sh
-# Sets up the match server on a new Ubuntu 24.04 machine. Run as root:
-#   sh setup.sh play.example.com
+# Puts the match server, and a copy of the game that uses it, on a new Ubuntu 24.04 machine of its own. Run as root:
+#   sh setup.sh play.example.com BRANCH
 # The address must already point at this machine, because Caddy fetches its certificate on the first start.
-# Running it again updates the server; matches that are being played carry on.
+# Running it again updates both; matches that are being played carry on.
 set -eu
-SITE=${1:?Give the address, for example: sh setup.sh play.example.com}
+SITE=${1:-}
 BRANCH=${2:-main}
 REPO=https://github.com/azmi2409/LampBlackTD
+CADDY=/etc/caddy/Caddyfile
 export DEBIAN_FRONTEND=noninteractive HOME=/root
 
-apt-get update -q
-apt-get install -yq git curl ca-certificates caddy
+# ---- Checks. Nothing on the machine changes before they have all passed. ----
+stop() { echo "Stopped, and nothing was changed. $1" >&2; exit 1; }
+case $SITE in ''|*[!a-z0-9.-]*) stop "Give the address in small letters, for example: sh setup.sh play.example.com $BRANCH" ;; esac
+[ "$(id -u)" = 0 ] || stop "Run it as root, with sudo in front."
+. /etc/os-release
+[ "$ID $VERSION_ID" = "ubuntu 24.04" ] || stop "It needs Ubuntu 24.04, and this is $PRETTY_NAME."
+if [ -e "$CADDY" ]; then
+  grep -q '^# Lampblack: ' "$CADDY" || stop "$CADDY belongs to something else. Use a machine of its own."
+else
+  used=$(ss -Hltn '( sport = :80 or sport = :443 or sport = :8123 )' | awk '{ print $4 }' | tr '\n' ' ')
+  [ -z "$used" ] || stop "Something already listens on $used. Use a machine of its own."
+  for other in nginx apache2 lighttpd; do [ ! -d "/etc/$other" ] || stop "$other is installed here. Use a machine of its own."; done
+fi
+here=$(curl -4fsS --max-time 10 https://checkip.amazonaws.com) || stop "This machine can't reach the internet."
+points=$(getent ahostsv4 "$SITE" | awk 'NR == 1 { print $1 }')
+[ "$points" = "$here" ] || stop "$SITE points to ${points:-nothing yet}, and this machine is $here. A new DNS record can take a while, so try again later."
+
+# ---- From here on it changes things. A new machine may still be busy with its own first updates, so wait for those. ----
+if command -v cloud-init > /dev/null; then cloud-init status --wait > /dev/null || true; fi
+apt() { apt-get -yq -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confold "$@"; }
+apt update
+apt install git curl ca-certificates
 
 # Building takes about 650 MB of memory, which a 1 GB machine only has with some swap.
 if [ ! -f /swapfile ]; then fallocate -l 1G /swapfile; chmod 600 /swapfile; mkswap /swapfile; swapon /swapfile; echo '/swapfile none swap sw 0 0' >> /etc/fstab; fi
 
-if [ ! -x /root/.blood/bin/blood ]; then
-  cd "$(mktemp -d)"
-  curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-  sh install.sh --version 0.0.23
-fi
-
 rm -rf /opt/lampblack-src
 git clone -q --depth 1 --branch "$BRANCH" "$REPO" /opt/lampblack-src
-cd /opt/lampblack-src/server
-/root/.blood/bin/blood test
+cd /opt/lampblack-src
+
+# Our Caddyfile goes in before Caddy does: then Caddy never starts with another one, and a second run knows the machine is ours.
+mkdir -p /etc/caddy
+sed "s/play\.example\.com/$SITE/" server/deploy/Caddyfile > "$CADDY"
+apt install caddy
+
+if [ ! -x /root/.blood/bin/blood ]; then
+  (cd "$(mktemp -d)" && curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh --version 0.0.23)
+fi
 mkdir -p /opt/lampblack
-/root/.blood/bin/blood build -o /opt/lampblack/new
+(cd server && /root/.blood/bin/blood test && /root/.blood/bin/blood build -o /opt/lampblack/new)
 mv /opt/lampblack/new /opt/lampblack/lampblack
 
-cp deploy/lampblack.service /etc/systemd/system/lampblack.service
-sed "s/^play\.example\.com/$SITE/" deploy/Caddyfile > /etc/caddy/Caddyfile
+# The game's page, with this machine as its match server. The game's own site isn't touched.
+grep -q "const HOME = '" js/online.js || { echo "js/online.js has no HOME to fill in." >&2; exit 1; }
+rm -rf /srv/lampblack.new
+mkdir -p /srv/lampblack.new
+cp -r index.html css js sounds /srv/lampblack.new/
+sed -i "s|const HOME = '[^']*';|const HOME = 'wss://$SITE/ws';|" /srv/lampblack.new/js/online.js
+chmod -R a+rX /srv/lampblack.new
+rm -rf /srv/lampblack
+mv /srv/lampblack.new /srv/lampblack
+
+sed "s/play\.example\.com/$SITE/" server/deploy/lampblack.service > /etc/systemd/system/lampblack.service
 systemctl daemon-reload
 systemctl enable -q lampblack caddy
-systemctl restart lampblack caddy
+systemctl restart lampblack
+systemctl reload-or-restart caddy
 
 sleep 2
-curl -fsS http://127.0.0.1:8123/ok && echo && echo "Ready. Set HOME in js/online.js to wss://$SITE/ws"
+curl -fsS http://127.0.0.1:8123/ok > /dev/null || { echo "The match server didn't start. See why with: journalctl -u lampblack -n 50" >&2; exit 1; }
+if curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 10 -o /dev/null "https://$SITE/" 2> /dev/null; then echo "Ready. Play at https://$SITE/"
+else echo "The match server runs, but https://$SITE/ doesn't answer yet. Check that the firewall lets in ports 80 and 443, then run this again." >&2; exit 1; fi

@@ -1,9 +1,13 @@
-# /etc/caddy/Caddyfile. Put your own address in place of play.example.com.
+# Lampblack: written by server/deploy/setup.sh, which replaces this file each time it runs.
 play.example.com {
 	handle /ws {
 		reverse_proxy 127.0.0.1:8123
 	}
 	handle {
-		respond 404
+		root * /srv/lampblack
+		header Cache-Control no-cache
+		header X-Robots-Tag noindex
+		encode gzip
+		file_server
 	}
 }
