@@ -72,7 +72,7 @@ priv fn migrations() -> [sql.Migration; 7] {
             state TEXT NOT NULL DEFAULT 'queued' CHECK(state IN ('queued','running','failed','done')),
             error TEXT NOT NULL DEFAULT '', answer TEXT NOT NULL DEFAULT '');
             CREATE UNIQUE INDEX judge_running ON judge_jobs(state) WHERE state='running';
-            CREATE INDEX judge_queue ON judge_jobs((kind<>'dispute'),queued_at) WHERE state='queued' AND ready=1;
+            CREATE INDEX judge_queue ON judge_jobs(queued_at) WHERE state='queued' AND ready=1;
             CREATE TABLE wrong_reports (
             match_id TEXT NOT NULL, seat INTEGER NOT NULL, PRIMARY KEY(match_id,seat),
             FOREIGN KEY(match_id,seat) REFERENCES match_players(match_id,seat));
