@@ -63,7 +63,7 @@ First lamp out loses. If both go out together, fewer sudden-death leaks wins, th
 | --- | --- | --- |
 | **Kiln Union**, orcs | Foundry workers with furnaces on their backs | Fire Gunner and Breaker. Cost 28% more, 36% more health. Quick matches pay them 18% more per wave. Rage, burning ground, slams and shields; weak against flyers. |
 | **Vitrine**, elves | Glassmakers dressed in what is left of the windows | Leaf Gunner and Guard. Longer ranged reach. Full health gives 20% more damage. Everyone but the guards is fragile; piercing beams, reflected hits. |
-| **Night Shift**, humans | Tram crews and medics nobody has paid in years | Thunder Burster and Breaker. Double neighbor speed bonus, lost as neighbors fall. Sirens speed up nearby allies. Drills ignore plate. |
+| **Night Shift**, humans | Tram crews and medics nobody has paid in years | Thunder Burster and Breaker. Double neighbor speed bonus, lost as neighbors fall. Siren Cranks attack and speed up nearby allies. Drills ignore plate. |
 | **The Overdue**, undead | The dead who still owed money, and quit | Rock Burster and Mender. Cheap, fragile fighters rise once per regular wave at 12% health. Nearby kills raise helpers; Nurses spend health to revive allies. |
 
 Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.
@@ -83,7 +83,7 @@ Choose one path when upgrading a special fighter to level 3. The upgrade price i
 | Siren Crank (Burster) | Wider aura | Faster crew |
 | Drill Hand (Breaker) | Strip plate for allies | More boss damage |
 
-Siren Crank never attacks. Its pulse applies offensive shard effects to a nearby enemy. Leaf also heals nearby crew and Rock wards them. Overlapping speed bonuses use the strongest aura.
+Siren Crank attacks like the other Bursters, at 70% of their damage, because its siren also speeds up the crew around it. It hits robots anywhere its siren reaches. Leaf also heals nearby crew and Rock wards them. Overlapping speed bonuses use the strongest aura.
 
 ## Install it
 

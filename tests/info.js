@@ -2,14 +2,14 @@
 const assert = require('assert'), Sim = require('../js/sim.js'), Info = require('../js/info.js'), { CFG, FIGHTERS, PEOPLES, FOES, RAIDERS } = Sim;
 const lab = (type, people, lvl) => { // one fighter against a frozen dummy with no plate
   const S = Sim.solo(5, 'normal', people); S.players.forEach(p => { p.ai = null; }); S.players[0].brass = 1e6;
-  const id = Sim.command(S, 0, { k: 'build', type, c: 2, r: 3 }).id; for (let l = 1; l < lvl; l++) assert(Sim.command(S, 0, { k: 'up', id, ...(l === 2 && PEOPLES[people].jobs.includes(type) ? { path: 1 } : {}) }).ok);
+  const id = Sim.command(S, 0, { k: 'build', type, c: 2, r: 3 }).id; for (let l = 1; l < lvl; l++) assert(Sim.command(S, 0, { k: 'up', id, ...(l === 2 && PEOPLES[people].jobs.includes(type) ? { path: type === 'burst' ? 2 : 1 } : {}) }).ok);
   Sim.command(S, 0, { k: 'ready' }); while (S.phase === 'build') Sim.step(S); S.queue = []; S.events.length = 0;
   const f = S.units.find(u => u.id === id), foe = (x, y, t = 'tick') => { const u = Object.assign({ id: S.nextId++, f: false, lane: 0, type: t, from: -1, x, y, px: x, py: y, r: 0.32, hp: 1e7, max: 1e7, dmg: 0, plate: 0, cdT: 1e9, tid: 0, stun: 1e6, slow: 0, guard: 0, hits: 0, look: 0, run: 0, ringT: 0, dead: false }); S.units.push(u); return u; };
   f.element = []; // Neutral lab measures base job skills, not earned shards or home effects.
   return { S, f, foe };
 };
 let checks = 0; const near = (a, b, tol, what) => { checks++; assert(Math.abs(a - b) <= tol, `${what}: game ${a}, text ${b}`); };
-for (const people of ['night']) for (const type of Object.keys(FIGHTERS).filter(type => !PEOPLES[people].jobs.includes(type))) for (const lvl of [1, 2, 3, 4, 5]) {
+for (const people of ['night']) for (const type of Object.keys(FIGHTERS).filter(type => type === 'burst' || !PEOPLES[people].jobs.includes(type))) for (const lvl of [1, 2, 3, 4, 5]) {
   const v = Info.fighter(type, people, lvl), d = FIGHTERS[type], who = `${v.name} ${lvl}`, { S, f, foe } = lab(type, people, lvl), gap = d.shot ? type === 'gun' ? 6.05 : 5.6 : CFG.AGGRO.fighterMelee + 0.3, t = foe(f.x, f.y - gap), far = foe(f.x + 0.1, f.y - gap - 0.55);
   assert.equal(v.aggro, Info.tiles(Sim.aggroOf(d, true)));
   near(f.max, v.hp, 0, who + ' health'); let hits = [], n = 0, was = t.hp, reach = 0;

@@ -59,12 +59,12 @@ const samples = (people, type, run) => [1, 2].map(path => run(lab(people, type, 
 for (const element of Sim.ELEMENTS) {
   const { S, f, foe } = lab('night', 'burst', 1), t = foe(); f.element = [element]; f.chain = 3;
   const ally = { ...f, id: S.nextId++, type: 'blade', hp: 1, path: 0, element: [], stun: 100 }; S.units.push(ally);
-  const second = foe(1.5); const y = t.y; step(S, 1);
-  if (element === 'Fire') assert(t.burns?.length, 'Siren pulse burns');
-  if (element === 'Water') assert(t.chill > 0, 'Siren pulse slows');
-  if (element === 'Thunder') assert(second.hp < second.max, 'Siren pulse jumps');
+  const second = foe(2.6); const y = t.y; step(S, 6); // the ring needs a moment to land; second stands outside its splash
+  if (element === 'Fire') assert(t.burns?.length, 'Siren ring burns');
+  if (element === 'Water') assert(t.chill > 0, 'Siren ring slows');
+  if (element === 'Thunder') assert(second.hp < second.max, 'Siren ring jumps');
   if (element === 'Rock') assert(ally.guard > 0, 'Siren pulse wards crew');
-  if (element === 'Air') assert(t.y < y, 'Siren pulse pushes');
+  if (element === 'Air') assert(t.y < y, 'Siren ring pushes');
   if (element === 'Leaf') assert(ally.hp > 1, 'Siren pulse heals crew');
 }
 {

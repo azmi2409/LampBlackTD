@@ -72,7 +72,7 @@
       units: { guard: 'Grate Guard', blade: 'Rivet Hook', gun: 'Slag Slinger', burst: 'Bellows Hand', mender: 'Tea Boiler', breaker: 'Hammer Boss' } },
     glass: { name: 'Vitrine', kin: 'Elves', home: 'Leaf', jobs: ['gun', 'guard'], hp: 0.70, guardHp: 0.90, precision: 0.20, cost: 1.12, dmg: 0.70, reach: 0.65, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
       units: { guard: 'Pane Bearer', blade: 'Shard Dancer', gun: 'Lens Shot', burst: 'Bowl Singer', mender: 'Stem Grafter', breaker: 'Long Cutter' } },
-    night: { name: 'Night Shift', kin: 'Humans', home: 'Thunder', jobs: ['burst', 'breaker'], hp: 1.02, dmg: 1.06, crew: 2, aura: { rad: 4.9, haste: 0.40 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
+    night: { name: 'Night Shift', kin: 'Humans', home: 'Thunder', jobs: ['burst', 'breaker'], hp: 1.02, dmg: 1.06, crew: 2, aura: { rad: 4.9, haste: 0.40, hit: 0.7 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
       units: { guard: 'Door Warden', blade: 'Track Runner', gun: 'Flare Gunner', burst: 'Siren Crank', mender: 'Shift Medic', breaker: 'Drill Hand' } },
     due: { name: 'The Overdue', kin: 'Undead', home: 'Rock', jobs: ['burst', 'mender'], cost: 0.75, hp: 0.75, dmg: 1.12, quick: 0.97,
       helper: { rad: 4, time: 6, cap: 4, power: 0.35 }, nurse: { cost: 0.2, hp: 0.35 }, rise: 0.12, story: 'The dead who still owed money. They were dug up to work it off, and quit.',
@@ -215,7 +215,7 @@
   // One place that works out what a fighter or a machine is worth. The rules and the descriptions both use it.
   function fighterStats(type, people, lvl) {
     const d = FIGHTERS[type], m = CFG.LEVEL[lvl - 1], who = PEOPLES[people];
-    return { hp: Math.round(d.hp * m * (type === 'guard' && who.guardHp || who.hp || 1)), dmg: d.dmg * m * (who.dmg || 1), plate: d.plate * (1 + (lvl - 1) * CFG.PLATE_LVL), haste: 1, heal: (d.heal || 0) * m };
+    return { hp: Math.round(d.hp * m * (type === 'guard' && who.guardHp || who.hp || 1)), dmg: d.dmg * m * (who.dmg || 1) * (type === 'burst' && who.aura ? who.aura.hit : 1), plate: d.plate * (1 + (lvl - 1) * CFG.PLATE_LVL), haste: 1, heal: (d.heal || 0) * m };
   }
   function foeStats(d, w) { return { hp: Math.round(d.hp * hpScale(w)), dmg: d.dmg * dmgScale(w), plate: d.plate * plateScale(w) }; }
 
@@ -226,7 +226,7 @@
   function rest(f) {
     f.x = f.px = cellX(f.c); f.y = f.py = cellY(f.r0); f.dead = false; f.hp = f.max;
     f.rage = 0; f.shield = 0; f.nursed = false; f.chain = 0;
-    f.cdT = 0; f.tid = 0; f.stun = 0; f.slow = 0; f.guard = 0; f.hits = 0; f.look = 0; f.moving = false; f.rose = false; f.call = 0; f.callT = 0;
+    f.cdT = 0; f.tid = 0; f.stun = 0; f.slow = 0; f.guard = 0; f.hits = 0; f.look = 0; f.moving = false; f.rose = false; f.call = 0; f.callT = 0; f.sing = 0;
   }
   const fightersOf = (S, pid) => S.units.filter(u => u.f && u.lane === pid);
 
@@ -638,25 +638,25 @@
     let aura = 0;
     if (!PEOPLES[u.people].aura) return d.cd / ((1 + CFG.MESH * (u.mesh || 0)) * u.haste);
     for (const o of S.units) {
-      if (!o.f || o.dead || o.lane !== u.lane || o.type !== 'burst' || !PEOPLES[o.people].aura) continue;
+      if (o === u || !o.f || o.dead || o.lane !== u.lane || o.type !== 'burst' || !PEOPLES[o.people].aura) continue;
       const spec = PEOPLES[o.people].aura, path = pathOf(o);
       if (away(o.x - u.x, o.y - u.y) <= (path.rad || spec.rad)) aura = Math.max(aura, path.haste || spec.haste);
     }
     return d.cd / ((1 + CFG.MESH * (u.mesh || 0) * (PEOPLES[u.people].crew || 1)) * u.haste * (1 + aura));
   }
-  function siren(S, u, d, lane) {
+  // The siren itself: a pulse that shows the aura and shares Leaf and Rock with the crew. It attacks like any other Burster.
+  function siren(S, u, d, lane, dt) {
+    u.sing = (u.sing || 0) - dt;
+    if (u.sing > 0) return;
     const spec = PEOPLES[u.people].aura, path = pathOf(u), rad = path.rad || spec.rad;
-    if (u.cdT > 0) return;
-    u.cdT = cooldown(S, u, d);
+    u.sing = cooldown(S, u, d);
     emit(S, { e: 'aura', id: u.id, lane: u.lane, x: u.x, y: u.y, rad, element: u.element });
-    for (const o of lane) {
+    const leaf = power(u, 'Leaf'), rock = power(u, 'Rock');
+    if (leaf || rock) for (const o of lane) {
       if (!o.f || o.dead || away(o.x - u.x, o.y - u.y) > rad) continue;
-      const leaf = power(u, 'Leaf'), rock = power(u, 'Rock');
       if (leaf) o.hp = Math.min(o.max, o.hp + o.max * FX.Leaf.regen * leaf * d.cd);
       if (rock) o.guard = Math.max(o.guard || 0, d.cd * rock);
     }
-    const foe = nearest(S, u, d, rad, null, lane);
-    if (foe) effects(S, u, foe, u.dmg, u.dmg);
   }
 
   function tickDamage(S, u, dmg) {
@@ -716,10 +716,7 @@
       if (u.stun > 0) { u.stun -= dt; u.moving = false; continue; }
       if (u.ringT > 0) { u.ringT -= dt; if (u.ringT <= 0) { u.ringT = d.ring; emit(S, { e: 'ring', lane: u.lane, x: u.x, y: u.y }); for (const o of S.units) if (o.f && !o.dead && o.lane === u.lane && away(o.x - u.x, o.y - u.y) < CFG.RING_RAD) o.stun = CFG.RING_STUN; } }
 
-      if (u.f && u.type === 'burst' && PEOPLES[u.people].aura) {
-        siren(S, u, d, lanes[u.lane]);
-        u.moving = false; continue;
-      }
+      if (u.f && u.type === 'burst' && PEOPLES[u.people].aura) siren(S, u, d, lanes[u.lane], dt);
       if (d.heal && u.cdT <= 0 && support(S, u, d, lanes[u.lane])) continue;
       let t = u.tid ? byId.get(u.tid) : null;
       if (t && (t.dead || t.run > 0)) t = null;

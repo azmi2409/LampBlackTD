@@ -20,7 +20,7 @@ const levels = Object.keys(sim.CFG.LEVEL).map(Number);
       {Object.keys(people.units).map(type => {
         const f = info.fighter(type, id, 1);
         const special = sim.PATHS[id]?.[type];
-        const support = f.kind === 'Support' || f.shield;
+        const support = f.shield;
         return <article id={`${id}-${type}`}>
           <h3>{f.name}</h3>
           <p><strong>{sim.cost(type,id)} oil</strong> · {f.kind}{!support && ` · ${f.hits}`}{people.jobs.includes(type) && ` · ${people.home}`}</p>
