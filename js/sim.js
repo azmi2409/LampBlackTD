@@ -329,7 +329,8 @@
     let { hp, dmg, plate } = foeStats(d, w);
     const element = from == null ? waveElement(S, lane, w) : DEFAULT[type];
     if (d.boss) hp = Math.round(hp * bossScale(S.players[lane], element));
-    const x = d.boss ? 0 : (rnd(S) - 0.5) * 6.2;
+    // Older saves mid-battle finish that wave on their original stream.
+    const x = d.boss ? 0 : (rnd(from == null && S.robots ? S.robots[lane] : S) - 0.5) * 6.2;
     return {
       id: S.nextId++, f: false, lane, type, element, from: from == null ? -1 : from, x, y: 0, px: x, py: 0, r: d.r, hp, max: hp, dmg,
       plate, cdT: 0.3, tid: 0, stun: 0, slow: 0, guard: 0, hits: 0, look: 0, run: 0, ringT: d.ring || 0, dead: false, moving: true
@@ -357,6 +358,8 @@
 
   function startBattle(S) {
     S.phase = 'battle'; S.battleT = 0; S.queue = [];
+    const round = S.sudden ? S.waves + 1 : S.wave;
+    S.robots = S.players.map(p => ({ rng: S.seed ^ Math.imul(round * 4 + p.id, 0x9e3779b9) }));
     const w = WAVES[S.wave - 1];
     for (const p of S.players) {
       if (!S.sudden && S.offers[S.wave]) {
@@ -366,7 +369,7 @@
       let at = 0.6;
       const list = [];
       if (!S.sudden) for (const [type, n] of w.u) for (let i = 0; i < n; i++) list.push({ type, from: null });
-      if (list.length && !FOES[list[0].type].boss) for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd(S) * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+      if (list.length && !FOES[list[0].type].boss) for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd(S.robots[p.id]) * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
       p.waveCount = list.length;
       for (const q of p.incoming) list.push(q);
       for (const q of list) {
@@ -801,6 +804,7 @@
   // Plays the coming wave for one lane on a copy. Used by the computer players.
   function forecast(S, pid, wave, extra, element) {
     const me = S.players[pid], C = create(S.seed ^ (S.tick * 31 + pid), [0, 0, 0, 0].map(() => ({ name: '' })), S.waves);
+    C.seed ^= 0x80000000; // Even seat zero at tick zero must not forecast the real robot stream.
     C.events = null; C.elements = S.elements; C.offers = S.offers; C.wave = wave;
     C.teams.forEach(T => { T.core = T.max = 1e9; });
     const seat = C.players[pid];

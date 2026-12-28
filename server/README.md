@@ -1,6 +1,6 @@
 # Lampblack match server
 
-Written in [Blood](https://github.com/anomalyco/blood) 0.0.23. It opens rooms, seats people, orders their moves, and hands a dropped player's seat to a computer player after 30 seconds. It never runs the game's rules: the browsers do.
+Written in [Blood](https://github.com/anomalyco/blood) 0.0.23. It opens rooms, seats people, orders their moves, and hands a dropped player's seat to a computer player after 30 seconds. Browsers run live matches. A separate native judge replays disputed matches off the socket loop.
 
 - `rooms.blood` rooms, seats, moves and restarts, without sockets or files, so the tests can reach all of it.
 - `ws.blood` the server side of one WebSocket connection, which Blood doesn't have yet.
@@ -18,7 +18,20 @@ Only original human seats count. `ratings.blood` uses OpenSkill Plackett–Luce 
 
 A player who presses Leave or is disconnected at the end takes a loss regardless of the winner. Their losing teammate loses half the usual points, rounded toward zero; opponents get the full win. A side with no people left forfeits. On restart an absent seat is not a departure unless the log shows it was already away. Otherwise all remaining people must report the same winner and final fingerprint. A mismatch, or a missing final after reconnect grace plus 20 seconds from the first final, opens a dispute. No points move until settlement. Three open disputes pause ranked only. The server does not simulate play: unanimous false reports cannot be detected by agreement alone.
 
-Keep `DIR/ranked` private (0700). Completed ranked logs there retain the rules version, anonymous start, moves, clock, seat reports and outcome, not credentials or names. Startup and hourly cleanup remove logs older than 90 days. Keep the matching rules revision for review. From the project root run `node tests/replay.js /private/path/ENDED-MATCH_ID.jsonl`. Compare the simulated absolute winner and each seat's wrong, missing or unverifiable reports with the recorded outcome. A forfeit is not a simulated win. The script rejects other rules versions. Never publish logs.
+Keep `DIR/ranked` private (0700). Completed ranked logs there retain the rules version, anonymous start, moves, clock, seat reports and outcome, not credentials or names. Startup and hourly cleanup remove logs older than 90 days unless the dispute is still open. Keep the matching rules revision for review. From the project root run `node tests/replay.js /private/path/ENDED-MATCH_ID.jsonl`. Compare the simulated absolute winner and each seat's wrong, missing or unverifiable reports with the recorded outcome. A forfeit is not a simulated win. The script rejects other rules versions. Never publish logs.
+
+Migration 7 queues each open dispute in `judge_jobs`. One worker checks the archived bytes, launches the matching native judge and returns its answer to the server. Only the server writes SQLite. It settles a proven win or draw through the normal rating rules, including leaver penalties. An intact match that ended before the outcome could be proved is void. Missing, corrupt or mismatched evidence leaves the dispute open. `wrong_reports` records the match and seat for proven wrong reports; join `match_players` to identify the player. Missing and unverifiable reports are not wrong reports. No automatic bans.
+
+### Changing the rules
+
+1. Change `js/sim.js`, `js/ai.js` or `js/match.js` and the corresponding native logic in `server/`. Keep the order of floating-point operations, random draws, tie breaks and optional fields. `Match.VERSION` covers the simulation and AI source, not `match.js`; a replay-affecting protocol change must also change the rules version.
+2. From the repository root run `node tests/tables.js --write` to regenerate `server/tables.blood` from the browser tables, then `node tests/judge.js --write-fixtures` for the Quick, Full and partial recordings and their expected answers. Review the changes. Never use private player logs as fixtures.
+3. Run `npm test`, `node tests/replay-test.js` and `(cd server && blood test)`. Node checks the generated version and replays the recordings. Blood reads the same files without needing Node or the browser sources. Commit both ports, generated data and recordings together. These samples catch covered differences, not every possible rule divergence.
+4. For a larger comparison, build `blood build lampblack.judge.main --release -o judge` in `server/`. From the root run `node tests/judge.js --record /tmp/lamp-corpus 2000` then `node tests/judge.js --compare /tmp/lamp-corpus "$PWD/server/judge"`. On mismatch the driver compares canonical state at each checkpoint to identify the first differing field. Keep this run off the deployment host.
+
+To demonstrate drift rejection, run `sh tests/judge-drift.sh` from the root on Linux with Node and Blood. It checks clean copies first, then changes starting lamp health in each language separately. Each side must reject the inconsistent rules.
+
+`judge PATH` accepts one sanitized JSONL recording. It returns one JSON answer, including clocks, score, lamp values and fingerprints, and each human seat’s wrong, missing or unverifiable reports. `--trace` after the path also writes the checkpoint states to stderr. A partial log only advances to a proven tick. A report or a wall-clock departure is not a simulation clock. For a synthetic match, mark seat 0 human in `start`, switch it to `bot` at tick 3 and supply a late `result.t` (at most 99997). No database or JS runtime is needed.
 
 ## Run it
 
@@ -28,6 +41,18 @@ blood test
 blood build -o lampblack
 ./lampblack 8123 data
 ```
+
+For local adjudication, in a second terminal in `server/`:
+
+```sh
+blood build lampblack.worker_service.main --release -o worker
+blood build lampblack.judge.main --release -o judge
+version=$(./judge --version)
+install -D -m 755 judge "data/judges/$version/judge"
+nice -n 15 ./worker "$PWD/data" "$PWD/data/judges"
+```
+
+Without the worker, disputes stay pending. Use the separate systemd service below in production for hard resource limits.
 
 In another terminal, run `python3 serve.py` in the game's folder and open http://localhost:8000 in two tabs. Never serve the whole checkout: it can contain credentials and player data.
 
@@ -101,6 +126,19 @@ node tests/browser-queue.js ws://127.0.0.1:8123/ws 1 1 /tmp/lampblack-browser --
 sh server/deploy/backup_test.sh
 ```
 
+For judge integration tests on Linux, first build all three executables as above. Use a disposable copy with a distinct version to test old-version routing, not a production alias. Run from the project root after recording the corpus:
+
+```sh
+old=$(mktemp -d)
+cp server/*.blood server/package.lock "$old/"
+sed -i 's/^const RULES_VERSION: str = .*/const RULES_VERSION: str = "historytest"/' "$old/tables.blood"
+(cd "$old" && blood pkg fetch && blood build lampblack.judge.main --release -o judge)
+node tests/judge-ranked.js "$PWD/server/lampblack" "$PWD/server/worker" "$PWD/server/judge" "$old/judge"
+node tests/judge-bench.js "$PWD/server/lampblack" "$PWD/server/worker" "$PWD/server/judge" 200 server/recordings/quick.jsonl /tmp/lamp-corpus
+```
+
+The benchmark needs GNU `time`. It compares Quick with Node, selects the completed log with the most ticks, then processes 200 Quick disputes while a live ranked room exchanges moves. Check `lateMaxUS`, elapsed time, worker CPU and peak RSS. Use the lower of serial throughput and 540 divided by measured CPU-seconds per job as an hourly ceiling, not a guarantee. Replaying all ranked matches would add `(ranked matches - disputes) × CPU-seconds per job`. The deployment does not do this.
+
 `tests/signin.js` builds a private server copy with throwaway public keys. It copies a disposable Stage 3 database, checks migration, device login, signed tokens, conflicts, recovery and cleanup after restart. For screenshots, with `python3 serve.py`, the local auth server (three test providers enabled), landing fonts installed and a disposable game server on port 8123, run `node tests/browser-signin.js /tmp/lampblack-signin`. It stops before sending any request to Google.
 
 The Linux durability test starts its own isolated server, checks confirmed accounts and results after SIGKILL, and scans logs, SQLite files and non-issuance frames. `interrupted.js` holds the SQLite writer lock during 50 account updates and 50 result saves, kills the process and checks replay, seat counts and integrity after restart. For real browser testing, install Playwright, Google Chrome, Playwright Firefox and `three@0.149.0` locally. Run `node tests/browser-queue.js ws://127.0.0.1:8123/ws` with a separate local server. Screenshots go to a private temporary folder.
@@ -109,17 +147,90 @@ The Linux durability test starts its own isolated server, checks confirmed accou
 
 ## Administration and backups
 
-Use `lampblack admin DIR ranked-block ID` or `ranked-unblock ID` to change ranked access only. After reviewing a dispute, run `lampblack admin DIR settle MATCH_ID 0` for seats 0–1, `1` for seats 2–3, or `void` for no rating change. Use the match ID, not the room code. A second settlement is rejected. Settlement changes the database, not the original evidence.
+Use `lampblack admin DIR ranked-block ID` or `ranked-unblock ID` to change ranked access only. Use `lampblack admin DIR jobs [ID]` to see pending judgments and failures. The service tries a failed job up to three times, then leaves it open. `missing-judge` means the exact rules binary is absent. `invalid-evidence`, `missing-evidence` and `bad-output` require checking the evidence or judge; none changes ratings. For `timeout`, `child-failed`, `worker-crash` or `worker-io`, check `journalctl -u lampblack-judge` and the unit limits before retrying. After fixing the cause, run `lampblack admin DIR retry ID`.
 
-Run the binary as the service user with access to its state, for example `lampblack admin /var/lib/lampblack rename 42 NewName`, `lampblack admin /var/lib/lampblack block 42` or `lampblack admin /var/lib/lampblack unblock 42`. Blocking also disconnects current sessions on the next heartbeat. No remote admin endpoint.
+To decide an open dispute yourself, run `lampblack admin DIR settle MATCH_ID 0` for seats 0–1, `1` for seats 2–3, `draw` for a rated draw, or `void` for no rating change. Use the match ID, not the room code. A second settlement is rejected. Settlement changes the database, not the original evidence.
 
-`lampblack-backup.timer` makes a daily online SQLite snapshot under `/var/backups/lampblack`, retained seven days. For a manual copy, run `sudo /opt/lampblack/sqlite-backup.sh backup`. Keep backups private: they contain account verifiers and may predate a deletion. To restore, stop the service, keep the original state separately and run `sudo /opt/lampblack/sqlite-backup.sh restore SNAPSHOT_DIR EMPTY_DATA_DIR` into a new physical directory, not a symlink. Verify the reported counts, restore service ownership, then start with that directory as state. Snapshots contain the database, not in-progress match logs.
+To score a standalone replay, use `judge PATH` from `/opt/lampblack/judges/VERSION/`. It prints one JSON answer and does not open SQLite. To queue it instead, place the sanitized log in `DIR/runs/ID.jsonl`, owned by the service user (mode 0600), and run `lampblack admin DIR enqueue KIND ID GAME VERSION` with the metadata from the log and a non-dispute kind. `jobs ID` returns the completed answer as JSON text in `answer`; only dispute jobs can change ratings. The worker takes one job at a time, with disputes first among waiting jobs.
+
+Run the binary as the service user with access to its state. On the deployed host, enter the match service's mount namespace and drop to its dynamic UID before running admin commands:
+
+```sh
+pid=$(systemctl show lampblack.service -p MainPID --value)
+uid=$(id -u lampblack)
+gid=$(id -g lampblack)
+sudo nsenter --target "$pid" --mount --root --setuid "$uid" --setgid "$gid" -- \
+  /opt/lampblack/lampblack admin /var/lib/lampblack jobs
+```
+
+Use `rename 42 NewName`, `block 42` or `unblock 42` in place of `jobs` for account administration. Blocking disconnects current sessions on the next heartbeat. No remote admin endpoint.
+
+`lampblack-backup.timer` makes a daily online SQLite snapshot under `/var/backups/lampblack`, retained seven days. For a manual copy, run `sudo /opt/lampblack/sqlite-backup.sh backup`. Keep backups private: they contain account verifiers and may predate a deletion. To restore, stop both services, keep the original state separately and run `sudo /opt/lampblack/sqlite-backup.sh restore SNAPSHOT_DIR EMPTY_DATA_DIR` into a new physical directory, not a symlink. Verify the reported counts, restore service ownership, then start with that directory as state. Restore matching evidence separately when available; snapshots contain the database, not match or replay logs. Do not copy request and reply files across snapshots.
 
 ## Automatic deployment
 
-Push to `main` or run **Deploy Lampblack** from GitHub Actions on `main`. The workflow runs the Node tests first. The production host fetches that exact revision from GitHub, builds and tests changed Blood sources in isolation, backs up SQLite before replacing the binary, and checks `/ok`. Web-only changes do not restart the match server. The workflow verifies the public site and `/revision.txt`.
+Push to `main` or run **Deploy Lampblack** from GitHub Actions on `main`. The workflow runs the Node tests first. The production host fetches that exact revision from GitHub, builds and tests changed Blood sources in isolation, backs up SQLite before replacing the binaries, and checks `/ok`. Web-only changes do not restart the match server. The workflow verifies the public site and `/revision.txt`.
 
 The `production` environment allows only `main`. `LAMPBLACK_DEPLOY_KEY` is a dedicated SSH secret, and `LAMPBLACK_KNOWN_HOSTS` pins the host key. The SSH account can only request deployment of current `main`; it cannot upload files or run shell commands. The root-owned `/opt/lampblack/deploy-main` is installed separately from `server/deploy/deploy-main.sh`. Review and install hook, service, proxy and toolchain changes manually. The workflow does not reinstall the host or change its firewall.
+
+### One-time judge cutover on an existing host
+
+1. On the Ubuntu 24.04 host, check `systemd --version` (255), `stat -fc %T /sys/fs/cgroup` (`cgroup2fs`), and `cat /sys/fs/cgroup/cgroup.controllers` (must include `cpu`, `memory` and `pids`). The worker relies on mount namespaces, seccomp and these cgroup controllers. Keep `/var/lib/lampblack` under `DynamicUser=yes` and `StateDirectory=lampblack`; it resolves to `/var/lib/private/lampblack` on this host. Do not change either service to a different user or loosen permissions to share state.
+2. From a reviewed copy of the approved release on the host, install the unit and deploy hook **before** approving the push to `main`. Save the old hook and take an online database snapshot first. Run as an administrator, not through the deployment SSH key:
+
+   ```sh
+   sudo /opt/lampblack/sqlite-backup.sh backup
+   sudo cp -p /opt/lampblack/deploy-main /opt/lampblack/deploy-main.pre-judge
+   sudo cp -p /opt/lampblack/lampblack /opt/lampblack/lampblack.pre-judge
+   sudo cp -aT /srv/lampblack /srv/lampblack.pre-judge
+   sudo install -o root -g root -m 0644 server/deploy/lampblack-judge.service /etc/systemd/system/
+   sudo install -o root -g root -m 0755 server/deploy/deploy-main.sh /opt/lampblack/deploy-main.next
+   sudo mv -T /opt/lampblack/deploy-main.next /opt/lampblack/deploy-main
+   sudo systemctl daemon-reload
+   sudo systemctl enable lampblack-judge.service
+   ```
+
+   Enable without `--now`: the new match server must create `judge`, `ranked` and `runs` (0700) before the worker can start.
+3. After the approved push or workflow run, check both services and their resource limits:
+
+   ```sh
+   curl -fsS http://127.0.0.1:8123/ok
+   sudo systemctl status lampblack.service lampblack-judge.service
+   sudo systemctl show lampblack-judge -p User -p ControlGroup -p MemoryMax -p MemorySwapMax -p CPUQuotaPerSecUSec -p TasksMax
+   cg=$(systemctl show lampblack-judge -p ControlGroup --value)
+   sudo cat "/sys/fs/cgroup$cg/cpu.max" "/sys/fs/cgroup$cg/memory.max" "/sys/fs/cgroup$cg/memory.swap.max" "/sys/fs/cgroup$cg/memory.events"
+   sudo journalctl -u lampblack-judge -n 50 --no-pager
+   ```
+
+   The worker shares only the match service's dynamic UID, not its cgroup. Its namespace mounts the spool read/write and evidence read-only; it has no SQLite access or networking. Limits cover the entire worker service, including its child: 192 MiB, no swap, 15% of one CPU, nice 15, 32 tasks, and 60 seconds wall time per judge. The 15% quota is at most 540 CPU-seconds/hour, leaving part of the two-core Lightsail baseline for live play and the OS. Keep the match server's 512 MiB cap unchanged.
+4. To pause automatic judging, run `sudo systemctl stop lampblack-judge`. Live matches and SQLite stay up. Start the worker again after repair. Failed binary cutover restores prior executables before publishing the site. If you need to undo the completed first cutover, pause deployments and use the copies from step 2:
+
+   ```sh
+   sudo systemctl disable --now lampblack-judge
+   sudo systemctl stop lampblack
+   sudo install -m 0755 /opt/lampblack/lampblack.pre-judge /opt/lampblack/lampblack
+   sudo install -m 0755 /opt/lampblack/deploy-main.pre-judge /opt/lampblack/deploy-main
+   saved=$(sudo mktemp -d /srv/.lampblack-rollback.XXXXXX)
+   sudo mv -T /srv/lampblack "$saved/site"
+   sudo cp -aT /srv/lampblack.pre-judge /srv/lampblack
+   sudo rm -f /opt/lampblack/server.inputs
+   sudo systemctl start lampblack
+   curl -fsS http://127.0.0.1:8123/ok
+   ```
+
+   Do not run the restored hook against judge-era `main`; re-enable deployments once `main` and the host's hook agree. Do not restore a SQLite snapshot merely to roll back a binary: it would discard newer results. Keep the database and evidence together and use [Administration and backups](#administration-and-backups) if a data restore is required.
+
+### Retain old judges
+
+The deploy hook installs each release judge once as root-owned `/opt/lampblack/judges/VERSION/judge` and never prunes this registry. Rolling back the match binary does not roll back the registry. Keep each version while any active match, retained evidence, open job, or saved replay still needs it; a deployment date alone is not enough. Ranked logs expire after 90 days except while their dispute is open. Back up the registry separately from the SQLite snapshots. To recover a missing version, build `blood build lampblack.judge.main --release -o judge` from the exact reviewed rules revision in `server/`. Verify `./judge --version` equals the required version, then install and retry:
+
+```sh
+sudo install -o root -g root -d -m 0755 "/opt/lampblack/judges/$VERSION"
+sudo install -o root -g root -m 0755 ./judge "/opt/lampblack/judges/$VERSION/judge.next"
+sudo mv -Tn "/opt/lampblack/judges/$VERSION/judge.next" "/opt/lampblack/judges/$VERSION/judge"
+```
+
+Set `VERSION` to the verified rules version before running these commands. Never substitute a newer judge for an old log. Pre-judge evidence whose rules have no native judge stays for manual review.
 
 ## Put it online
 
@@ -130,7 +241,7 @@ curl -fsSLO https://raw.githubusercontent.com/azmi2409/LampBlackTD/BRANCH/server
 sudo sh setup.sh play.example.com BRANCH
 ```
 
-It builds the server on the machine, runs it as a service with few rights (`lampblack.service`), and puts Caddy in front for encryption (`Caddyfile`). It also serves a copy of that branch's game at `https://play.example.com/`, with `HOME` filled in, so the page always plays on the server it came from.
+It builds the server and judge on the machine, starts separate limited services (`lampblack.service` and `lampblack-judge.service`), and puts Caddy in front for encryption (`Caddyfile`). It also serves a copy of that branch's game at `https://play.example.com/`, with `HOME` filled in, so the page always plays on the server it came from. Set up the root-owned deployment hook separately if you want GitHub Actions deployments.
 
 It stops before it changes anything if the machine already serves something else, or if the address doesn't point at it yet. Run it again to update; matches carry on. Pages that may connect are listed in `lampblack.service`: the game's own site, and the machine's address.
 

@@ -1,0 +1,68 @@
+namespace lampblack
+
+// Each expected string comes from JSON.stringify on the same binary64 bits.
+test "JS numbers preserve binary64 digits and JSON exponent thresholds" {
+    assert js_number(0.0) == "0"
+    assert js_number(std.f64.from_bits(0x8000000000000000)) == "0"
+    assert js_number(std.f64.NAN) == "null"
+    assert js_number(std.f64.INFINITY) == "null"
+    assert js_number(std.f64.NEG_INFINITY) == "null"
+    assert js_number(0.0001) == "0.0001"
+    assert js_number(0.00001) == "0.00001"
+    assert js_number(-0.00000125) == "-0.00000125"
+    assert js_number(std.f64.from_bits(0x3eb0c6f7a0b5ed8d)) == "0.000001"
+    assert js_number(std.f64.from_bits(0x3eb0c6f7a0b5ed8c)) == "9.999999999999997e-7"
+    assert js_number(std.f64.from_bits(0x3fd3333333333334)) == "0.30000000000000004"
+    assert js_number(9007199254740992.0) == "9007199254740992"
+    assert js_number(1.0e16) == "10000000000000000"
+    assert js_number(std.f64.from_bits(0x43abc16d674ec801)) == "1000000000000000100"
+    assert js_number(1.0e20) == "100000000000000000000"
+    assert js_number(1.0e21) == "1e+21"
+    assert js_number(1.0e23) == "1e+23"
+    assert js_number(std.f64.from_bits(1)) == "5e-324"
+    assert js_number(std.f64.from_bits(0x000fffffffffffff)) == "2.225073858507201e-308"
+    assert js_number(std.f64.MIN_POSITIVE) == "2.2250738585072014e-308"
+    assert js_number(-std.f64.MAX) == "-1.7976931348623157e+308"
+}
+
+// Match.hash reference vectors exercise UTF-16, not UTF-8 bytes or scalar counts.
+test "print hash matches JS UTF-16 and base 36" {
+    assert print_hash("") == "wvjl67o803"
+    assert print_hash("abc") == "1dtlchkfkb1"
+    assert print_hash("é") == "2dw1k5a5uc5"
+    assert print_hash("𐐷") == "1626aotd30o"
+    assert print_hash("{\"a\":-1,\"b\":[null,2.5]}") == "1x0zuug3ngn"
+}
+
+// Match.print on equivalent JS state, including nulls, absent fields, and zero-valued present fields.
+test "fingerprint preserves optional and variant state fields" {
+    let s = Game {
+        seed: 4294967295, waves: 25, wave: 25, rng: 2147483648, robots: [4294967295],
+        tick: 77, phase: "over", clock: -0.0, battleT: 1.25, sudden: true, swarm: 2, started: 11,
+        nextId: 20, win: -1, by: "draw", elements: ["", "Air"],
+        offers: [[], [], ["Leaf"], [], [], [], [], [], [], [], ["Air"]],
+        teams: [Team { core: 60.0, max: 100.0, leaks: 2, zap: -0.05 }],
+        players: [Player {
+            id: 0, team: 0, people: "due", ai: true, brass: 12.5, shards: ["Leaf"],
+            has_purse: true, jobs: [[], [], [], [], [], []], incoming: [Spawn { cost: 9.0, from: 2, type: "bat" }],
+            mind: Mind { wave: 25, boss: true, first: true, has_purse: true, pick: "bat", safe: true, target: 2 }
+        }],
+        units: [
+            Unit { id: 4, f: false, lane: 0, type: "bat", element: ["Air"], from: 2,
+                has_cost: true, has_face: true, has_wet: true, has_burns: true, count: 1, run: 0.001,
+                burns: [Burn { dmg: 0.15, left: 1, next: 99 }] },
+            Unit { id: 5, f: true, lane: 0, type: "blade", people: "due", helper: true, life: 2.0 },
+            Unit { id: 6, f: true, lane: 0, type: "gun", people: "night", lvl: 3, born: 5,
+                spent: 19.0, has_mesh: true, path: 1, element: ["Fire"] }
+        ],
+        shots: [
+            Shot { id: 7, lane: 0, f: false, kind: "gun", x: 0.0, y: 0.0, px: 0.0, py: 0.0,
+                tid: 5, tx: 1.0, ty: 0.0, dmg: 2.0, lvl: 1, src: 4, element: ["Air"], sp: 15.0 },
+            Shot { id: 8, lane: 0, f: true, kind: "gun", x: 0.0, y: 0.0, px: 0.0, py: 0.0,
+                tid: 4, tx: 0.0, ty: 0.0, dmg: 5.0, lvl: 3, src: 6, element: ["Fire"], sp: 15.0 }
+        ],
+        queue: [Spawn { at: 2.5, type: "runner" }],
+        ground: [Ground { lane: 0, x: 0.0, y: 0.0, rad: 1.0, left: 1.0, dmg: 5.0, element: ["Fire"] }]
+    }
+    assert fingerprint(s) == "214hw61a0ez"
+}

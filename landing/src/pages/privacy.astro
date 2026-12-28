@@ -15,7 +15,7 @@ import Project from '../Project.astro';
   <p>A temporary security cookie and a one-time value in your browser tab tie the return from Google to the sign-in you started. The game receives a one-use proof that expires after 60 seconds.</p>
   <h2>Records and retention</h2>
   <p>The match server keeps your player ID, name, credential verifiers, sign-in links, rating and results to authenticate devices, find matches and maintain standings. It keeps your account until deletion. Guest accounts also have server records.</p>
-  <p>Private ranked replay logs contain moves, timing, seat reports and outcomes, not player names or credentials. They help investigate disputed results. The server removes logs older than 90 days during cleanup. Daily game database backups rotate after seven days.</p>
+  <p>Private ranked replay logs contain moves, timing, seat reports and outcomes, not player names or credentials. The replay judge checks disputes and records which seats sent incorrect reports. The server removes logs after 90 days unless a dispute is still open. Daily game database backups rotate after seven days.</p>
   <h2>Service providers</h2>
   <p>Hosting and network services process connection details such as IP addresses and request times to deliver the site, limit abuse and diagnose faults. Vercel serves this website. Neon hosts the sign-in service and its database in Singapore. The game may load fonts from Google and code from jsDelivr or unpkg. These requests can cross borders.</p>
   <p>Google processes sign-ins under its <a href="https://policies.google.com/privacy">Privacy Policy</a>. GitHub issues are public. If you email support, the developer uses your address and message to respond. Keep sensitive details out of public reports.</p>

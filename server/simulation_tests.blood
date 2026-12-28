@@ -1,0 +1,19 @@
+namespace lampblack
+
+test "robot landings ignore shared rolls and raiders from seat zero" {
+    let s = create_game(4294967295, 15, peoples(), [false, false, false, false])
+    assert s.offers[5][0] == "Water" && s.offers[10][1] == "Rock" && s.elements[6] == "Rock"
+    s.wave = 6
+    let other = s.clone()
+    assert rnd(mut other.rng) * 4294967296.0 == 3850105811.0
+    start_battle(mut s); start_battle(mut other)
+    assert s.queue[0].type == "runner" && s.queue[1].type == "tick"
+    assert s.robots[1] == 399134303
+    let before = other.rng
+    let _ = make_foe(mut other, 2, "bat", 6, 0)
+    assert before != other.rng
+    let a = make_foe(mut s, 2, "tick", 6, -1)
+    let b = make_foe(mut other, 2, "tick", 6, -1)
+    assert a.x == b.x && s.rng == 4294967295
+    assert js_round(-1.5) == -1.0 && js_round(-0.5) == 0.0 && js_round(0.49999999999999994) == 0.0
+}

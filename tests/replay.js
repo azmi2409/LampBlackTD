@@ -30,11 +30,18 @@ function* records(text) {
   }
 }
 
-function replay(input) {
+function replay(input, trace) {
   if ((Buffer.isBuffer(input) ? input.length : Buffer.byteLength(input)) > MAX_BYTES) reject(0, 'log limit exceeded');
-  const waves = new Map(), seats = [];
+  const waves = new Map(), waveLamps = {}, seats = [];
   let final = null, result = null, truncated = false, roomTick = 0, lastMove = -1, burst = 0;
-  const match = new Match(-1, { print: (w, h) => waves.set(w, h), end: (h, win) => { final = { h, win }; } });
+  const match = new Match(-1, {
+    print(w, h) {
+      waves.set(w, h);
+      waveLamps[w] = match.S.teams.map(t => t.core);
+      trace?.(match.S);
+    },
+    end(h, win) { final = { h, win }; trace?.(match.S); }
+  });
   match.fast = true;
   const advance = until => { while (match.S.tick < until && !final) match.step(); };
   const clock = t => { match.clock(t); advance(match.safe); };
@@ -99,11 +106,20 @@ function replay(input) {
     }
   }
 
+  const { tick, phase, wave, sudden, teams, players } = match.S;
   return {
+    game: meta.game, version: meta.v,
     evidence: result?.reason === 'forfeit' ? 'forfeit' : final ? 'simulation' : 'incomplete',
     recorded: result,
     truncated,
-    simulation: { tick: match.S.tick, phase: match.S.phase, waves: Object.fromEntries(waves), final },
+    simulation: {
+      tick, phase, waves: Object.fromEntries(waves), final,
+      ended: phase === 'over', winner: match.S.result?.win ?? null, by: match.S.result?.by ?? null,
+      wave, completed: waves.size, sudden,
+      lamps: teams.map(t => t.core), leaks: teams.map(t => t.leaks),
+      players: players.map(({ stats: { kills, leaks, raids, plunder, earned, shards } }) => ({ kills, leaks, raids, plunder, earned, shards })),
+      waveLamps
+    },
     seats: seats.flatMap((s, p) => {
       const seen = new Set(), wrong = new Set(), unverified = new Set();
       for (const { w, h } of s.fp) {

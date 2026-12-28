@@ -1,0 +1,54 @@
+# Ubuntu 24.04 (systemd 255). Match server owns and creates private state.
+[Unit]
+Description=Lampblack replay judge
+After=lampblack.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStartPre=/usr/bin/test -d /run/lampblack-judge/judge
+ExecStart=/opt/lampblack/worker /run/lampblack-judge /opt/lampblack/judges 60000
+Restart=always
+RestartSec=2
+TimeoutStopSec=5
+KillMode=control-group
+OOMPolicy=kill
+
+# Same dynamic UID as lampblack.service, separate cgroup and mount namespace.
+DynamicUser=yes
+User=lampblack
+RuntimeDirectory=lampblack-judge
+RuntimeDirectoryMode=0700
+BindPaths=/var/lib/private/lampblack/judge:/run/lampblack-judge/judge
+BindReadOnlyPaths=/var/lib/private/lampblack/ranked:/run/lampblack-judge/ranked
+BindReadOnlyPaths=/var/lib/private/lampblack/runs:/run/lampblack-judge/runs
+UMask=0077
+MemoryMax=192M
+MemorySwapMax=0
+CPUQuota=15%
+CPUWeight=10
+Nice=15
+TasksMax=32
+LimitNOFILE=256
+LimitCORE=0
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+# Do not expose the live process's root or descriptors to the shared UID.
+InaccessiblePaths=/proc -/var/lib/private/lampblack
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=~@debug @mount @network-io @reboot @swap
+
+[Install]
+WantedBy=multi-user.target

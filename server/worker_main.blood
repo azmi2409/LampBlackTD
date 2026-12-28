@@ -1,0 +1,5 @@
+namespace lampblack.worker_service
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } { lampblack.worker()? }
+}

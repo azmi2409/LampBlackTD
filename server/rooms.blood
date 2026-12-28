@@ -173,7 +173,7 @@ priv fn mark(mut w: World, r: u64, k: str, p: u64, s: str) {
     let t = w.rooms[r].tick + LEAD
     add(mut w, r, std.json.encode<Line>(Line { k: k.clone(), t, p, s: s.clone() }))
 }
-priv fn who(mut w: World, r: u64) {
+priv fn broadcast_presence(mut w: World, r: u64) {
     let s = "{\"k\":\"who\",\"here\":["
     for i in 0..4 { if i > 0 { s.push(",") }; s.push(if w.rooms[r].seats[i].slot is .Some(_) { "true" } else { "false" }) }
     s.push("]}")
@@ -328,7 +328,7 @@ priv fn leave(mut w: World, slot: u64) {
         log(mut w, r, "{\"k\":\"left\",\"p\":$i,\"t\":${w.wall}}")
         if !w.rooms[r].seats[i].bot { w.rooms[r].seats[i].bot = true; mark(mut w, r, "bot", i, "") }
         if w.rooms[r].here() == 0 && w.rooms[r].mode != "ranked" { if !expected(w.rooms[r]) { close(mut w, r) }; return }
-        who(mut w, r)
+        broadcast_presence(mut w, r)
         settle(mut w, r)
     } else {
         w.rooms[r].seats[i] = Seat {}
@@ -345,7 +345,7 @@ pub fn World.lost(mut w: World, slot: u64, now: u64) {
     w.rooms[r].seats[i].slot = .None
     w.rooms[r].seats[i].left = now
     if w.rooms[r].mode == "ranked" { log(mut w, r, "{\"k\":\"away\",\"p\":$i}") }
-    if w.rooms[r].on { who(mut w, r); settle(mut w, r) } else { cards(mut w, r) }
+    if w.rooms[r].on { broadcast_presence(mut w, r); settle(mut w, r) } else { cards(mut w, r) }
 }
 
 /// One message from one connection. `dice` is 24 fresh random bytes. False means the connection should be closed.
@@ -480,7 +480,7 @@ priv fn resume(mut w: World, r: u64, i: u64, slot: u64, msg: In, now: u64) -> bo
         for n in msg.n..w.rooms[r].lines.len() { let text = w.rooms[r].lines[n].clone(); say(mut w, slot, text) }
         if w.rooms[r].seats[i].bot { w.rooms[r].seats[i].bot = false; mark(mut w, r, "back", i, "") }
         say(mut w, slot, "{\"k\":\"now\",\"t\":${w.rooms[r].tick},\"n\":${w.rooms[r].lines.len()}}")
-        who(mut w, r)
+        broadcast_presence(mut w, r)
         true
 }
 

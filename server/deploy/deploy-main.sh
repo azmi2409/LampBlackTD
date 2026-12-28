@@ -24,10 +24,14 @@ sed -i "s|const HOME = '';|const HOME = 'wss://$site/ws';|" "$work/site/js/onlin
 printf '%s\n' "$revision" > "$work/site/revision.txt"
 chmod -R a+rX "$work/site"
 
-# Build only when server inputs change. Keep compilation and tests away from live data.
+# Build only when server inputs change or an executable is missing. Keep builds away from live data.
+version=$(sed -n 's/^const RULES_VERSION: str = "\([0-9a-z]\{1,64\}\)"$/\1/p' server/tables.blood)
+[[ $version =~ ^[0-9a-z]{1,64}$ ]] || { echo 'Missing or invalid rules version.' >&2; exit 1; }
+systemctl is-enabled --quiet lampblack-judge || { echo 'Install and enable lampblack-judge.service first.' >&2; exit 1; }
+judge="$app/judges/$version/judge"
 inputs=$(git ls-files -s -- server ':!server/deploy' ':!server/README.md' | sha256sum)
 rebuild=false
-if [[ ! -f $app/server.inputs || $(cat "$app/server.inputs") != "$inputs" ]]; then
+if [[ ! -f $app/server.inputs || $(cat "$app/server.inputs") != "$inputs" || ! -x $app/worker || ! -x $judge ]]; then
     systemd-run --quiet --wait --pipe --collect --unit=lampblack-build \
         -p DynamicUser=yes -p CacheDirectory=lampblack-build -p PrivateTmp=yes \
         -p ProtectSystem=strict -p ProtectHome=tmpfs -p NoNewPrivileges=yes \
@@ -41,22 +45,45 @@ export PATH=/run/blood:$PATH
 blood pkg fetch
 blood test
 blood build -o "$HOME/lampblack"
+blood build lampblack.worker_service.main --release -o "$HOME/worker"
+blood build lampblack.judge.main --release -o "$HOME/judge"
+version=$(sed -n 's/^const RULES_VERSION: str = "\([0-9a-z]\{1,64\}\)"$/\1/p' tables.blood)
+[[ $("$HOME/judge" --version) == "$version" ]]
 BUILD
-    binary=/var/cache/lampblack-build/lampblack
-    [[ -f $binary && ! -L $binary ]]
+    binaries=/var/cache/lampblack-build
+    for binary in lampblack worker judge; do
+        [[ -f $binaries/$binary && ! -L $binaries/$binary ]]
+    done
     rebuild=true
 fi
 
 # A newer push may have arrived during compilation. Never roll main backwards.
 [[ $(git ls-remote origin refs/heads/main | cut -f1) == "$revision" ]] || { echo 'Superseded by newer main.' >&2; exit 1; }
 if $rebuild; then
-    install -m 755 "$binary" "$app/lampblack.next"
+    if [[ ! -e $judge ]]; then
+        install -d -m 755 "$app/judges/$version"
+        install -m 755 "$binaries/judge" "$judge.next"
+        mv -T "$judge.next" "$judge"
+    fi
+    [[ -x $judge && ! -L $judge ]]
+    install -m 755 "$binaries/lampblack" "$app/lampblack.next"
+    install -m 755 "$binaries/worker" "$app/worker.next"
     "$app/sqlite-backup.sh" backup
     cp -p "$app/lampblack" "$app/lampblack.previous"
+    have_worker=false
+    if [[ -f $app/worker ]]; then
+        cp -p "$app/worker" "$app/worker.previous"
+        have_worker=true
+    fi
     mv -f "$app/lampblack.next" "$app/lampblack"
-    if ! systemctl restart lampblack || ! curl -fsS --retry 5 --retry-connrefused --max-time 5 http://127.0.0.1:8123/ok; then
+    mv -f "$app/worker.next" "$app/worker"
+    if ! systemctl restart lampblack || ! curl -fsS --retry 5 --retry-connrefused --max-time 5 http://127.0.0.1:8123/ok ||
+       ! systemctl restart lampblack-judge || ! systemctl is-active --quiet lampblack-judge; then
+        systemctl stop lampblack-judge
         mv -f "$app/lampblack.previous" "$app/lampblack"
+        if $have_worker; then mv -f "$app/worker.previous" "$app/worker"; else rm -f "$app/worker"; fi
         systemctl restart lampblack
+        if $have_worker; then systemctl start lampblack-judge; fi
         exit 1
     fi
     printf '%s\n' "$inputs" > "$app/server.inputs"

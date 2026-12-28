@@ -49,7 +49,18 @@ if [ ! -x /root/.blood/bin/blood ]; then
 fi
 export BLOOD_TOOLCHAIN=0.0.23 BLOOD_TOOLCHAIN_AUTO=1
 mkdir -p /opt/lampblack
-(cd server && /root/.blood/bin/blood pkg fetch && /root/.blood/bin/blood test && /root/.blood/bin/blood build -o /opt/lampblack/new)
+version=$(sed -n 's/^const RULES_VERSION: str = "\([0-9a-z]\{1,64\}\)"$/\1/p' server/tables.blood)
+case $version in ''|*[!0-9a-z]*) echo 'Missing or invalid rules version.' >&2; exit 1 ;; esac
+(
+  cd server
+  blood=/root/.blood/bin/blood
+  "$blood" pkg fetch
+  "$blood" test
+  "$blood" build -o "$source_dir/lampblack"
+  "$blood" build lampblack.worker_service.main --release -o "$source_dir/worker"
+  "$blood" build lampblack.judge.main --release -o "$source_dir/judge"
+  [ "$("$source_dir/judge" --version)" = "$version" ]
+)
 
 # Snapshot the previous database before publishing an upgrade. Stage 1 logs stay untouched.
 install -d -m 700 /var/backups/lampblack
@@ -72,13 +83,24 @@ rm -rf /srv/lampblack
 mv /srv/lampblack.new /srv/lampblack
 
 # Never replace /var/lib/lampblack: stage 1 match logs and the new database survive upgrades.
-install -m 644 server/deploy/lampblack-backup.service server/deploy/lampblack-backup.timer /etc/systemd/system/
+install -m 644 server/deploy/lampblack-backup.service server/deploy/lampblack-backup.timer server/deploy/lampblack-judge.service /etc/systemd/system/
 sed "s/play\.example\.com/$SITE/" server/deploy/lampblack.service > /etc/systemd/system/lampblack.service
-chmod 755 /opt/lampblack/new
-mv /opt/lampblack/new /opt/lampblack/lampblack
+judge=/opt/lampblack/judges/$version/judge
+if [ ! -e "$judge" ]; then
+  install -d -m 755 "/opt/lampblack/judges/$version"
+  install -m 755 "$source_dir/judge" "$judge.next"
+  mv -T "$judge.next" "$judge"
+fi
+[ -x "$judge" ] && [ ! -L "$judge" ]
+for binary in lampblack worker; do
+  install -m 755 "$source_dir/$binary" "/opt/lampblack/$binary.next"
+  mv -T "/opt/lampblack/$binary.next" "/opt/lampblack/$binary"
+done
 systemctl daemon-reload
-systemctl enable -q lampblack caddy
+systemctl enable -q lampblack lampblack-judge caddy
 systemctl restart lampblack
+curl -fsS --retry 5 --retry-connrefused --max-time 5 http://127.0.0.1:8123/ok > /dev/null
+systemctl restart lampblack-judge
 systemctl enable -q --now lampblack-backup.timer
 systemctl reload-or-restart caddy
 

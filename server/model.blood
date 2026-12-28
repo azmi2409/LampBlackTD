@@ -1,0 +1,57 @@
+namespace lampblack
+
+// The live server never instantiates a Game. Arrays retain browser iteration order.
+priv const NONE: u64 = 999999999
+priv struct Action {
+    k: str = "", type: str = "", id: u64 = 0, c: u64 = 99, r: u64 = 99,
+    path: u64 = 0, target: u64 = 9, element: str = ""
+}
+priv struct Guess { bossWon: bool, bite: f64, leaks: u64 }
+priv struct Mind {
+    wave: u64 = 0, safe: bool = false, done: bool = false, since: u64 = 9, boss: bool = false,
+    first: bool = false, has_purse: bool = false, purse: f64 = 0.0, target: u64 = 0, pick: str = ""
+}
+priv struct Totals {
+    built: u64 = 0, kills: u64 = 0, leaks: u64 = 0, raids: u64 = 0, plunder: f64 = 0.0,
+    earned: f64 = 0.0, shards: u64 = 0
+}
+priv struct Spawn { at: f64 = 0.0, lane: u64 = 0, type: str, from: i64 = -1, cost: f64 = 0.0 }
+priv struct Player {
+    id: u64, team: u64, people: str, ai: bool = false, boost: f64 = 1.0, brass: f64 = G_START,
+    mills: u64 = 0, ready: bool = false, incoming: Vec<Spawn> = [], stats: Totals = Totals {},
+    jobs: Vec<Vec<str>> = [], shards: Vec<str> = [], pick: str = "", bossesLeft: u64 = 0,
+    mind: Mind = Mind {}, waveCount: u64 = 0, has_purse: bool = false, purse: f64 = 0.0
+}
+priv struct Team {
+    core: f64 = G_CORE, max: f64 = G_CORE, leaks: u64 = 0, zap: f64 = 0.0, before: u64 = 0
+}
+priv struct Ground { lane: u64, x: f64, y: f64, rad: f64, left: f64, dmg: f64, element: Vec<str> }
+priv struct Shot {
+    id: u64, lane: u64, f: bool, kind: str, x: f64, y: f64, px: f64, py: f64, tid: u64,
+    tx: f64, ty: f64, dmg: f64, lvl: u64, src: u64, element: Vec<str>, sp: f64
+}
+priv struct Burn { left: u64, next: u64, dmg: f64 }
+priv struct Unit {
+    id: u64, f: bool, lane: u64, type: str = "", people: str = "", element: Vec<str> = [],
+    d: Def = Def {}, kin: People = People {}, skill: Path = Path {},
+    c: u64 = 0, r0: u64 = 0, lvl: u64 = 1, path: u64 = 0, born: u64 = 0, fresh: f64 = 0.0,
+    spent: f64 = 0.0, from: i64 = -1, cost: f64 = 0.0, has_cost: bool = false,
+    x: f64 = 0.0, y: f64 = 0.0, px: f64 = 0.0, py: f64 = 0.0, r: f64 = 0.0,
+    fx: f64 = 0.0, fy: f64 = 0.0, has_face: bool = false, moving: bool = false,
+    dead: bool = false, hp: f64 = 0.0, max: f64 = 0.0, haste: f64 = 1.0, dmg: f64 = 0.0,
+    plate: f64 = 0.0, shield: f64 = 0.0, rage: f64 = 0.0, nursed: bool = false, rose: bool = false,
+    cdT: f64 = 0.0, tid: u64 = 0, stun: f64 = 0.0, slow: f64 = 0.0, guard: f64 = 0.0,
+    hits: u64 = 0, chain: u64 = 0, count: u64 = 0, look: f64 = 0.0, call: u64 = 0,
+    callT: f64 = 0.0, sing: f64 = 0.0, mesh: i64 = 0, has_mesh: bool = false,
+    run: f64 = 0.0, rx: f64 = 0.0, ringT: f64 = 0.0, wet: f64 = 0.0, chill: f64 = 0.0,
+    has_wet: bool = false, has_burns: bool = false, burns: Vec<Burn> = [],
+    helper: bool = false, life: f64 = 0.0
+}
+priv struct Game {
+    seed: u64, waves: u64, ground: Vec<Ground> = [], offers: Vec<Vec<str>> = [], elements: Vec<str> = [],
+    sudden: bool = false, swarm: u64 = 0, rng: u64, robots: Vec<u64> = [], tick: u64 = 0,
+    phase: str = "build", wave: u64 = 1, clock: f64 = G_FIRST_BUILD, battleT: f64 = 0.0,
+    nextId: u64 = 1, teams: Vec<Team> = [Team {}, Team {}], players: Vec<Player> = [],
+    units: Vec<Unit> = [], shots: Vec<Shot> = [], queue: Vec<Spawn> = [], win: i64 = 9, by: str = "",
+    bolted: bool = false, started: u64 = 0
+}

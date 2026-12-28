@@ -1,0 +1,391 @@
+namespace lampblack
+
+// Blood supplies the shortest round-trip digits. Only the JSON spellings of zero,
+// non-finite values, and scientific notation differ from ECMAScript.
+priv fn print_number(mut out: str, x: f64) {
+    if x == 0.0 { out.push("0"); return }
+    if !std.f64.is_finite(x) { out.push("null"); return }
+    let magnitude = x.abs()
+    if magnitude >= 0.0001 && magnitude < 1.0e16 {
+        std.text.push_f64_shortest_compact(mut out, x)
+        return
+    }
+    let raw = ""
+    std.text.push_f64_shortest_compact(mut raw, magnitude)
+    let e = 0u64
+    while raw.byte(e) != 101 { e += 1 }
+    let negative_exp = raw.byte(e + 1) == 45
+    let start = if negative_exp { e + 2 } else { e + 1 }
+    let exponent = 0u64
+    for i in start..raw.len() { exponent = exponent * 10 + (raw.byte(i) - 48).to_u64() }
+    if x < 0.0 { out.push("-") }
+    if negative_exp && exponent <= 6 {
+        out.push("0.")
+        for _ in 1..exponent { out.push("0") }
+        out.push(raw[0..1])
+        if e > 1 { out.push(raw[2..e]) }
+    } else if !negative_exp && exponent < 21 {
+        out.push(raw[0..1])
+        if e > 1 { out.push(raw[2..e]) }
+        let digits = if e > 1 { e - 1 } else { 1 }
+        for _ in digits..exponent + 1 { out.push("0") }
+    } else if negative_exp {
+        out.push(raw)
+    } else {
+        out.push(raw[0..e + 1]); out.push("+"); out.push(raw[start..raw.len()])
+    }
+}
+
+priv fn js_number(x: f64) -> str {
+    let out = ""
+    print_number(mut out, x)
+    out
+}
+
+priv fn print_rng(x: u64) -> i64 {
+    let bits = x & 0xffffffff
+    if bits < 0x80000000 { bits.to_i64() } else { bits.to_i64() - 4294967296 }
+}
+
+priv fn print_sep(mut out: str, open: u8) {
+    if out.byte(out.len() - 1) != open { out.push(",") }
+}
+
+priv fn print_key(mut out: str, key: str) {
+    print_sep(mut out, 123)
+    out.push("\""); out.push(key); out.push("\":")
+}
+
+priv fn print_quote(mut out: str, text: str) {
+    out.push("\"")
+    let from = 0u64
+    for i in 0..text.len() {
+        let byte = text.byte(i)
+        if byte >= 32 && byte != 34 && byte != 92 { continue }
+        out.push(text[from..i])
+        match byte {
+            8 => out.push("\\b"),
+            9 => out.push("\\t"),
+            10 => out.push("\\n"),
+            12 => out.push("\\f"),
+            13 => out.push("\\r"),
+            34 => out.push("\\\""),
+            92 => out.push("\\\\"),
+            _ => { out.push("\\u"); std.text.push_hex_u64(mut out, byte.to_u64(), 4) }
+        }
+        from = i + 1
+    }
+    out.push(text[from..text.len()])
+    out.push("\"")
+}
+
+priv fn print_str(mut out: str, key: str, value: str) {
+    print_key(mut out, key); print_quote(mut out, value)
+}
+priv fn print_maybestr(mut out: str, value: str) {
+    if value == "" { out.push("null") } else { print_quote(mut out, value) }
+}
+priv fn print_bool(mut out: str, key: str, value: bool) {
+    print_key(mut out, key); std.text.push_bool(mut out, value)
+}
+priv fn print_int(mut out: str, key: str, value: u64) {
+    print_key(mut out, key); std.text.push_u64(mut out, value)
+}
+priv fn print_signed(mut out: str, key: str, value: i64) {
+    print_key(mut out, key); std.text.push_i64(mut out, value)
+}
+priv fn print_float(mut out: str, key: str, value: f64) {
+    print_key(mut out, key); print_number(mut out, value)
+}
+priv fn print_strings(mut out: str, values: Vec<str>) {
+    out.push("[")
+    for v in values { print_sep(mut out, 91); print_maybestr(mut out, v) }
+    out.push("]")
+}
+priv fn print_element(mut out: str, element: Vec<str>, fighter: bool) {
+    print_key(mut out, "element")
+    if fighter { print_strings(mut out, element) }
+    else if element.is_empty() { out.push("null") }
+    else { print_quote(mut out, element[0]) }
+}
+
+priv fn print_spawn(mut out: str, q: Spawn, queued: bool) {
+    out.push("{")
+    if queued { print_float(mut out, "at", q.at) }
+    print_float(mut out, "cost", q.cost)
+    if q.from < 0 { print_key(mut out, "from"); out.push("null") }
+    else { print_signed(mut out, "from", q.from) }
+    if queued { print_int(mut out, "lane", q.lane) }
+    print_str(mut out, "type", q.type)
+    out.push("}")
+}
+
+priv fn print_player(mut out: str, p: Player, has_wave_count: bool) {
+    out.push("{")
+    if p.ai { print_str(mut out, "ai", "normal") }
+    else { print_key(mut out, "ai"); out.push("null") }
+    print_float(mut out, "boost", p.boost)
+    print_int(mut out, "bossesLeft", p.bossesLeft)
+    print_float(mut out, "brass", p.brass)
+    print_int(mut out, "id", p.id)
+    print_key(mut out, "incoming"); out.push("[")
+    for q in p.incoming { print_sep(mut out, 91); print_spawn(mut out, q, false) }
+    out.push("]")
+    print_key(mut out, "jobs"); out.push("{")
+    print_key(mut out, "blade"); print_strings(mut out, p.jobs[1])
+    print_key(mut out, "breaker"); print_strings(mut out, p.jobs[5])
+    print_key(mut out, "burst"); print_strings(mut out, p.jobs[3])
+    print_key(mut out, "guard"); print_strings(mut out, p.jobs[0])
+    print_key(mut out, "gun"); print_strings(mut out, p.jobs[2])
+    print_key(mut out, "mender"); print_strings(mut out, p.jobs[4])
+    out.push("}")
+    print_int(mut out, "mills", p.mills)
+    if p.mind.wave != 0 {
+        let m = p.mind
+        print_key(mut out, "mind"); out.push("{")
+        if m.boss { print_bool(mut out, "boss", true) }
+        print_bool(mut out, "done", m.done)
+        if m.first { print_str(mut out, "first", "easy") }
+        if m.has_purse {
+            print_str(mut out, "pick", m.pick)
+            print_float(mut out, "purse", m.purse)
+        }
+        print_bool(mut out, "safe", m.safe)
+        print_int(mut out, "since", m.since)
+        if m.has_purse { print_int(mut out, "target", m.target) }
+        print_int(mut out, "wave", m.wave)
+        out.push("}")
+    }
+    print_str(mut out, "people", p.people)
+    print_key(mut out, "pick"); print_maybestr(mut out, p.pick)
+    if p.has_purse { print_float(mut out, "purse", p.purse) }
+    print_bool(mut out, "ready", p.ready)
+    print_key(mut out, "shards"); print_strings(mut out, p.shards)
+    print_key(mut out, "stats"); out.push("{")
+    print_int(mut out, "built", p.stats.built)
+    print_float(mut out, "earned", p.stats.earned)
+    print_int(mut out, "kills", p.stats.kills)
+    print_int(mut out, "leaks", p.stats.leaks)
+    print_float(mut out, "plunder", p.stats.plunder)
+    print_int(mut out, "raids", p.stats.raids)
+    print_int(mut out, "shards", p.stats.shards)
+    out.push("}")
+    print_int(mut out, "team", p.team)
+    if has_wave_count { print_int(mut out, "waveCount", p.waveCount) }
+    out.push("}")
+}
+
+priv fn print_unit(mut out: str, u: Unit) {
+    out.push("{")
+    if u.f && !u.helper { print_int(mut out, "born", u.born) }
+    if u.has_burns {
+        print_key(mut out, "burns"); out.push("[")
+        for b in u.burns {
+            print_sep(mut out, 91); out.push("{")
+            print_float(mut out, "dmg", b.dmg)
+            print_int(mut out, "left", b.left)
+            print_int(mut out, "next", b.next)
+            out.push("}")
+        }
+        out.push("]")
+    }
+    if u.f {
+        print_int(mut out, "c", u.c)
+        print_int(mut out, "call", u.call)
+        print_float(mut out, "callT", u.callT)
+    }
+    print_float(mut out, "cdT", u.cdT)
+    if u.f { print_int(mut out, "chain", u.chain) }
+    if u.has_wet { print_float(mut out, "chill", u.chill) }
+    if u.has_cost { print_float(mut out, "cost", u.cost) }
+    if u.count != 0 { print_int(mut out, "count", u.count) }
+    print_bool(mut out, "dead", u.dead)
+    print_float(mut out, "dmg", u.dmg)
+    print_element(mut out, u.element, u.f)
+    print_bool(mut out, "f", u.f)
+    if u.f && !u.helper { print_float(mut out, "fresh", u.fresh) }
+    if !u.f { print_signed(mut out, "from", u.from) }
+    if u.has_face {
+        print_float(mut out, "fx", u.fx)
+        print_float(mut out, "fy", u.fy)
+    }
+    print_float(mut out, "guard", u.guard)
+    if u.f { print_float(mut out, "haste", u.haste) }
+    if u.helper { print_bool(mut out, "helper", true) }
+    print_int(mut out, "hits", u.hits)
+    print_float(mut out, "hp", u.hp)
+    print_int(mut out, "id", u.id)
+    print_int(mut out, "lane", u.lane)
+    if u.helper { print_float(mut out, "life", u.life) }
+    print_float(mut out, "look", u.look)
+    if u.f { print_int(mut out, "lvl", u.lvl) }
+    print_float(mut out, "max", u.max)
+    if u.has_mesh { print_signed(mut out, "mesh", u.mesh) }
+    print_bool(mut out, "moving", u.moving)
+    if u.f { print_bool(mut out, "nursed", u.nursed) }
+    if u.path != 0 { print_int(mut out, "path", u.path) }
+    if u.f { print_str(mut out, "people", u.people) }
+    print_float(mut out, "plate", u.plate)
+    print_float(mut out, "px", u.px)
+    print_float(mut out, "py", u.py)
+    print_float(mut out, "r", u.r)
+    if u.f {
+        print_int(mut out, "r0", u.r0)
+        print_float(mut out, "rage", u.rage)
+    }
+    if !u.f { print_float(mut out, "ringT", u.ringT) }
+    if u.f { print_bool(mut out, "rose", u.rose) }
+    if !u.f { print_float(mut out, "run", u.run) }
+    if u.run > 0.0 { print_float(mut out, "rx", u.rx) }
+    if u.f {
+        print_float(mut out, "shield", u.shield)
+        print_float(mut out, "sing", u.sing)
+    }
+    print_float(mut out, "slow", u.slow)
+    if u.f && !u.helper { print_float(mut out, "spent", u.spent) }
+    print_float(mut out, "stun", u.stun)
+    print_int(mut out, "tid", u.tid)
+    print_str(mut out, "type", u.type)
+    if u.has_wet { print_float(mut out, "wet", u.wet) }
+    print_float(mut out, "x", u.x)
+    print_float(mut out, "y", u.y)
+    out.push("}")
+}
+
+priv fn print_shot(mut out: str, shot: Shot) {
+    out.push("{")
+    print_float(mut out, "dmg", shot.dmg)
+    print_element(mut out, shot.element, shot.f)
+    print_bool(mut out, "f", shot.f)
+    print_int(mut out, "id", shot.id)
+    print_str(mut out, "kind", shot.kind)
+    print_int(mut out, "lane", shot.lane)
+    print_int(mut out, "lvl", shot.lvl)
+    print_float(mut out, "px", shot.px)
+    print_float(mut out, "py", shot.py)
+    print_float(mut out, "sp", shot.sp)
+    print_int(mut out, "src", shot.src)
+    print_int(mut out, "tid", shot.tid)
+    print_float(mut out, "tx", shot.tx)
+    print_float(mut out, "ty", shot.ty)
+    print_float(mut out, "x", shot.x)
+    print_float(mut out, "y", shot.y)
+    out.push("}")
+}
+
+// Match.print sorts object keys but keeps array order. These fields are in that
+// order; omitted properties and explicit nulls are distinct parts of the print.
+priv fn canonical(s: Game) -> str {
+    let out = "{"
+    let has_robots = !s.robots.is_empty()
+    print_float(mut out, "battleT", s.battleT)
+    // The first bolt or completed wave creates this property; later waves retain it.
+    if s.bolted || s.wave > 1 || s.sudden { print_bool(mut out, "bolted", s.bolted) }
+    print_float(mut out, "clock", s.clock)
+    print_key(mut out, "elements"); print_strings(mut out, s.elements)
+    print_key(mut out, "ground"); out.push("[")
+    for g in s.ground {
+        print_sep(mut out, 91); out.push("{")
+        print_float(mut out, "dmg", g.dmg)
+        print_element(mut out, g.element, true)
+        print_int(mut out, "lane", g.lane)
+        print_float(mut out, "left", g.left)
+        print_float(mut out, "rad", g.rad)
+        print_float(mut out, "x", g.x)
+        print_float(mut out, "y", g.y)
+        out.push("}")
+    }
+    out.push("]")
+    print_int(mut out, "nextId", s.nextId)
+    print_key(mut out, "offers"); out.push("{")
+    // JSON.stringify enumerates integer object keys numerically despite the sort.
+    for w in 1..s.offers.len() {
+        if s.offers[w].is_empty() { continue }
+        print_sep(mut out, 123); out.push("\""); std.text.push_u64(mut out, w); out.push("\":")
+        print_strings(mut out, s.offers[w])
+    }
+    out.push("}")
+    print_str(mut out, "phase", s.phase)
+    print_key(mut out, "players"); out.push("[")
+    for p in s.players { print_sep(mut out, 91); print_player(mut out, p, has_robots) }
+    out.push("]")
+    print_key(mut out, "queue"); out.push("[")
+    for q in s.queue { print_sep(mut out, 91); print_spawn(mut out, q, true) }
+    out.push("]")
+    print_key(mut out, "result")
+    if s.win == 9 { out.push("null") } else {
+        out.push("{")
+        print_str(mut out, "by", s.by)
+        print_int(mut out, "wave", s.wave)
+        print_signed(mut out, "win", s.win)
+        out.push("}")
+    }
+    print_signed(mut out, "rng", print_rng(s.rng))
+    if has_robots {
+        print_key(mut out, "robots"); out.push("[")
+        for r in s.robots {
+            print_sep(mut out, 91); out.push("{")
+            print_signed(mut out, "rng", print_rng(r))
+            out.push("}")
+        }
+        out.push("]")
+    }
+    print_int(mut out, "seed", s.seed)
+    print_key(mut out, "shots"); out.push("[")
+    for shot in s.shots { print_sep(mut out, 91); print_shot(mut out, shot) }
+    out.push("]")
+    if s.started > 0 { print_int(mut out, "started", s.started) }
+    print_bool(mut out, "sudden", s.sudden)
+    print_int(mut out, "swarm", s.swarm)
+    print_key(mut out, "teams"); out.push("[")
+    for t in s.teams {
+        print_sep(mut out, 91); out.push("{")
+        if s.started > 0 { print_int(mut out, "before", t.before) }
+        print_float(mut out, "core", t.core)
+        print_int(mut out, "leaks", t.leaks)
+        print_float(mut out, "max", t.max)
+        print_float(mut out, "zap", t.zap)
+        out.push("}")
+    }
+    out.push("]")
+    print_int(mut out, "tick", s.tick)
+    print_key(mut out, "units"); out.push("[")
+    for u in s.units { print_sep(mut out, 91); print_unit(mut out, u) }
+    out.push("]")
+    print_int(mut out, "v", 5)
+    print_int(mut out, "wave", s.wave)
+    print_int(mut out, "waves", s.waves)
+    out.push("}")
+    out
+}
+
+// JS hashes UTF-16 code units, including both halves of supplementary characters.
+priv fn print_hash(text: str) -> str {
+    let a = 0xdeadbeefu64
+    let b = 0x41c6ce57u64
+    for ch in text.chars() {
+        let c = ch.to_u64()
+        if c > 0xffff {
+            let hi = 0xd800 + ((c - 0x10000) >> 10)
+            a = ((a ^ hi) * 2654435761) & 0xffffffff
+            b = ((b ^ hi) * 1597334677) & 0xffffffff
+        }
+        let lo = if c > 0xffff { 0xdc00 + ((c - 0x10000) & 0x3ff) } else { c }
+        a = ((a ^ lo) * 2654435761) & 0xffffffff
+        b = ((b ^ lo) * 1597334677) & 0xffffffff
+    }
+    a = (((a ^ (a >> 16)) * 2246822507) ^ ((b ^ (b >> 13)) * 3266489909)) & 0xffffffff
+    b = (((b ^ (b >> 16)) * 2246822507) ^ ((a ^ (a >> 13)) * 3266489909)) & 0xffffffff
+    let value = ((b & 2097151) << 32) + a
+    let radix = "0123456789abcdefghijklmnopqrstuvwxyz"
+    let divisor = 1u64
+    while divisor <= value / 36 { divisor *= 36 }
+    let out = ""
+    while divisor != 0 {
+        std.text.push_byte(mut out, radix.byte(value / divisor % 36))
+        divisor /= 36
+    }
+    out
+}
+
+priv fn fingerprint(s: Game) -> str { print_hash(canonical(s)) }

@@ -103,8 +103,9 @@ priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats
         save_result(outcome)?
         if outcome.mode == "ranked" {
             net.board.top = ""
-            let bytes = std.sys.Fs.read(log_path(dir, outcome.room))?
-            let raw = std.bytes.to_str(bytes.view_of()) catch { std.Malformed { .. } => fail sql.Error.Internal }
+            let raw = bounded_text(log_path(dir, outcome.room), REPLAY_MAX_BYTES) catch {
+                err => if err.kind is .NotFound || err.kind is .Invalid { "" } else { fail err },
+            }
             archive(dir, raw, outcome)?
         }
     }
@@ -347,11 +348,9 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
     let w = World.new()
     w.wall = std.sys.Clock.wall().ns.to_u64() / SECOND
     signin_prune(w.wall)?
-    let folder = "$dir/ranked"
-    if !std.sys.Fs.exists(folder)? { std.sys.Fs.create_dir_mode(folder, 448u32)? }
-    let info = std.sys.Fs.lstat(folder)?
-    if !(info.kind is .Dir) || (info.mode & 63u16) != 0 { fail sql.Error.Usage }
+    for folder in ["ranked", "judge", "runs"] { private_dir("$dir/$folder")? }
     restore_all(mut w, dir, std.sys.Clock.now())?
+    ready_archives(dir)?
     prune(dir, w.wall)?
     let bind = if any { 0u32 } else { 0x7f00_0001u32 }
     let listener = std.sys.Net.listen(std.sys.SocketAddr.v4(std.sys.Ipv4Addr.from_bits(bind), port), std.sys.ListenOptions { backlog: 4096 })?
@@ -368,6 +367,7 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
     let greet = std.sys.Clock.now() + HI_NS
     let sweep = greet + 55 * SECOND
     let expiry = greet + 3600 * SECOND
+    let judge_at = 0u64
     while true {
         let before = std.sys.Clock.now()
         let _ = std.sys.Poll.wait(mut net.poller, mut events, .Some(if due > before { due - before } else { 0 }))?
@@ -429,6 +429,16 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
             due = if late > 1_000_000_000 { clock + step } else { due + step }
             w.tick(clock, grace)
         }
+        if clock >= judge_at {
+            judge_at = clock + 100_000_000
+            // Never let a broken spool or a busy admin connection take down live sockets.
+            pump_judge(dir, w.wall) catch {
+                _ => {
+                    std.sys.Stdio.eprintln("Judge handoff failed; check SQLite and private spool permissions")
+                    judge_at = clock + 5 * SECOND
+                },
+            }
+        }
         if clock >= expiry { expiry = clock + 3600 * SECOND; prune(dir, w.wall)? }
         if clock >= sweep {
             sweep = clock + 60 * SECOND
@@ -479,16 +489,31 @@ pub fn main() fails { std.sys.IoError, std.os.Errno, sql.Error } {
             durable()?
             migrate()?
             if command {
-                if arg(2, "") == "settle" {
-                    if !settle_dispute(arg(3, ""), arg(4, ""), std.sys.Clock.wall().ns.to_u64() / SECOND)? {
-                        std.sys.Stdio.eprintln("Expected unsettled match: lampblack admin DIR settle MATCH_ID 0|1|void")
+                let action = arg(2, "")
+                let target = arg(3, "")
+                let now = std.sys.Clock.wall().ns.to_u64() / SECOND
+                if action == "jobs" { job_status(target)?; return }
+                if action == "retry" {
+                    if !retry_job(dir, target)? { std.sys.Stdio.eprintln("Expected failed job with evidence: lampblack admin DIR retry ID"); fail sql.Error.Usage }
+                    return
+                }
+                if action == "enqueue" {
+                    if !enqueue_job(dir, target, arg(4, ""), arg(5, ""), arg(6, ""), now)? {
+                        std.sys.Stdio.eprintln("Expected new job and evidence: lampblack admin DIR enqueue KIND ID GAME VERSION")
+                        fail sql.Error.Usage
+                    }
+                    return
+                }
+                if action == "settle" {
+                    if !settle_dispute(target, arg(4, ""), now)? {
+                        std.sys.Stdio.eprintln("Expected unsettled match: lampblack admin DIR settle MATCH_ID 0|1|draw|void")
                         fail sql.Error.Usage
                     }
                     std.sys.Stdio.eprintln("Dispute settled")
                     return
                 }
-                let id = std.num.parse_u64(arg(3, "")) ?? 0
-                if !admin(arg(2, ""), id, arg(4, ""))? { std.sys.Stdio.eprintln("Usage: lampblack admin DIR rename|block|unblock|ranked-block|ranked-unblock ID [NAME]; check ID and name"); fail sql.Error.Usage }
+                let id = std.num.parse_u64(target) ?? 0
+                if !admin(action, id, arg(4, ""))? { std.sys.Stdio.eprintln("Usage: lampblack admin DIR rename|block|unblock|ranked-block|ranked-unblock ID [NAME]; check ID and name"); fail sql.Error.Usage }
                 std.sys.Stdio.eprintln("Updated player $id")
             } else { run(port, dir, arg(2, "*"), grace, arg(4, "") == "any", step)? }
         }

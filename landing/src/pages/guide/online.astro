@@ -22,8 +22,9 @@ import Guide from '../../Guide.astro';
   <p>After a drop or reload, the game tries to reconnect to your seat. The match keeps running. There’s no pause or fast-forward. Pressing Leave or still being disconnected at the end counts as a loss even if your side wins.</p>
   <p>A losing teammate who stays loses half the points. A side with no people left forfeits. A server restart doesn’t count as leaving.</p>
   <h2 id="disputes">Disputed results</h2>
-  <p>Browsers play the same ordered moves and compare a match fingerprint after each wave. Except for forfeits, everyone still playing must agree on the winner and final fingerprint. A mismatch or missing final report at the deadline holds rating changes for review.</p>
-  <p>Three open disputes pause ranked play. Private and unranked games remain available. Anonymous ranked replays stay private on the server for 90 days. Agreement alone can’t detect players agreeing on the same false result.</p>
+  <p>After each wave, browsers compare a short summary of the match called a fingerprint. If reports disagree or a final report is missing at the deadline, your rating stays put while the judge replays the recorded moves with the rules you played under.</p>
+  <p>A win or draw confirmed by the replay counts normally. If the recording is intact but play stopped too early to decide, the match is void and nobody gains or loses points. If the recording is damaged, missing or can’t be replayed with the original rules, the dispute stays open for review.</p>
+  <p>Three open disputes pause ranked play. Private and unranked games remain available. Replays stay private. An incorrect report doesn’t trigger an automatic ban. The judge only checks disputes, so it can’t catch players who all report the same false result.</p>
   <h2 id="recovery">Recover or delete an account</h2>
   <p><strong>Keep your recovery code private.</strong> Never give it to another player. Your browser stores a sign-in key, not the code. Clearing browser data can erase that key.</p>
   <p>If you can’t use a linked sign-in, choose <b>Have a recovery code?</b> and enter your code. Save the replacement immediately. Recovery signs out all previous devices and invalidates the old code. Without a browser key, linked sign-in or recovery code there’s no password reset.</p>

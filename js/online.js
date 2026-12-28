@@ -343,7 +343,7 @@
     if (!result) delta.textContent = 'Waiting for the server to confirm this result and save your rating…';
     else if (result.k !== 'done') {
       const why = result.reason === 'mismatch' ? 'Players reported different results or match states.' : result.reason === 'missing' ? 'The server did not receive every required result.' : 'The server could not verify the result.';
-      title.textContent = 'Ranked match disputed'; delta.textContent = `${why} Your MMR did not change.`;
+      title.textContent = 'Ranked match disputed'; delta.textContent = `${why} Your MMR is on hold while the replay is checked.`;
     } else {
       const win = result.win < 0 ? -1 : result.win === (you >> 1) ? 0 : 1;
       const why = { leaver: 'Leaving counted as a loss.', protected: 'A teammate left, so your rating loss was reduced.', forfeit: 'A side forfeited by leaving the match.', settled: 'A disputed result was resolved.' };
