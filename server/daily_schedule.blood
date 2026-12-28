@@ -1,0 +1,149 @@
+namespace lampblack
+
+priv const DAILY_UTC: u64 = 86400
+priv const DAILY_CANDIDATES: u64 = 5
+
+@derive(sql.Row)
+priv struct DailyDraft { id: u64, version: str, seed: u64, opened: u64 }
+@derive(sql.Row)
+priv struct DailyBoardId { id: u64 }
+@derive(sql.Row)
+priv struct DailyTrial { seed: u64, answer: str }
+priv struct DailyPick { seed: u64, score: u64 }
+@derive(sql.Row)
+priv struct DailyEvidence { job: str, seed: u64, people: str, path: str }
+
+priv fn daily_link(tx: sql.Tx, player: u64, wall: u64) needs { sql.Db } fails { sql.Error } {
+    let day = wall / DAILY_UTC
+    let _ = tx.exec(sql"UPDATE daily_runs SET eligible=1 WHERE player=$player AND eligible=0
+        AND board IN (SELECT id FROM daily_boards WHERE day=$day AND opened>0)")?
+}
+
+priv fn daily_people(day: u64) -> str {
+    match day % 4 { 0 => "kiln", 1 => "glass", 2 => "night", _ => "due" }
+}
+
+priv fn daily_draft(day: u64) -> Option<DailyDraft> needs { sql.Db } fails { sql.Error } {
+    sql"SELECT id,version,seed,opened FROM daily_boards WHERE day=$day AND closed=0".query_opt<DailyDraft>()?
+}
+
+priv fn daily_decode_seed(dice: [u8]) -> u64 {
+    (dice[0].to_u64() << 24) | (dice[1].to_u64() << 16) | (dice[2].to_u64() << 8) | dice[3].to_u64()
+}
+
+priv fn daily_draw() -> [u64; 5] needs { std.sys.Random } fails { std.os.Errno } {
+    let dice = std.sys.Random.bytes(4 * DAILY_CANDIDATES)?
+    let seeds: [u64; 5] = [0u64; 5]
+    for i in 0..DAILY_CANDIDATES {
+        let seed = daily_decode_seed(dice.view_of()[i * 4..i * 4 + 4])
+        while true {
+            let used = false
+            for j in 0..i { if seeds[j] == seed { used = true; break } }
+            if !used { break }
+            seed = daily_decode_seed(std.sys.Random.bytes(4)?.view_of())
+        }
+        seeds[i] = seed
+    }
+    seeds
+}
+
+priv fn daily_cancel_trials(tx: sql.Tx) needs { sql.Db } fails { sql.Error } {
+    let _ = tx.exec(sql"UPDATE judge_jobs SET state='failed',error='candidate-window-closed'
+        WHERE kind='candidate' AND state='queued' AND id IN (SELECT c.job FROM daily_candidates c
+        JOIN daily_boards b ON b.id=c.board WHERE b.opened>0 OR b.closed>0)")?
+}
+
+priv fn daily_new_draft(day: u64, version: str, wall: u64, seeds: [u64; 5]) needs { sql.Db } fails { sql.Error } {
+    let people = daily_people(day)
+    let _ = sql.tx_write(|mut tx: sql.Tx| -> u64 {
+        let _ = tx.exec(sql"UPDATE daily_boards SET closed=$wall WHERE day=$day AND closed=0")?
+        daily_cancel_trials(tx)?
+        let board = tx.returning_one<DailyBoardId>(sql"INSERT INTO daily_boards(day,version,people,seed)
+            VALUES($day,$version,$people,${seeds[0]}) RETURNING id")?.id
+        for i in 0..DAILY_CANDIDATES {
+            let id = "candidate${board}x$i"
+            let path = "runs/$id.jsonl"
+            let _ = tx.exec(sql"INSERT INTO judge_jobs(id,kind,game,rules_version,path,queued_at)
+                VALUES($id,'candidate',$id,$version,$path,$wall)")?
+            let _ = tx.exec(sql"INSERT INTO daily_candidates(board,ordinal,seed,job) VALUES($board,$i,${seeds[i]},$id)")?
+        }
+        board
+    })?
+}
+
+priv fn daily_trial_log(id: str, seed: u64, people: str, version: str) -> str {
+    let empty = "{\"name\":\"\",\"people\":\"\",\"on\":false}"
+    // Start from the normal human seat so the seeded Quick deal excludes its people.
+    let last = REPLAY_MAX_TICKS - LEAD
+    "{\"k\":\"meta\",\"game\":\"$id\",\"v\":\"$version\"}\n{\"k\":\"start\",\"seed\":$seed,\"waves\":$DAILY_WAVES,\"seats\":[{\"name\":\"\",\"people\":\"$people\",\"on\":true},$empty,$empty,$empty]}\n{\"k\":\"bot\",\"p\":0,\"t\":$LEAD}\n{\"k\":\"result\",\"status\":\"abandoned\",\"reason\":\"empty\",\"winner\":9,\"t\":$last}\n"
+}
+
+priv fn daily_prepare(dir: str, board: u64, version: str) needs { sql.Db, std.sys.Fs } fails { sql.Error } {
+    let next = sql"SELECT c.job,c.seed,b.people,j.path FROM daily_candidates c
+        JOIN daily_boards b ON b.id=c.board JOIN judge_jobs j ON j.id=c.job
+        WHERE c.board=$board AND j.state='queued' AND j.ready=0 ORDER BY c.ordinal LIMIT 1".query_opt<DailyEvidence>()?
+    let .Some(row) = move next else { return }
+    let text = daily_trial_log(row.job, row.seed, row.people, version)
+    // Publish only one bounded log per poll. If interrupted, a gated job is safely republished.
+    if (try std.sys.Fs.write_durable("$dir/${row.path}", std.bytes.of_str(text), .Stable)) is .Err(_) {
+        let _ = sql"UPDATE judge_jobs SET state='failed',error='candidate-evidence-write' WHERE id=${row.job}".exec()?
+        return
+    }
+    let digest = sha_text(text)
+    let _ = sql"UPDATE judge_jobs SET ready=1,digest=$digest WHERE id=${row.job}".exec()?
+}
+
+priv fn daily_pick(tx: sql.Tx, board: u64, deadline: u64) -> Option<DailyPick> needs { sql.Db } fails { sql.Error } {
+    let trials = tx.query_as<DailyTrial>(sql"SELECT c.seed,j.answer FROM daily_candidates c JOIN judge_jobs j ON j.id=c.job
+        WHERE c.board=$board AND j.state='done' AND j.finished_at>0 AND j.finished_at<$deadline ORDER BY c.ordinal")?
+    if trials.len() != DAILY_CANDIDATES { return .None }
+    let best: Option<DailyPick> = .None
+    let distance = 3501u64
+    for trial in trials {
+        let .Some(score) = daily_candidate_score(trial.answer) else { return .None }
+        let diff = if score >= 3500 { score - 3500 } else { 3500 - score }
+        if diff < distance {
+            best = .Some(DailyPick { seed: trial.seed, score })
+            distance = diff
+        }
+    }
+    move best
+}
+
+priv fn daily_open(wall: u64, version: str, draft: Option<DailyDraft>, fallback: u64) needs { sql.Db } fails { sql.Error } {
+    let day = wall / DAILY_UTC
+    let deadline = day * DAILY_UTC
+    let people = daily_people(day)
+    let _ = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+        let _ = tx.exec(sql"UPDATE daily_boards SET closed=(day+1)*$DAILY_UTC WHERE day<$day AND closed=0")?
+        let _ = tx.exec(sql"UPDATE daily_boards SET closed=$wall WHERE day=$day AND closed=0 AND version<>$version")?
+        if draft is .Some(board) {
+            let picked = daily_pick(tx, board.id, deadline)?
+            let seed = if picked is .Some(trial) { trial.seed } else { board.seed }
+            let benchmark: Option<u64> = if picked is .Some(trial) { .Some(trial.score) } else { .None }
+            let _ = tx.exec(sql"UPDATE daily_boards SET opened=$wall,seed=$seed,benchmark=$benchmark WHERE id=${board.id}")?
+        } else {
+            let _ = tx.exec(sql"INSERT INTO daily_boards(day,version,people,seed,opened) VALUES($day,$version,$people,$fallback,$wall)")?
+        }
+        daily_cancel_trials(tx)?
+        1i64
+    })?
+}
+
+priv fn daily_schedule(dir: str, wall: u64, version: str) needs { sql.Db, std.sys.Fs, std.sys.Random } fails { sql.Error, std.os.Errno } {
+    let day = wall / DAILY_UTC
+    let today = daily_draft(day)?
+    if move today is .Some(board) && board.version == version {
+        if board.opened == 0 { daily_open(wall, version, .Some(move board), 0)? }
+    } else {
+        daily_open(wall, version, .None, daily_decode_seed(std.sys.Random.bytes(4)?.view_of()))?
+    }
+    if wall % DAILY_UTC < DAILY_UTC - 3600 { return }
+    let tomorrow = day + 1
+    let draft = daily_draft(tomorrow)?
+    if draft is .Some(board) && board.version == version {
+        daily_prepare(dir, board.id, version)?
+        return
+    }
+    daily_new_draft(tomorrow, version, wall, daily_draw()?)?
+}

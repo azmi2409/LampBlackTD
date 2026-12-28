@@ -1,0 +1,166 @@
+namespace lampblack
+
+@derive(sql.Row, std.Json)
+priv struct DailyBoardRef { board: u64, day: u64, v: str, people: str }
+@derive(sql.Row)
+priv struct DailyOverview { board: u64, day: u64, v: str, people: str, closed: bool, played: u64, waiting: bool }
+@derive(sql.Row, std.Json)
+priv struct DailyStanding { place: u64, name: str, score: u64, won: bool, leaks: u64 }
+@derive(sql.Row)
+priv struct DailyRank { score: u64, won: bool, leaks: u64 }
+@derive(sql.Row, std.Json)
+priv struct DailyPersonal {
+    game: str, state: str, score: u64, won: bool, leaks: u64, own: u64, rival: u64,
+    completed: u64, sudden: bool, finished: bool, lamps: str, mismatch: bool,
+    eligible: bool, removed: bool, place: u64, benchmark: Option<u64>,
+}
+@derive(sql.Row, std.Json)
+priv struct DailyActive { game: str, board: u64, day: u64, v: str }
+priv struct DailySnapshot { info: DailyOverview, top: str, ranks: Vec<DailyRank> }
+priv struct DailyCache {
+    revision: i64 = -1, day: Option<u64> = .None, current: u64 = 0, boards: str = "[]",
+    snapshots: Vec<DailySnapshot> = [],
+}
+
+// Competition ranks: find the first score not strictly better. Equal triples
+// share the place, including a guest hypothetically inserted into the board.
+priv fn daily_place(ranks: [DailyRank], score: u64, won: bool, leaks: u64) -> u64 {
+    let lo = 0u64
+    let hi = ranks.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        let row = ranks[mid]
+        if row.score > score || (row.score == score && ((row.won && !won) || (row.won == won && row.leaks < leaks))) {
+            lo = mid + 1
+        } else { hi = mid }
+    }
+    lo + 1
+}
+
+priv fn daily_snapshot(tx: sql.Tx, board: u64, today: u64) -> Option<DailySnapshot> needs { sql.Db } fails { sql.Error } {
+    let header = tx.query_opt<DailyOverview>(sql"SELECT b.id AS board,b.day,b.version AS v,b.people,b.closed>0 AS closed,
+        (SELECT count(*) FROM daily_runs r WHERE r.board=b.id) AS played,
+        EXISTS(SELECT 1 FROM daily_runs r WHERE r.board=b.id AND r.state IN ('active','pending')) AS waiting
+        FROM daily_boards b WHERE b.id=$board AND b.opened>0 AND b.day<=$today")?
+    let .Some(info) = move header else { return .None }
+    let ranks = tx.query_as<DailyRank>(sql"SELECT r.score,r.won,r.leaks FROM daily_runs r JOIN players p ON p.id=r.player
+        WHERE r.board=$board AND r.state='checked' AND r.eligible=1 AND r.removed=0 AND p.blocked=0 AND p.deleted_at IS NULL
+        ORDER BY r.score DESC,r.won DESC,r.leaks,r.player")?
+    let top = tx.query_as<DailyStanding>(sql"SELECT 0 AS place,p.name,r.score,r.won,r.leaks FROM daily_runs r JOIN players p ON p.id=r.player
+        WHERE r.board=$board AND r.state='checked' AND r.eligible=1 AND r.removed=0 AND p.blocked=0 AND p.deleted_at IS NULL
+        ORDER BY r.score DESC,r.won DESC,r.leaks,r.player LIMIT 100")?
+    for i in 0..top.len() { top[i].place = daily_place(ranks.view_of(), top[i].score, top[i].won, top[i].leaks) }
+    .Some(DailySnapshot { info: move info, top: std.json.encode<Vec<DailyStanding>>(top), ranks: move ranks })
+}
+
+priv fn daily_board_read(mut cache: DailyCache, tx: sql.Tx, player: u64, requested: u64, wall: u64) -> str needs { sql.Db } fails { sql.Error } {
+    let today = wall / DAILY_UTC
+    let revision = tx.scalar<i64>(sql"SELECT revision FROM daily_revision")?
+    if cache.revision != revision || !(cache.day is .Some(day) && day == today) {
+        let since = if today > 0 { today - 1 } else { 0 }
+        let choices = tx.query_as<DailyBoardRef>(sql"SELECT id AS board,day,version AS v,people FROM daily_boards
+            WHERE day BETWEEN $since AND $today AND opened>0 ORDER BY day DESC,id DESC")?
+        let current = tx.scalar_opt<u64>(sql"SELECT id FROM daily_boards WHERE day=$today AND opened>0 AND closed=0 ORDER BY id DESC LIMIT 1")?
+        cache.current = if current is .Some(id) { id } else { 0 }
+        cache.boards = std.json.encode<Vec<DailyBoardRef>>(choices)
+        cache.day = .Some(today)
+        if cache.revision != revision { cache.snapshots.clear(); cache.revision = revision }
+    }
+    let board = if requested == 0 { cache.current } else { requested }
+    if board == 0 || board > 9_223_372_036_854_775_807 { return "{\"k\":\"no\",\"why\":\"gone\"}" }
+    let at = cache.snapshots.len()
+    for i in 0..cache.snapshots.len() { if cache.snapshots[i].info.board == board { at = i; break } }
+    if at == cache.snapshots.len() {
+        let snapshot = daily_snapshot(tx, board, today)?
+        let .Some(found) = move snapshot else { return "{\"k\":\"no\",\"why\":\"gone\"}" }
+        cache.snapshots.push(move found)
+    }
+    let snapshot = cache.snapshots[at]
+    let info = snapshot.info
+    if info.day > today { return "{\"k\":\"no\",\"why\":\"gone\"}" }
+    let final = if (info.closed || info.day < today) && !info.waiting { "true" } else { "false" }
+    let me = "null"
+    let active = "null"
+    if player != 0 {
+        let own = tx.query_opt<DailyPersonal>(sql"SELECT r.game,r.state,r.score,r.won,r.leaks,r.own,r.rival,r.completed,r.sudden,
+            r.finished,r.lamps,r.mismatch,r.eligible,r.removed,0 AS place,CASE WHEN r.state='checked' THEN b.benchmark END AS benchmark
+            FROM daily_runs r JOIN daily_boards b ON b.id=r.board JOIN players p ON p.id=r.player
+            WHERE r.board=$board AND r.player=$player AND p.blocked=0 AND p.deleted_at IS NULL")?
+        if move own is .Some(run) {
+            if run.state == "checked" && !run.removed { run.place = daily_place(snapshot.ranks.view_of(), run.score, run.won, run.leaks) }
+            me = std.json.encode<DailyPersonal>(run)
+        }
+        let running = tx.query_opt<DailyActive>(sql"SELECT r.game,r.board,b.day,b.version AS v FROM daily_runs r
+            JOIN daily_boards b ON b.id=r.board JOIN players p ON p.id=r.player
+            WHERE r.player=$player AND r.state='active' AND p.blocked=0 AND p.deleted_at IS NULL")?
+        active = std.json.encode<Option<DailyActive>>(running)
+    }
+    let v = std.json.encode<str>(info.v)
+    let people = std.json.encode<str>(info.people)
+    "{\"k\":\"daily\",\"now\":$wall,\"day\":${info.day},\"board\":$board,\"v\":$v,\"people\":$people,\"final\":$final,\"played\":${info.played},\"top\":${snapshot.top},\"me\":$me,\"boards\":${cache.boards},\"active\":$active}"
+}
+
+priv fn daily_board(mut cache: DailyCache, player: u64, requested: u64, wall: u64) -> str needs { sql.Db } fails { sql.Error } {
+    // The revision and personal fields must describe the same SQLite snapshot,
+    // even if an administrator updates eligibility on another connection.
+    sql.tx(|mut tx: sql.Tx| -> str { daily_board_read(mut cache, tx, player, requested, wall)? })?
+}
+
+priv fn daily_remove(game: str) -> bool needs { sql.Db } fails { sql.Error } {
+    sql"UPDATE daily_runs SET removed=1 WHERE game=$game AND removed=0".exec()? == 1
+}
+
+@derive(sql.Row)
+priv struct DailyCount {
+    date: str, players: u64, first_time: u64, return_next_day: u64, return_within_7_days: u64,
+    daily_started: u64, daily_finished: u64, daily_on_board: u64,
+    ranked: u64, unranked_people: u64, unranked_computers: u64, card_opens: u64,
+}
+
+priv fn daily_count_rows(today: u64) -> Vec<DailyCount> needs { sql.Db } fails { sql.Error } {
+    let since = today.to_i64() - 29
+    sql"WITH days AS (
+        SELECT $today-value AS day FROM json_each('[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29]')
+    ), public_matches AS (
+        SELECT id,mode,started_at/86400 AS day FROM matches WHERE mode IN ('queue','ranked')
+    ), plays AS (
+        SELECT s.player_id AS player,m.day FROM public_matches m JOIN match_players s ON s.match_id=m.id
+            WHERE s.player_id IS NOT NULL AND s.is_bot=0
+        UNION SELECT r.player,b.day FROM daily_runs r JOIN daily_boards b ON b.id=r.board
+    ), player_days AS (
+        SELECT day,count(*) AS n FROM plays WHERE day>=$since GROUP BY day
+    ), first_plays AS (
+        SELECT player,min(day) AS day FROM plays GROUP BY player HAVING min(day)>=$since
+    ), returns AS (
+        SELECT f.player,f.day,min(a.day)-f.day AS gap FROM first_plays f LEFT JOIN plays a
+            ON a.player=f.player AND a.day>f.day AND a.day<=$today GROUP BY f.player,f.day
+    ), cohorts AS (
+        SELECT day,count(*) AS n,sum(gap=1) AS next_day,sum(gap<=7) AS within_week FROM returns GROUP BY day
+    ), daily AS (
+        SELECT b.day,count(*) AS started,sum(r.finished) AS finished,
+            sum(r.state='checked' AND r.eligible=1 AND r.removed=0 AND p.blocked=0 AND p.deleted_at IS NULL) AS on_board
+            FROM daily_runs r JOIN daily_boards b ON b.id=r.board JOIN players p ON p.id=r.player
+            WHERE b.day BETWEEN $since AND $today GROUP BY b.day
+    ), sizes AS (
+        SELECT m.id,m.day,m.mode,count(*) AS humans FROM public_matches m JOIN match_players s ON s.match_id=m.id
+            WHERE s.is_bot=0 AND m.day BETWEEN $since AND $today GROUP BY m.id,m.day,m.mode
+    ), kinds AS (
+        SELECT day,sum(mode='ranked') AS ranked,sum(mode='queue' AND humans>1) AS people,
+            sum(mode='queue' AND humans=1) AS computers FROM sizes GROUP BY day
+    ) SELECT date(d.day*86400,'unixepoch') AS date,coalesce(p.n,0) AS players,coalesce(c.n,0) AS first_time,
+        coalesce(c.next_day,0) AS return_next_day,coalesce(c.within_week,0) AS return_within_7_days,
+        coalesce(a.started,0) AS daily_started,coalesce(a.finished,0) AS daily_finished,coalesce(a.on_board,0) AS daily_on_board,
+        coalesce(k.ranked,0) AS ranked,coalesce(k.people,0) AS unranked_people,coalesce(k.computers,0) AS unranked_computers,
+        coalesce(o.opens,0) AS card_opens
+        FROM days d LEFT JOIN player_days p ON p.day=d.day LEFT JOIN cohorts c ON c.day=d.day
+        LEFT JOIN daily a ON a.day=d.day LEFT JOIN kinds k ON k.day=d.day LEFT JOIN card_opens o ON o.day=d.day
+        ORDER BY d.day DESC".query_as<DailyCount>()?
+}
+
+priv fn daily_counts(wall: u64) needs { sql.Db, std.sys.Stdio } fails { sql.Error, std.sys.IoError } {
+    let rows = daily_count_rows(wall / DAILY_UTC)?
+    std.sys.Stdio.write_out(std.bytes.of_str("UTC start dates. Private rooms, tutorials and spectators are not counted.\ndate\tplayers\tfirst_time\treturn_next_day\treturn_within_7_days\tdaily_started\tdaily_finished\tdaily_on_board\tranked\tunranked_people\tunranked_computers\tcard_opens\n"))?
+    for r in rows {
+        std.sys.Stdio.write_out(std.bytes.of_str("${r.date}\t${r.players}\t${r.first_time}\t${r.return_next_day}\t${r.return_within_7_days}\t${r.daily_started}\t${r.daily_finished}\t${r.daily_on_board}\t${r.ranked}\t${r.unranked_people}\t${r.unranked_computers}\t${r.card_opens}\n"))?
+    }
+}

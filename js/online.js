@@ -15,6 +15,10 @@
   const escape = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   let G, net, box, note = '', busy = false, code = '', account = get(ACCOUNT), credentials = null, screen = '', wait = null, recoverText = '', deleteConfirm = false;
   let mode = 'queue', rating = null, board = null, boardLoading = false, rankedEnd = null;
+  const DAILY_ROUTE = 'lampblack-daily', DAILY_RESULT = 'lampblack-daily-result';
+  const params = new URLSearchParams(location.search), archive = params.get('dailyRules') === Match.VERSION;
+  let dailyCurrent, dailyView, dailyPick = 0, dailyRoute = false, dailyReadAt = 0, dailyClock, dailyOnline = false, dailyShared = false, dailyFile, dailyText, dailyNamed = false, dailyError = '';
+  let localDaily = get(DAILY_RESULT), cardVisit = params.get('daily') === 'share', cardTryAt = 0;
   // ponytail: keep only this account's latest board in memory; persist only if offline browsing is needed.
   const PLACEMENT = 10, PAUSED = 'Ranked is paused for this account until its disputed matches are resolved. You can still play unranked.', BLOCKED = 'This account cannot play ranked. You can still play unranked.';
   WHY.rankedPaused = PAUSED; WHY.rankedBlocked = BLOCKED;
@@ -25,32 +29,33 @@
   let providers, checking = false, exchanging = false;
   const owner = `${Date.now()}:${Math.random()}`;
   let owns = '', channel, duplicate = false;
-  const scope = seat => account && (seat.mode === 'queue' || seat.mode === 'ranked') ? `account:${account.id}` : `seat:${seat.room}:${seat.you}`;
+  const scope = seat => account && ['queue', 'ranked', 'daily'].includes(seat.mode) ? `account:${account.id}` : `seat:${seat.room}:${seat.you}`;
   function claim(which) { owns = which; if (channel) channel.postMessage({ k: 'claim', owner, scope: owns }); }
 
   function open() {
     G = window.Lampblack; box = $('online');
     net = new Net(URL_, { get: () => get(KEEP, TAB), set: v => set(KEEP, v, TAB) }, {
-      card: c => { busy = false; wait = null; set(QUEUE, null, TAB); claim(scope({ mode: c.mode, room: c.id, you: c.you })); if (c.on) return; note = ''; if (!playing()) show(); },
+      card: c => { busy = false; wait = null; set(QUEUE, null, TAB); claim(scope({ mode: c.mode, room: c.id, you: c.you })); if (c.mode === 'daily') dailyContext(c.n || net.seat.board); if (c.on) return; note = ''; if (!playing()) show(); },
       credentials: m => {
         clearRank(); account = { id: m.id, key: m.key, name: m.name }; set(ACCOUNT, account); credentials = m.recovery ? { recovery: m.recovery } : null;
-        recoverText = ''; busy = false; screen = ''; note = '';
+        dailyCurrent = dailyView = null; recoverText = ''; busy = false; screen = dailyRoute ? 'daily' : ''; note = '';
         if (get(ACCOUNT)?.key !== account.key) note = 'This browser could not save your sign-in key. ' + (credentials ? 'Keep the code to recover after leaving.' : 'Sign in again next time.');
         else if (channel) channel.postMessage({ k: 'credentials', id: m.id });
-        show();
+        show(); if (dailyRoute) readDaily();
       },
       choose: () => { busy = false; screen = 'name'; note = ''; show('myName'); },
-      linked: () => { busy = false; screen = 'account'; note = 'Sign-in linked. Use it on another device to play as ' + account.name + '.'; show('linkB'); },
-      account: m => { account = { ...net.identity, name: m.name }; set(ACCOUNT, account); if (!net.queued && !net.operation) busy = false; },
+      linked: () => { busy = false; if (dailyRoute) { openDaily(dailyPick); return; } screen = 'account'; note = 'Sign-in linked. Use it on another device to play as ' + account.name + '.'; show('linkB'); },
+      account: m => { account = { ...net.identity, name: m.name }; set(ACCOUNT, account); if (!net.queued && !net.operation && !net.dailyAction && net.seat?.mode !== 'daily') busy = false; },
       rating: m => { rating = m; if (!box.hidden && !credentials && !net.card && !net.seat && !net.queued && !screen) show(); },
       leaderboard: m => { board = m; boardLoading = false; if (screen === 'board' && !box.hidden) { note = ''; show(); } },
+      daily: receiveDaily, checking: dailyChecking, dailyEnd: memoDaily,
       waiting: m => {
         wait = { ...m, at: Date.now() }; busy = false; screen = ''; note = '';
         if (m.offer && m.mode !== 'ranked' && net.acceptBots()) busy = true; // a server from before the 15 seconds still asks; an unranked match needs no asking
         show();
       },
       cancelled: () => { wait = null; owns = ''; set(QUEUE, null, TAB); busy = false; note = 'Search cancelled.'; lobby(); },
-      deleted: () => { if (channel && account) channel.postMessage({ k: 'deleted', id: account.id }); clearRank(); account = null; credentials = null; owns = ''; set(ACCOUNT, null); set(KEEP, null, TAB); screen = ''; busy = false; deleteConfirm = false; note = 'Account deleted. Its devices and sign-ins have been disconnected.'; lobby(); },
+      deleted: () => { if (channel && account) channel.postMessage({ k: 'deleted', id: account.id }); clearRank(); if (localDaily?.id === account?.id) saveDaily(null); dailyCurrent = dailyView = null; account = null; credentials = null; owns = ''; set(ACCOUNT, null); set(KEEP, null, TAB); screen = ''; busy = false; deleteConfirm = false; note = 'Account deleted. Its devices and sign-ins have been disconnected.'; if (dailyRoute) { screen = 'daily'; show('dailyTitle'); readDaily(); } else lobby(); },
       begin: play, end: matchEnd,
       no: (why, request) => {
         if (request === 'leaderboard') {
@@ -58,6 +63,7 @@
           if (screen === 'board' && !box.hidden) { note = 'Leaderboard requested too often. Try again in a moment.'; show(); }
           return;
         }
+        if (['daily', 'dailyStart', 'dailyResume'].includes(request)) { dailyNo(why, request); return; }
         const ranked = wait?.mode === 'ranked' || mode === 'ranked' && !!get(QUEUE, TAB);
         busy = boardLoading = false; wait = null; owns = ''; set(QUEUE, null, TAB);
         if (rating && why === 'rankedPaused') rating.paused = true;
@@ -65,14 +71,19 @@
         note = why === 'limited' && ranked ? 'Too many ranked search requests. Wait a few minutes before trying again.' : WHY[why] || WHY.away;
         if (request === 'revoked' && account) {
           if (get(ACCOUNT)?.key === account.key) set(ACCOUNT, null);
-          clearRank(); account = get(ACCOUNT); net.identity = account; credentials = null; screen = '';
+          clearRank(); dailyCurrent = dailyView = null; account = get(ACCOUNT); net.identity = account; credentials = null; screen = dailyRoute ? 'daily' : '';
           note = 'This device key is no longer valid. Sign in again or use your recovery code.';
           if (!account) loadProviders();
         }
         if (screen === 'return' || (screen === 'name' && !net.choosing)) { screen = account ? 'account' : ''; if (!account) loadProviders(); }
-        if (playing()) stop(); show();
+        if (playing()) stop(); if (!box.hidden || dailyRoute) show(); if (request === 'revoked') readDaily();
       },
-      lost: () => { if (playing()) strip(); else if (net.card || net.queued) { note = 'Reconnecting… Your place is held for 30 seconds.'; show(); } }, back: () => { if (playing()) strip(); else if (net.card) show(); },
+      lost: request => {
+        dailyOnline = false; dailyMenu();
+        if (playing()) strip();
+        else if (screen === 'daily') { if (request === 'dailyStart' || request === 'dailyResume') busy = false; dailyNote(); }
+        else if (net.card || net.queued) { note = 'Reconnecting… Your place is held for 30 seconds.'; show(); }
+      }, back: () => { if (playing()) strip(); else if (net.card && net.card.mode !== 'daily') show(); },
       refused: why => G.toast(why, 'bad'), renamed: G.renamed
     }, account);
     if (typeof BroadcastChannel !== 'undefined') {
@@ -82,47 +93,66 @@
         if (m && (m.k === 'credentials' || m.k === 'deleted')) {
           if (account && account.id === m.id && owns === `account:${m.id}`) { net.leave(false); owns = ''; wait = null; busy = false; if (playing()) stop(); }
           const current = get(ACCOUNT);
-          if (current?.id !== account?.id || current?.key !== account?.key) clearRank();
+          if (current?.id !== account?.id || current?.key !== account?.key) { clearRank(); dailyCurrent = dailyView = null; }
+          if (m.k === 'deleted' && localDaily?.id === m.id) saveDaily(null);
           account = current; credentials = null; set(QUEUE, null, TAB);
-          if (!net.card && !net.queued) { net.leave(false); net.identity = account; }
+          if (!net.card && !net.queued) { net.leave(false); net.identity = account; if (!get(PENDING, TAB) && !exchanging) readDaily(); }
           if (!box.hidden) screen ? show() : lobby();
         }
         if (m && m.k === 'probe' && owns && m.scope === owns) channel.postMessage({ k: 'owned', owner, to: m.owner });
         if (m && ((m.k === 'claim' && m.owner !== owner && owns && m.scope === owns) || (m.k === 'owned' && m.to === owner))) {
           duplicate = true; owns = ''; net.leave(false); busy = false; wait = null; set(QUEUE, null, TAB);
-          if (playing()) stop(); note = 'Online play is open in another tab. Choose Find a match here only if you want to move it to this tab.'; show();
+          if (playing()) stop(); note = dailyRoute ? 'Your run is open in another tab. Continue here only if you want to move it to this tab.' : 'Online play is open in another tab. Choose Find a match here only if you want to move it to this tab.';
+          if (dailyRoute) { screen = 'daily'; readDaily(); } show();
         }
       };
     }
     box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Online play');
     $('play').onclick = () => { Sound.play('tap'); note = ''; lobby('onlineTitle'); };
     $('friends').onclick = () => { Sound.play('tap'); note = ''; screen = 'friends'; show('onlineTitle'); };
-    $('play').disabled = $('friends').disabled = false;
+    $('daily').onclick = () => { Sound.play('tap'); openDaily(0, 'dailyTitle'); };
+    $('play').disabled = $('friends').disabled = $('daily').disabled = false;
     box.onclick = press; box.onsubmit = e => { e.preventDefault(); if (e.target.id === 'joinForm') join(); else if (e.target.id === 'registerForm') register(); else if (e.target.id === 'recoverForm') recover(); };
     box.oninput = e => { if (e.target.id === 'roomCode') { const v = letters(e.target.value); if (v !== e.target.value) e.target.value = v; code = v; $('joinB').disabled = v.length < 5 || busy; } if (e.target.id === 'myName') set(NAME, Array.from(e.target.value).slice(0, 16).join('')); if (e.target.id === 'recoverCode') recoverText = e.target.value; };
-    setInterval(() => { strip(); if ($('waitTime') && wait) { $('waitTime').textContent = elapsed(); if ($('fillSay')) $('fillSay').textContent = fill(); } }, 500);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else net.check(); });
-    const asked = letters(new URLSearchParams(location.search).get('room') || ''), kept = get(KEEP, TAB), queued = get(QUEUE, TAB);
+    box.onchange = e => { if (e.target.id === 'dailyBoard') openDaily(+e.target.value, 'dailyBoard'); else if (e.target.id === 'dailyName') { dailyNamed = e.target.checked; drawDailyCard(); } };
+    setInterval(() => { strip(); dailyTick(); if ($('waitTime') && wait) { $('waitTime').textContent = elapsed(); if ($('fillSay')) $('fillSay').textContent = fill(); } }, 500);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else { net.check(); dailyReadAt = 0; } });
+    addEventListener('online', () => { sendCardVisit(); dailyReadAt = 0; });
+    addEventListener('offline', () => { dailyOnline = false; dailyMenu(); if (screen === 'daily') show(); });
+    const asked = letters(params.get('room') || ''), kept = get(KEEP, TAB), queued = get(QUEUE, TAB), route = get(DAILY_ROUTE, TAB);
+    sendCardVisit();
     if (asked.length === 5) code = asked;
     // Duplicated tabs ask the live owner before authenticating; reloads have no live owner.
-    if ((kept && (!asked || asked === kept.room || kept.match)) || (queued && account && !asked)) {
+    if (account && params.get('dailyResume') === '1') {
+      updateAddress(url => url.searchParams.delete('dailyResume'));
+      openDaily(route?.board || 0, 'dailyTitle'); startDaily(true);
+    } else if (kept?.mode === 'daily' && kept.v !== Match.VERSION) {
+      openDaily(kept.board || 0, 'dailyTitle');
+    } else if ((kept && (!asked || asked === kept.room || kept.match)) || (queued && account && !asked)) {
+      if (kept?.mode === 'daily') dailyContext(kept.board || 0);
       const which = kept ? scope(kept) : `account:${account.id}`;
       if (channel) channel.postMessage({ k: 'probe', owner, scope: which });
       setTimeout(() => {
         if (duplicate) return;
         claim(which);
-        if (kept ? net.resume() : (mode = queued.mode || 'queue', net.queue(queued.people, mode), true)) { busy = true; note = kept ? 'Returning to your match…' : 'Returning to your search…'; show(); }
+        if (kept ? net.resume() : (mode = queued.mode || 'queue', net.queue(queued.people, mode), true)) {
+          if (kept?.mode === 'daily') { dailyContext(kept.board || 0); screen = 'daily'; }
+          busy = true; note = kept ? 'Returning to your match…' : 'Returning to your search…'; show();
+        }
       }, channel ? 150 : 0);
     }
     if (asked.length === 5) { screen = 'friends'; show(); }
-    const result = new URLSearchParams(location.search).get('signin');
-    if (result) history.replaceState(null, '', location.pathname);
-    if (!asked && !kept && !queued) {
+    const result = params.get('signin');
+    if (result) updateAddress(url => url.searchParams.delete('signin'));
+    if (!asked && !kept && !queued && params.get('dailyResume') !== '1') {
+      if (route || params.get('daily') === 'open' || cardVisit && (G.pref.taught || G.pref.played)) openDaily(route?.board || 0, 'dailyTitle');
+      if (params.get('daily') === 'open') updateAddress(url => url.searchParams.delete('daily'));
       if (result && !get(PENDING, TAB)) {
         note = 'Return to the game where you started sign-in. On iPhone, open Lampblack from the Home Screen.';
         screen = 'elsewhere'; show();
       } else if (result === 'error') cancelSignIn('Sign-in cancelled. Your account has not changed.');
       else resumeSignIn();
+      if (!dailyRoute && !result && !get(PENDING, TAB)) readDaily();
     }
     addEventListener('pageshow', e => { if (e.persisted) resumeSignIn(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeSignIn(); });
@@ -139,7 +169,7 @@
       providers = Object.keys(SERVICES).filter(id => Array.isArray(list) && list.includes(id));
     } catch { providers = []; }
     checking = false;
-    if (!box.hidden && (screen === 'link' || (!screen && !account && !net.card))) show();
+    if (!box.hidden && (screen === 'link' || screen === 'dailyAccount' || (!screen && !account && !net.card))) show();
   }
   function options() {
     if (checking) return '<p class="rule" role="status">Checking sign-in options…</p>';
@@ -148,7 +178,8 @@
   }
   function cancelSignIn(message) {
     set(PENDING, null, TAB); busy = false; note = message;
-    if (account) { screen = 'account'; show('linkB'); } else lobby('guestB');
+    if (dailyRoute) { screen = 'daily'; show('dailyTitle'); readDaily(); }
+    else if (account) { screen = 'account'; show('linkB'); } else lobby('guestB');
   }
   async function startSignIn(provider) {
     const hex = b => Array.from(new Uint8Array(b), n => n.toString(16).padStart(2, '0')).join('');
@@ -220,6 +251,8 @@
       ${ranked ? `<p class="rule">${Number.isSafeInteger(wait?.range) ? `Looking within ${wait.range} MMR of your rating. ` : ''}The search widens by 50 MMR every 10 seconds.</p>${wait?.why === 'rivalLimit' ? '<p class="note" role="status">A rival has reached the limit of three rated matches against you in 24 hours. Still looking for other rivals.</p>' : ''}` : ''}
       ${wait?.offer && ranked ? `<section class="bot-offer"><h3>Want to play now?</h3><p>Play an unranked match with computers. It won’t change your MMR or count toward placement.</p>${btn(`id="acceptBotsB" class="big" ${disabled}`, 'Play unranked with computers')}${btn(`id="waitMoreB" class="plain" ${disabled}`, 'Keep waiting')}</section>` : ''}<div class="acts">${btn('id="cancelB" class="plain"', 'Leave search')}</div>`;
     }
+    else if (screen === 'daily') box.innerHTML = dailySheet(message);
+    else if (screen === 'dailyAccount') box.innerHTML = `<small class="eyebrow">Daily match</small><h2 id="onlineTitle" tabindex="-1">Choose an account</h2>${message}<p>Sign in to place on the board, or play once as a guest.</p>${options()}${btn(`id="guestB" class="big" ${disabled}`, 'Play as guest')}${btn(`id="accountB" class="link" ${disabled}`, 'Have a recovery code?')}<div class="acts">${btn('id="dailyBackB" class="plain"', 'Back to daily')}</div>`;
     else if (screen === 'board') box.innerHTML = `<small class="eyebrow">Ranked play</small><h2 id="boardTitle" tabindex="-1">Leaderboard</h2>${message}<section id="leaderboard" aria-labelledby="boardTitle"><p class="rule">Top 100 players after ${PLACEMENT} rated matches.</p>${boardLoading ? `<p class="rule" role="status">${board ? 'Updating leaderboard…' : 'Loading leaderboard…'}</p>` : ''}${boardRows()}</section><div class="acts">${btn('id="boardBackB" class="plain"', 'Back')}</div>`;
     else if (screen === 'friends' && !c) box.innerHTML = `<small class="eyebrow">Private room</small><h2 id="onlineTitle" tabindex="-1">Play with friends</h2>${message}
       ${account ? `<p>Playing as <b>${escape(account.name)}</b></p>` : `<label>Your name<input id="roomName" maxlength="14" autocomplete="nickname" placeholder="Player" value="${escape(get(NAME) || '')}"></label>`}${btn(`id="makeB" class="big" ${disabled}`, busy ? 'One moment…' : 'Open a room')}
@@ -256,17 +289,18 @@
         <div class="acts">${btn(`id="goB" class="big" ${host && here > 1 ? '' : 'disabled'}`, here < 2 ? 'Waiting for a friend…' : host ? 'Start match' : `Waiting for ${escape(Match.plain(c.seats[c.host] ? c.seats[c.host].name : ''))} to start`)}${btn('id="outB" class="plain"', 'Leave')}</div>`;
       G.paintAll(box);
     }
-    if (focus && $(focus) && !$(focus).disabled) { $(focus).focus(); if ($(focus).setSelectionRange) $(focus).setSelectionRange(99, 99); }
+    if (screen === 'daily') { dailyNote(); if (dailyShared) drawDailyCard(); }
+    if (focus && $(focus) && !$(focus).disabled) { $(focus).focus(); if ($(focus).setSelectionRange && $(focus).tagName === 'INPUT' && $(focus).type !== 'checkbox') $(focus).setSelectionRange(99, 99); }
   }
   const face = k => { const p = KIN[k] ? k : 'night'; return p + '_' + { kiln: 'breaker', glass: 'gun', night: 'burst', due: 'mender' }[p]; };
-  function hide() { box.hidden = true; $('menu').hidden = false; note = ''; screen = ''; credentials = null; recoverText = ''; $('play').focus(); }
+  function hide() { const daily = dailyRoute; dailyRoute = dailyShared = dailyNamed = false; set(DAILY_ROUTE, null, TAB); box.hidden = true; $('menu').hidden = false; note = ''; screen = ''; credentials = null; recoverText = ''; $(daily ? 'daily' : G.pref.taught || G.pref.played ? 'play' : 'learn').focus(); }
   function register() { if (busy) return; const name = $('myName').value.normalize('NFC'); if (!/^[\p{L}\p{N}_-]{3,16}$/u.test(name)) { note = WHY.name; show(); return; } busy = true; note = ''; net.register(name); show(); }
   function recover() { if (busy) return; busy = true; note = ''; net.leave(false); net.recover(recoverText); show(); }
   function roomName() { if ($('roomName')) set(NAME, $('roomName').value.slice(0, 14)); }
   function join() { const v = letters($('roomCode').value); if (v.length < 5 || busy) return; roomName(); busy = true; note = ''; code = v; net.join(v, me()); show(); }
   function press(e) {
     const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset; Sound.play('tap');
-    if (b.id === 'credentialsDoneB') { credentials = null; note = ''; show(); }
+    if (b.id === 'credentialsDoneB') { credentials = null; note = ''; if (dailyRoute) { show('dailyTitle'); readDaily(); } else show(); }
     else if (b.id === 'copyRecoveryB') {
       const select = () => { b.textContent = 'Select the code to copy'; if ($('recoveryCode')) window.getSelection()?.selectAllChildren($('recoveryCode')); };
       if (navigator.clipboard) navigator.clipboard.writeText(credentials.recovery).then(() => { b.textContent = 'Copied'; }, select);
@@ -279,7 +313,7 @@
     else if (b.id === 'guestB') { screen = 'guest'; note = ''; show('myName'); }
     else if (b.id === 'linkB') { screen = 'link'; deleteConfirm = false; recoverText = ''; note = ''; loadProviders(); show('linkTitle'); }
     else if (b.id === 'accountB') { screen = 'account'; deleteConfirm = false; note = ''; show('accountTitle'); }
-    else if (b.id === 'onlineBackB') { if (busy || net.choosing) net.leave(); busy = false; recoverText = ''; note = ''; lobby('accountB'); }
+    else if (b.id === 'onlineBackB') { if (busy || net.choosing) net.leave(); busy = false; recoverText = ''; note = ''; if (dailyRoute) openDaily(dailyPick, 'dailyTitle'); else lobby('accountB'); }
     else if (b.id === 'deleteB') { deleteConfirm = true; show(); }
     else if (b.id === 'deleteConfirmB') { claim(`account:${account.id}`); busy = true; note = ''; net.deleteAccount(); show(); }
     else if (b.id === 'rankedB' || b.id === 'unrankedB') { mode = b.id === 'rankedB' ? 'ranked' : 'queue'; note = ''; show(); }
@@ -292,7 +326,17 @@
     else if (d.queueKin) { G.pref.people = d.queueKin; show(); }
     else if (b.id === 'makeB') { roomName(); busy = true; note = ''; net.make({ ...me(), n: G.pref.waves }); show(); }
     else if (b.id === 'closeB') { net.leave(); busy = false; hide(); }
-    else if (b.id === 'reloadB') location.reload();
+    else if (b.id === 'dailyCloseB') { if (busy || net.seat) return; if (archive) { set(DAILY_ROUTE, null, TAB); location.replace(location.pathname); } else { hide(); readDaily(); } }
+    else if (b.id === 'dailyMainB') openDaily(0, 'dailyTitle');
+    else if (b.id === 'dailyBackB') openDaily(dailyPick, 'dailyTitle');
+    else if (b.id === 'dailyRefreshB') { note = dailyError = ''; readDaily(); show(); }
+    else if (b.id === 'dailyAccountB') { screen = 'dailyAccount'; note = ''; loadProviders(); show('onlineTitle'); }
+    else if (b.id === 'dailyStartB') startDaily(false);
+    else if (b.id === 'dailyResumeB') startDaily(true);
+    else if (b.id === 'dailyShareB') { dailyShared = true; dailyNamed = false; show('dailyShareTitle'); }
+    else if (b.id === 'dailyCardB') shareDaily();
+    else if (b.id === 'dailyCopyB') copyDaily();
+    else if (b.id === 'reloadB') { if (archive && screen === 'daily') location.replace(location.pathname); else location.reload(); }
     else if (b.id === 'learnB') { net.leave(); busy = false; hide(); $('learn').click(); }
     else if (b.id === 'outB') { if (net.card?.mode === 'ranked' && !canLeaveRanked()) return; net.leave(); owns = ''; hide(); }
     else if (b.id === 'goB') net.say({ k: 'go' });
@@ -305,6 +349,191 @@
     const url = link(net.card.id);
     if (navigator.share) { try { await navigator.share({ title: 'Lampblack', text: `Play Lampblack with me. Room code ${net.card.id}.`, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(url); note = 'Link copied.'; } catch (e) { note = `Send your friend the code, or this link: ${url}`; } show();
+  }
+
+  /* ---- daily ---- */
+  const dailyNow = () => dailyClock ? dailyClock.now + performance.now() - dailyClock.at : Date.now();
+  const dailyDay = () => Math.floor(dailyNow() / Daily.DAY);
+  const dailyPeople = key => KIN[key]?.name || '';
+  const dailySelected = () => dailyPick ? (dailyView?.board === dailyPick ? dailyView : dailyCurrent?.board === dailyPick ? dailyCurrent : null) : dailyCurrent?.day === dailyDay() ? dailyCurrent : null;
+  const estimate = board => localDaily && account?.id === localDaily.id && (board ? board.board === localDaily.board && (!board.me || board.me.game === localDaily.game) : dailyPick === localDaily.board) ? localDaily : null;
+  const dailyResult = board => board?.me?.state === 'checked' || board?.me?.state === 'failed' ? board.me : estimate(board);
+  function dailyContext(n) {
+    dailyRoute = true; dailyPick = n || 0;
+    const boards = dailySelected()?.boards || dailyCurrent?.boards || dailyView?.boards, last = get(DAILY_ROUTE, TAB);
+    const before = boards?.find(b => b.board === n);
+    if (last?.board !== dailyPick || before && (last.day !== before.day || last.people !== before.people)) {
+      set(DAILY_ROUTE, before ? { board: n, day: before.day, people: before.people } : { board: dailyPick }, TAB);
+    }
+  }
+  function updateAddress(change) { const url = new URL(location.href); change(url); history.replaceState(null, '', url); }
+  function sendCardVisit() {
+    if (!cardVisit || !navigator.onLine || Date.now() < cardTryAt) return;
+    cardTryAt = Date.now() + 15000;
+    Daily.anonymous(URL_, () => { cardVisit = false; updateAddress(url => url.searchParams.delete('daily')); });
+  }
+  function saveDaily(v) { localDaily = v; set(DAILY_RESULT, v); }
+  function memoDaily(seat, match, finished) {
+    if (!account || !seat?.game || !match?.S || !match.daily) return;
+    const board = dailySelected();
+    const last = get(DAILY_ROUTE, TAB);
+    const meta = board?.board === seat.board ? board : last?.board === seat.board ? last : null;
+    saveDaily({ ...match.daily(finished), state: 'pending', id: account.id, board: seat.board, game: seat.game, day: meta?.day, people: meta?.people || match.S.players[0].people });
+  }
+  function openDaily(n = 0, focus) {
+    dailyContext(n); dailyShared = dailyNamed = false; busy = false; note = dailyError = ''; screen = 'daily'; box.scrollTop = 0; show(focus); readDaily();
+  }
+  function readDaily() {
+    dailyReadAt = Date.now();
+    if (!navigator.onLine || net.seat || net.card || net.queued || net.operation || net.uncertain || net.choosing || exchanging || playing() || G.playing) return;
+    net.daily(screen === 'daily' ? dailyPick : 0);
+  }
+  function dailyTick() {
+    if (document.hidden) return;
+    sendCardVisit(); dailyMenu();
+    if (screen === 'daily') {
+      const selected = dailySelected();
+      if (!selected && !dailyPick && $('dailyTop')) { note = ''; show(); }
+      dailyNote();
+      const status = selected?.me?.state;
+      if (!busy && Date.now() - dailyReadAt >= (!selected || status === 'pending' ? 3000 : 15000)) readDaily();
+    } else if (!$('menu').hidden && Date.now() - dailyReadAt >= (dailyCurrent && dailyCurrent.day !== dailyDay() && dailyOnline ? 3000 : 60000)) readDaily();
+  }
+  function dailyMenu() {
+    const board = dailyOnline && dailyCurrent?.day === dailyDay() ? dailyCurrent : null, r = board?.me;
+    const text = board ? `${dailyPeople(board.people)} · ${r?.state === 'checked' ? `${Daily.points(r.score)} pts${Daily.place(r) ? ` · #${Daily.place(r)}` : !r.eligible && !r.removed && r.place ? ` · would be #${r.place}` : ''}` : r?.state === 'pending' ? 'Being checked' : r?.state === 'active' ? 'Continue run' : r?.state === 'failed' ? 'Could not check' : `${Daily.clock(dailyNow()).left} left`}`
+      : dailyOnline ? 'New board soon' : navigator.onLine ? 'One run a day' : 'Connect to play';
+    if ($('dailyMenuSay').textContent !== text) $('dailyMenuSay').textContent = text;
+  }
+  function dailyNote() {
+    const label = $('dailyLive'), seconds = $('dailyNext'); if (!label) return;
+    const d = dailySelected(), online = dailyOnline && navigator.onLine;
+    const text = !navigator.onLine ? 'Offline. Connect to start, continue or refresh the board.' : dailyError || (!online ? (d ? 'Connecting… Board not live.' : 'Connecting to the daily board…') : !d && !busy && !estimate(d) ? 'Loading board…' : '');
+    if (label.textContent !== text) label.textContent = text;
+    for (const id of ['dailyStartB', 'dailyResumeB', 'dailyAccountB']) if ($(id)) $(id).disabled = busy || !online || id === 'dailyStartB' && d?.day !== dailyDay();
+    if (seconds) {
+      const c = Daily.clock(dailyNow()), text = `Next match in ${c.left} · ${Daily.time(c.next)} local time`;
+      if (seconds.textContent !== text) seconds.textContent = text;
+    }
+  }
+  function receiveDaily(m, request) {
+    const old = dailySelected(), wasOnline = dailyOnline, wasBusy = busy;
+    dailyClock = { now: m.now * 1000, at: performance.now() }; dailyOnline = true;
+    const current = m.board === m.boards[0]?.board && m.day === dailyDay();
+    if (current) dailyCurrent = m;
+    if (dailyPick ? m.board === dailyPick : current) {
+      dailyView = m;
+      if (dailyRoute && dailyPick) dailyContext(dailyPick);
+    }
+    const local = estimate(m);
+    if (local && m.me?.state !== 'pending') saveDaily(null);
+    dailyError = '';
+    if (request?.k !== 'daily' || !net.dailyAction && !net.seat && screen === 'daily') busy = false;
+    if (request?.k === 'dailyStart') note = m.me ? 'You already have a run for this board.' : '';
+    if (request?.k === 'dailyResume' && !m.active) note = 'This run is no longer active.';
+    dailyMenu();
+    if (screen === 'daily' && !box.hidden) {
+      const view = dailySelected(), signature = d => d && JSON.stringify([d.board, d.final, d.played, d.top, d.me, d.boards, d.active]);
+      if (wasBusy || !wasOnline || signature(old) !== signature(view)) show(document.activeElement === document.body ? 'dailyTitle' : undefined); else dailyNote();
+    }
+  }
+  function dailyNo(why, request) {
+    const board = dailySelected(); busy = false;
+    if (request === 'daily') {
+      dailyOnline = why !== 'away';
+      const messages = { gone: dailyPick ? 'That board is unavailable.' : 'Today’s board is not open yet.', limited: 'Board requested too often. Try again in a moment.' };
+      dailyError = messages[why] || WHY[why] || WHY.away;
+      if (screen === 'daily') dailyNote();
+      dailyMenu(); return;
+    }
+    owns = ''; if (playing()) stop();
+    if (!dailyRoute) return;
+    const messages = { busy: 'This board may have changed or your account is already in a match or search.', gone: 'This run is no longer active.', ended: 'This run is no longer active.', invalid: 'Sign in again or refresh the board before trying again.', limited: 'Too many attempts to start or continue. Wait a few minutes and try again.' };
+    if (why === 'version' && board?.v === Match.VERSION && !dailyPick) dailyCurrent = null;
+    note = messages[why] || WHY[why] || WHY.away; screen = 'daily'; show('dailyTitle'); readDaily();
+  }
+  function startDaily(resume) {
+    if (busy || !account) return;
+    const board = dailySelected(), active = board?.active;
+    if (resume && active && active.v !== Match.VERSION) {
+      if (!/^[a-z0-9]{1,16}$/.test(active.v)) return;
+      dailyContext(active.board);
+      const url = new URL(location.pathname, location.href); url.searchParams.set('dailyRules', active.v); url.searchParams.set('dailyResume', '1');
+      location.replace(url); return;
+    }
+    if (!resume) {
+      if (!board || dailyPick || board.day !== dailyDay() || board.me || board.active) return;
+      if (archive || board.v !== Match.VERSION) { location.replace(location.pathname + '?daily=open'); return; }
+      if (!window.confirm('Start today’s only run? A daily match takes about 15–20 minutes.')) return;
+    }
+    busy = true; note = resume ? 'Continuing your run…' : 'Starting your run…'; show();
+    if (resume) net.dailyResume(); else net.dailyStart(board.board);
+  }
+  function dailyChecking(m, match, predicted = false) {
+    if (!dailyRoute && !playing()) return;
+    if (localDaily?.game !== m.game) memoDaily({ game: m.game, board: m.n || dailyPick }, match);
+    if (playing()) {
+      if (match?.S?.phase === 'over' && match.S.result?.win >= 0) Sound.play(match.S.result.win === 0 ? 'win' : 'lose');
+      stop();
+    }
+    dailyContext(m.n || dailyPick); screen = 'daily'; busy = false; note = dailyError = '';
+    if (!predicted) { owns = ''; readDaily(); }
+    if (predicted || !dailyShared) box.scrollTop = 0;
+    show(predicted || !dailyShared ? 'dailyTitle' : undefined);
+  }
+  function boardLabel(d, boards) {
+    const earlier = boards.some(q => q.day === d.day && q.board > d.board);
+    const when = d.day === dailyDay() ? 'Today' : d.day === dailyDay() - 1 ? 'Yesterday' : Daily.day(d.day);
+    return `${when}${earlier ? ' · Before the update' : ''}`;
+  }
+  function dailySheet(message) {
+    const d = dailySelected(), r = dailyResult(d), active = d?.active?.game !== r?.game ? d?.active : null, n = d?.board || dailyPick, available = d?.boards || dailyCurrent?.boards || dailyView?.boards || [];
+    const sub = d || Number.isInteger(r?.day) && r;
+    const title = r || d?.me?.state === 'pending' ? 'Your daily result' : 'Daily match';
+    const dates = available.length ? `<div class="daily-select"><label for="dailyBoard">Daily board</label><select id="dailyBoard"><option value="0" ${!dailyPick ? 'selected' : ''}>Current board</option>${available.filter((b, i) => i || b.day !== dailyDay() || b.board === dailyPick).map(b => `<option value="${b.board}" ${b.board === dailyPick ? 'selected' : ''}>${escape(boardLabel(b, available))}</option>`).join('')}${dailyPick && !available.some(b => b.board === n) ? `<option value="${n}" selected>${escape(d ? Daily.day(d.day) : 'Selected board')}</option>` : ''}</select></div>` : dailyPick && !busy && !net.seat ? btn('id="dailyMainB" class="plain"', 'Current board') : '';
+    const start = active && !net.seat ? btn('id="dailyResumeB" class="big"', active.day === dailyDay() ? 'Continue today’s match' : 'Continue your daily match')
+      : d?.board && !dailyPick && !d.me && !r ? account ? btn('id="dailyStartB" class="big"', archive || d.v !== Match.VERSION ? 'Update to start' : 'Start daily match') : btn('id="dailyAccountB" class="big"', 'Sign in or play as guest') : '';
+    const player = account ? `<div class="account-line"><span>Playing as <bdi><b>${escape(account.name)}</b></bdi></span>${btn('id="accountB" class="plain"', 'Account')}</div>` : '';
+    const checked = r?.state === 'checked', failed = r?.state === 'failed', place = checked && Daily.place(r), guest = checked && !r.eligible && !r.removed && d.day === dailyDay();
+    const score = r && !failed ? `<section class="daily-result" aria-label="Score"><div class="daily-score"><strong>${Daily.points(r.score)}</strong><span>points<br>${r.won ? 'Win' : r.finished ? 'No win' : 'Unfinished'}</span></div><dl>${Daily.parts(r).map(([k, v]) => `<div><dt>${escape(k)}</dt><dd>${Daily.points(v)}</dd></div>`).join('')}</dl><ol class="daily-lamps" aria-label="Lamp condition by wave">${Daily.lamps(r).map((l, i) => `<li class="${l}" title="Wave ${i + 1}: ${l}"><span class="unseen">Wave ${i + 1}: ${l}</span></li>`).join('')}</ol></section>` : '';
+    const result = !checked && !failed && (r || d?.me?.state === 'pending') ? '<p id="dailyOutcome" class="daily-status" role="status"><b>Being checked</b> · Only the replay judge’s score counts.</p>'
+      : failed ? '<p id="dailyOutcome" class="daily-status" role="status"><b>We couldn’t check this run.</b> It won’t appear on the board.</p>'
+      : checked ? `<p id="dailyOutcome" class="daily-status"><b>${place ? `Your place: #${place}` : r.removed ? 'This run is off the board.' : guest && r.place ? `You’d be #${r.place}.` : 'Not on the board.'}</b>${guest ? ` ${btn('id="linkB"', r.place ? 'Link a sign-in to take that place' : 'Link a sign-in to join the board')}` : ''}</p>${r.benchmark != null ? `<p>A computer in your seat scored <b>${Daily.points(r.benchmark)}</b>.</p>` : ''}${r.mismatch ? '<p class="note" role="status">The replay judge got a different result from your browser. The judge’s score counts.</p>' : ''}` : '';
+    const share = r && !failed && sub ? (dailyShared ? `<section class="daily-share" aria-labelledby="dailyShareTitle"><h3 id="dailyShareTitle" tabindex="-1">Share your card</h3><canvas id="dailyImage" role="img" aria-label="Lampblack daily result card"></canvas>${account ? `<label for="dailyName"><input id="dailyName" type="checkbox" ${dailyNamed ? 'checked' : ''}> Include my game name</label>` : ''}<div class="daily-share-buttons">${btn('id="dailyCardB" disabled', navigator.share ? 'Share card' : 'Save picture')}${btn('id="dailyCopyB"', 'Copy text')}</div><textarea id="dailyShareText" rows="4" readonly aria-label="Result text and link"></textarea><p class="rule" id="dailyShareSay" role="status"></p></section>` : btn('id="dailyShareB" class="plain"', 'Share')) : '';
+    const board = d ? `<section class="daily-board" aria-labelledby="dailyTop"><h3 id="dailyTop">${escape(boardLabel(d, d.boards))} · Top 100</h3><p class="rule">${Daily.points(d.played)} ${d.played === 1 ? 'player' : 'players'} started · ${d.final ? 'Final board' : 'Board so far'}</p>${d.top.length ? `<table aria-label="Daily leaderboard"><thead><tr><th scope="col">Place</th><th scope="col">Player</th><th scope="col">Points</th><th scope="col">Result</th><th scope="col">Leaks</th></tr></thead><tbody>${d.top.map(p => `<tr><td>${p.place}</td><th scope="row"><bdi>${escape(p.name)}</bdi></th><td>${Daily.points(p.score)}</td><td>${p.won ? 'Win' : 'No win'}</td><td>${p.leaks}</td></tr>`).join('')}</tbody></table>` : '<p>No checked, eligible scores yet.</p>'}</section>` : '';
+    return `<small class="eyebrow">${sub ? escape(Daily.day(sub.day)) + ' · ' + escape(dailyPeople(sub.people)) : 'Lampblack · Quick match'}</small><h2 id="dailyTitle" tabindex="-1" ${result ? 'aria-describedby="dailyOutcome"' : ''}>${title}</h2>${message}<p id="dailyLive" class="rule" role="status"></p>${!result ? '<p class="daily-intro"><b>One run a day.</b> You and a computer ally against two computers. Your only run takes 15–20 minutes.</p>' : ''}${score}${result}${start}${share}${player}<p class="rule" id="dailyNext"></p>${dates}${board}<div class="acts">${btn(`id="dailyCloseB" class="plain" ${busy || net.seat ? 'disabled' : ''}`, 'Main menu')}${btn('id="dailyRefreshB" class="plain"', 'Refresh board')}</div>`;
+  }
+  function drawDailyCard() {
+    const canvas = $('dailyImage'), board = dailySelected(), r = dailyResult(board); if (!canvas || !r) return;
+    const sub = board || r, name = dailyNamed ? account?.name : '';
+    const text = Daily.card(canvas, r, Daily.day(sub.day), dailyPeople(sub.people), name);
+    $('dailyShareText').value = dailyText = text;
+    dailyFile = null; $('dailyCardB').disabled = true;
+    canvas.toBlob(blob => {
+      if ($('dailyImage') !== canvas || dailyText !== text || !blob) return;
+      dailyFile = new File([blob], `lampblack-daily-${new Date(sub.day * Daily.DAY).toISOString().slice(0, 10)}.png`, { type: 'image/png' });
+      $('dailyCardB').disabled = false;
+    });
+  }
+  function downloadDaily(file) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  async function shareDaily() {
+    if (!dailyFile) return;
+    const file = dailyFile, data = { title: 'Lampblack Daily', text: dailyText, files: [file] };
+    if (navigator.share && navigator.canShare?.(data)) {
+      try { await navigator.share(data); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    downloadDaily(file);
+    if (navigator.share) {
+      try { await navigator.share({ title: data.title, text: data.text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    copyDaily('Picture download started. ');
+  }
+  async function copyDaily(prefix = '') {
+    const say = $('dailyShareSay'), field = $('dailyShareText');
+    try { await navigator.clipboard.writeText(field.value); say.textContent = `${prefix}Text copied.`; }
+    catch { field.focus(); field.select(); say.textContent = `${prefix}Select and copy the result text.`; }
   }
 
   /* ---- the match ---- */
@@ -356,13 +585,19 @@
   function play(m) {
     ended = rankedEnd = null; box.hidden = true; let was = null;
     const ranked = net.card?.mode === 'ranked';
+    const daily = net.card?.mode === 'daily';
     if (ranked) addEventListener('beforeunload', warnClose);
+    if (daily) dailyShared = false;
     line = {
       send: c => net.send(c), get view() { return m.look(); }, get alpha() { return m.alpha; },
       run(dt) { const f = m.fast; m.advance(dt); if (f && !m.fast) setTimeout(() => { if (playing() && G.playing) { Sound.tense = m.S.phase === 'battle'; G.panel(); } }, 0); if (m.S.phase === 'over' && was !== 'over') { was = 'over'; const w = m.S.result.win; if (!m.events.some(e => e.e === 'over')) m.events.push({ e: 'over', win: w < 0 ? w : w ^ m.seat >> 1 }); m.stale = true; } return m.look(); },
-      quit() { if (!ranked || canLeaveRanked()) { net.leave(); stop(); hide(); } },
+      quit() {
+        if (daily) { if (!net.dailyOut && window.confirm('End this daily run? You cannot start it again. Only finished waves count if you leave.')) { memoDaily(net.seat, m, false); net.finishDaily(); $('paused').hidden = true; strip(); } }
+        else if (!ranked || canLeaveRanked()) { net.leave(); stop(); hide(); }
+      },
       over(sheet, reveal) { // the same result table, with the way back to the room
         if (ranked) return showRankedResult(m, m.seat, reveal);
+        if (daily) { if (net.seat) dailyChecking({ game: net.seat.game, n: net.seat.board }, m, true); return; }
         const V = m.look(), r = V.result, [a, b] = V.teams, by = { core: `Lamp health decided the match. Yours: ${a.core}; rivals: ${b.core}.`, leaks: 'Lamp health tied. Fewer leaks decided the match.', kills: 'Lamp health and leaks tied. More kills decided the match.', earned: 'Lamp health, leaks, and kills tied. More oil earned decided the match.', draw: 'Both teams finished equal on lamp health, leaks, kills, and oil earned.' };
         Sound.tense = 0; if (r.win >= 0) Sound.play(r.win === 0 ? 'win' : 'lose');
         const queued = net.card && net.card.mode === 'queue';
@@ -378,7 +613,8 @@
     const el = $('wire'), m = net && net.match; let say = '';
     if (playing() && G.playing && m && m.S.phase !== 'over') {
       const off = m.start.seats.map((s, i) => s.on && i !== m.seat && !net.here[i] && !m.S.players[i].ai ? Match.plain(s.name) : '').filter(Boolean);
-      if (!net.live) say = 'Reconnecting…'; else if (m.fast) say = `Catching up, ${Math.max(0, Math.ceil(m.behind * Sim.CFG.DT))} s to go`; else if (off.length) say = `${off.join(' and ')} lost the connection`;
+      if (net.dailyOut) say = net.live ? 'Ending your daily run…' : 'Reconnecting to end your run…';
+      else if (!net.live) say = net.seat?.mode === 'daily' ? 'Reconnecting… Drops share a 5-minute limit.' : 'Reconnecting…'; else if (m.fast) say = `Catching up, ${Math.max(0, Math.ceil(m.behind * Sim.CFG.DT))} s to go`; else if (off.length) say = `${off.join(' and ')} lost the connection`;
       if (ended === 'split') say = 'This match was stopped';
     }
     if (el.textContent !== say) el.textContent = say; el.hidden = !say;

@@ -51,9 +51,14 @@ priv fn subject_deleted(subject: str, at: u64) -> bool needs { sql.Db } fails { 
 
 priv fn link_subject(subject: str, current: Identity, at: u64) -> AccountReply needs { sql.Db } fails { sql.Error } {
     if subject == "" || subject_deleted(subject, at)? { return account_no(current, "signin") }
-    let _ = sql"INSERT INTO auth_links VALUES($subject,${current.id}) ON CONFLICT DO NOTHING".exec()?
-    let owner = sql"SELECT player_id FROM auth_links WHERE subject=$subject".scalar<u64>()?
-    if owner != current.id { return account_no(current, "conflict") }
+    let linked = sql.tx_write(|mut tx: sql.Tx| -> bool {
+        let _ = tx.exec(sql"INSERT INTO auth_links VALUES($subject,${current.id}) ON CONFLICT DO NOTHING")?
+        let owner = tx.scalar_opt<u64>(sql"SELECT player_id FROM auth_links WHERE subject=$subject")?
+        if owner != .Some(current.id) { return false }
+        daily_link(tx, current.id, at)?
+        true
+    })?
+    if !linked { return account_no(current, "conflict") }
     AccountReply { who: current.clone(), text: "{\"k\":\"linked\"}" }
 }
 

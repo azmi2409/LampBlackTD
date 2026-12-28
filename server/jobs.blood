@@ -60,7 +60,7 @@ priv fn ready_archives(dir: str) needs { sql.Db, std.sys.Fs } fails { sql.Error,
 
 priv fn claim_job(now: u64) -> Option<Job> needs { sql.Db } fails { sql.Error } {
     let next = sql"SELECT id,kind,game,rules_version AS version,path,attempt,digest FROM judge_jobs WHERE id=(
-        SELECT id FROM judge_jobs WHERE state='queued' AND ready=1 ORDER BY kind<>'dispute',queued_at,rowid LIMIT 1)
+        SELECT id FROM judge_jobs WHERE state='queued' AND ready=1 ORDER BY kind<>'dispute',kind='candidate',queued_at,rowid LIMIT 1)
         AND retry_at<=$now".query_opt<Job>()?
     let .Some(job) = move next else { return .None }
     let used = sql"UPDATE judge_jobs SET state='running',attempts=attempts+1,attempt=attempt+1
@@ -72,8 +72,17 @@ priv fn claim_job(now: u64) -> Option<Job> needs { sql.Db } fails { sql.Error } 
 
 priv fn job_error(job: Job, reason: str, now: u64) needs { sql.Db } fails { sql.Error } {
     let retry = now + 1
-    let _ = sql"UPDATE judge_jobs SET state=CASE WHEN attempts>=3 THEN 'failed' ELSE 'queued' END,error=$reason,retry_at=$retry
-        WHERE id=${job.id} AND attempt=${job.attempt} AND state='running'".exec()?
+    let _ = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+        let rows = tx.exec(sql"UPDATE judge_jobs SET state=CASE WHEN attempts>=3 OR (kind='candidate' AND EXISTS(
+                SELECT 1 FROM daily_candidates c JOIN daily_boards b ON b.id=c.board WHERE c.job=${job.id} AND (b.opened>0 OR b.closed>0)
+            )) THEN 'failed' ELSE 'queued' END,error=$reason,retry_at=$retry
+            WHERE id=${job.id} AND attempt=${job.attempt} AND state='running'")?
+        if rows == 1 && job.kind == "daily" && job.id == job.game {
+            let _ = tx.exec(sql"UPDATE daily_runs SET state='failed',probing=0 WHERE game=${job.game} AND state='pending'
+                AND EXISTS(SELECT 1 FROM judge_jobs WHERE id=${job.id} AND state='failed')")?
+        }
+        rows
+    })?
 }
 
 priv fn slug(s: str) -> bool {
@@ -83,7 +92,7 @@ priv fn slug(s: str) -> bool {
 }
 
 // Reject malformed handoffs without changing either ratings or the report ledger.
-priv fn judge_answer(job: Job, text: str, now: u64) -> str needs { sql.Db } fails { sql.Error } {
+priv fn judge_answer(job: Job, text: str, now: u64, wall: u64) -> str needs { sql.Db } fails { sql.Error } {
     let answer = std.json.decode<JudgedAnswer>(text) catch { std.json.Bad { .. } => return "bad-output" }
     if answer.game != job.game || answer.version != job.version { return "bad-output" }
     if answer.truncated { return "truncated-evidence" }
@@ -115,8 +124,30 @@ priv fn judge_answer(job: Job, text: str, now: u64) -> str needs { sql.Db } fail
                 }
             }
             let _ = settle_dispute_tx(tx, job.game, verdict, now)?
+        } else if job.kind == "daily" && job.id == job.game {
+            let pending = tx.query_as<DailyPending>(sql"SELECT r.probing,b.version FROM daily_runs r JOIN daily_boards b ON b.id=r.board
+                WHERE r.game=${job.game} AND r.state='pending' AND EXISTS(SELECT 1 FROM judge_jobs
+                    WHERE id=${job.id} AND state='running' AND attempt=${job.attempt})")?
+            if pending.len() != 0 {
+                let run = pending[0]
+                let .Some(recorded) = answer.recorded else { return "missing-result" }
+                if job.version != run.version || (run.probing && recorded.status != "done") { return "bad-output" }
+                let .Some(score) = daily_score(text, false) else { return "bad-output" }
+                if run.probing && !score.finished {
+                    // A client can ask to finish but only replay can prove it did.
+                    let _ = tx.exec(sql"UPDATE daily_runs SET state='active',probing=0,ended=0 WHERE game=${job.game}")?
+                } else {
+                    let _ = tx.exec(sql"UPDATE daily_runs SET state='checked',probing=0,score=${score.score},won=${score.won},leaks=${score.leaks},
+                        completed=${score.completed},sudden=${score.sudden},own=${score.own},rival=${score.rival},lamps=${score.lamps},
+                        mismatch=${score.mismatch},finished=${score.finished} WHERE game=${job.game}")?
+                }
+            }
+        } else if job.kind == "candidate" {
+            let candidates = tx.query_as<CandidateJobId>(sql"SELECT job FROM daily_candidates WHERE job=${job.id}")?
+            if candidates.len() != 0 && daily_candidate_score(text).is_none() { return "bad-output" }
         }
-        let _ = tx.exec(sql"UPDATE judge_jobs SET state='done',error='',answer=$text
+        let _ = tx.exec(sql"UPDATE judge_jobs SET state='done',error='',answer=$text,
+            finished_at=CASE WHEN kind='candidate' THEN $wall ELSE finished_at END
             WHERE id=${job.id} AND attempt=${job.attempt} AND state='running'")?
         ""
     })?
@@ -126,6 +157,10 @@ priv fn judge_answer(job: Job, text: str, now: u64) -> str needs { sql.Db } fail
 priv struct JudgeSeatIndex { seat: u64 }
 @derive(sql.Row)
 priv struct OpenDispute { reason: str }
+@derive(sql.Row)
+priv struct DailyPending { probing: bool, version: str }
+@derive(sql.Row)
+priv struct CandidateJobId { job: str }
 
 priv fn read_answer(raw: str) -> str {
     let bytes = std.json.Cursor.new(std.bytes.of_str(raw)).field("answer") catch { std.json.Bad { .. } => return "" }
@@ -139,7 +174,8 @@ priv fn remove_spool(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 
 // One slot, one bounded handoff per poll. SQLite commits the claim before publish, and
 // commits its outcome before request removal. Either process may stop between those steps.
-priv fn pump_judge(dir: str, now: u64) needs { sql.Db, std.sys.Fs } fails { sql.Error, std.sys.IoError } {
+// The request is reconstructible from the committed row; publish atomically without a second fsync.
+priv fn pump_judge(dir: str, now: u64, wall: u64) -> str needs { sql.Db, std.sys.Fs } fails { sql.Error, std.sys.IoError } {
     let req = "$dir/judge/request"
     let rep = "$dir/judge/reply"
     let active = sql"SELECT id,kind,game,rules_version AS version,path,attempt,digest FROM judge_jobs WHERE state='running'".query_opt<Job>()?
@@ -150,29 +186,30 @@ priv fn pump_judge(dir: str, now: u64) needs { sql.Db, std.sys.Fs } fails { sql.
             }
             let why = "bad-output"
             if (try std.json.decode<ReplyHead>(raw)) is .Ok(head) {
-                if head.id != job.id || head.attempt != job.attempt { remove_spool(rep)?; return }
+                if head.id != job.id || head.attempt != job.attempt { remove_spool(rep)?; return "" }
                 if head.error == "" {
-                    why = if job.digest != "" && job.digest != head.digest { "invalid-evidence" } else { judge_answer(job, read_answer(raw), now)? }
+                    why = if job.digest != "" && job.digest != head.digest { "invalid-evidence" } else { judge_answer(job, read_answer(raw), now, wall)? }
                 }
                 else if slug(head.error) { why = head.error.clone() }
             }
             if why != "" { job_error(job, why, now)? }
             remove_spool(req)?
             remove_spool(rep)?
-            return
+            return if job.kind == "daily" { job.id.clone() } else { "" }
         }
         let text = std.json.encode<Job>(job)
         if !std.sys.Fs.exists(req)? || bounded_text(req, MAX_REQUEST)? != text {
-            std.sys.Fs.write_durable(req, std.bytes.of_str(text), .Stable)?
+            worker_write(req, std.bytes.of_str(text), false)?
         }
-        return
+        return ""
     }
     remove_spool(req)?
     remove_spool(rep)?
     if claim_job(now)? is .Some(job) {
         let text = std.json.encode<Job>(job)
-        std.sys.Fs.write_durable(req, std.bytes.of_str(text), .Stable)?
+        worker_write(req, std.bytes.of_str(text), false)?
     }
+    ""
 }
 
 @derive(sql.Row, std.Json)
@@ -191,14 +228,23 @@ priv fn job_status(id: str) needs { sql.Db, std.sys.Stdio } fails { sql.Error, s
 priv fn retry_job(dir: str, id: str) -> bool needs { sql.Db, std.sys.Fs } fails { sql.Error, std.sys.IoError } {
     let old = sql"SELECT path FROM judge_jobs WHERE id=$id AND state='failed'".scalar_opt<str>()?
     let .Some(path) = move old else { return false }
-    if !evidence_ready("$dir/$path")? { return false }
-    sql"UPDATE judge_jobs SET ready=1,state='queued',attempts=0,retry_at=0 WHERE id=$id AND state='failed'".exec()? == 1
+    if path == "" || !evidence_ready("$dir/$path")? { return false }
+    sql.tx_write(|mut tx: sql.Tx| -> bool {
+        let rows = tx.exec(sql"UPDATE judge_jobs SET ready=1,state='queued',attempts=0,retry_at=0 WHERE id=$id AND state='failed'
+            AND NOT (kind='candidate' AND EXISTS(SELECT 1 FROM daily_candidates c JOIN daily_boards b ON b.id=c.board
+                WHERE c.job=$id AND (b.opened>0 OR b.closed>0)))")?
+        if rows != 1 { return false }
+        let _ = tx.exec(sql"UPDATE daily_runs SET state='pending' WHERE game=$id AND state='failed'
+            AND EXISTS(SELECT 1 FROM judge_jobs WHERE id=$id AND game=$id AND kind='daily')")?
+        true
+    })?
 }
 
 priv fn enqueue_job(dir: str, kind: str, id: str, game: str, version: str, now: u64) -> bool
     needs { sql.Db, std.sys.Fs } fails { sql.Error, std.sys.IoError }
 {
     if kind == "dispute" || !word(kind, 64) || !word(id, 64) || !word(game, 64) || !word(version, 64) { return false }
+    if sql"SELECT count(*) FROM daily_runs WHERE game=$id".scalar<i64>()? != 0 { return false }
     let path = "runs/$id.jsonl"
     if !evidence_ready("$dir/$path")? { return false }
     let digest = sha_text(bounded_text("$dir/$path", REPLAY_MAX_BYTES)?)

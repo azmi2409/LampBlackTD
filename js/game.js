@@ -372,13 +372,17 @@ window.startLampblack = ready => {
 
   /* ---- start, end ---- */
   function begin(state, line) {
-    end(); net = line || null; if (net) leaveLesson(); S = state; wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
+    end(); net = line || null; if (net) { leaveLesson(); if (!pref.played) { pref.played = true; store.set(PREF, pref); } } S = state; wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
     $('menu').hidden = true; $('over').hidden = true; $('paused').hidden = true; document.body.classList.remove('menu'); $('toasts').textContent = '';
     Sound.start(); Sound.tense = S.phase === 'battle'; Sound.menu = false; label(); remeasure(); layout(); look('mine'); prefs();
   }
   function home() {
     end(); net = null; leaveLesson(); paused = false; $('paused').hidden = $('guide').hidden = true; playing = false; demo = true; Sound.menu = true; S = Sim.solo(crypto.getRandomValues(new Int32Array(1))[0], 'normal', pref.people); S.players[0].ai = 'normal'; view.look.clear(); view.world.dress(S.players.map(p => p.people)); document.body.classList.add('menu'); $('over').hidden = true; $('menu').hidden = false; Sound.tense = 0;
-    $('menuSay').innerHTML = (store.get('springhold-match') ? 'Matches are online now, so a saved solo match can\'t go on. ' : '') + `Matches take about 20 minutes, and computer players fill empty seats.${pref.taught ? '' : ' <b>New here?</b> The tutorial takes about three minutes.'}`;
+    const first = !pref.taught && !pref.played, learn = $('learn'), play = $('play');
+    if (first && learn.nextElementSibling !== play) play.before(learn);
+    if (!first && learn.previousElementSibling !== $('friends')) $('friends').after(learn);
+    for (const [button, primary] of [[learn, first], [play, !first]]) { button.classList.toggle('big', primary); button.classList.toggle('plain', !primary); }
+    $('menuSay').innerHTML = (store.get('springhold-match') ? 'Matches are online now, so a saved solo match can\'t go on. ' : '') + `Matches take about 20 minutes, and computer players fill empty seats.${first ? ' <b>New here?</b> The tutorial takes about three minutes.' : ''}`;
     layout();
   }
   function finish() { // the match went on behind an open sheet

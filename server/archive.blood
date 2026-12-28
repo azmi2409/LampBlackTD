@@ -42,6 +42,137 @@ priv fn archive(dir: str, raw: str, outcome: Outcome) needs { std.sys.Fs, sql.Db
     if outcome.status == "disputed" { archive_ready(outcome.id, sha_text(text))? }
 }
 
+@derive(sql.Row)
+priv struct DailySource { board: u64, room: str, version: str, seed: u64, people: str, started: u64 }
+@derive(std.Json)
+priv struct DailyHeader { k: str, mode: str, id: str, game: str, v: str, n: u64, waves: u64, started: u64 }
+
+priv fn daily_archive_text(raw: str, outcome: Outcome, source: DailySource) -> str {
+    if raw == "" || raw.len() > REPLAY_MAX_BYTES || outcome.mode != "daily" || outcome.waves != DAILY_WAVES
+        || outcome.room != source.room || outcome.version != source.version || outcome.start != source.started
+        || !word(outcome.version, 64) || outcome.winner != 9
+        || outcome.tick > REPLAY_MAX_TICKS - LEAD || !((outcome.status == "done" && outcome.reason == "normal")
+            || (outcome.status == "abandoned" && outcome.reason == "empty")) { return "" }
+    let text = "{\"k\":\"meta\",\"v\":\"${source.version}\",\"game\":\"${outcome.id}\"}\n"
+    let header = false
+    let begun = false
+    let tick = 0u64
+    let end = ""
+    for row in raw.split("\n") {
+        if row == "" || row.starts_with("result:") { continue }
+        let line = std.json.decode<Line>(row) catch { std.json.Bad { .. } => return "" }
+        if !header {
+            let kept = std.json.decode<DailyHeader>(row) catch { std.json.Bad { .. } => return "" }
+            if kept.k != "kept" || kept.mode != "daily" || kept.id != source.room || kept.game != outcome.id
+                || kept.v != source.version || kept.waves != DAILY_WAVES || kept.n != source.board || kept.started != source.started { return "" }
+            header = true
+        } else if line.k == "start" {
+            if begun { return "" }
+            let start = std.json.decode<Start>(row) catch { std.json.Bad { .. } => return "" }
+            if start.seed != source.seed || start.waves != DAILY_WAVES || start.t != 0 || start.seats.len() != 4
+                || !start.seats[0].on || start.seats[0].people != source.people || !word(source.people, 12) { return "" }
+            for p in 1..4 { if start.seats[p].on { return "" } }
+            let seats = "[{\"name\":\"\",\"on\":true,\"people\":\"${source.people}\"},{\"name\":\"\",\"on\":false,\"people\":\"\"},{\"name\":\"\",\"on\":false,\"people\":\"\"},{\"name\":\"\",\"on\":false,\"people\":\"\"}]"
+            text.push("{\"k\":\"start\",\"seed\":${source.seed},\"waves\":$DAILY_WAVES,\"seats\":$seats}\n")
+            begun = true
+        } else if line.k == "renew" || line.k == "away" || line.k == "present" { continue }
+        else if !begun { return "" }
+        else if line.k == "cmd" {
+            if line.p != 0 || line.t < tick + LEAD || line.t > outcome.tick + LEAD { return "" }
+            let command = ranked_move(line.s)
+            if command == "" { return "" }
+            tick = line.t - LEAD
+            text.push(std.json.encode<Line>(Line { k: "cmd", p: 0, t: line.t, s: move command }))
+            text.push("\n")
+        } else if line.k == "fp" || line.k == "end" {
+            let report = std.json.decode<Report>(row) catch { std.json.Bad { .. } => return "" }
+            if report.p != 0 || !word(report.h, 24) { return "" }
+            if report.k == "fp" {
+                if report.w == 0 || report.w > DAILY_WAVES + 1 { return "" }
+                text.push("{\"k\":\"fp\",\"p\":0,\"w\":${report.w},\"h\":\"${report.h}\"}\n")
+            } else {
+                if report.win < -1 || report.win > 1 { return "" }
+                end = "{\"k\":\"end\",\"p\":0,\"win\":${report.win},\"h\":\"${report.h}\"}\n"
+            }
+        } else if line.k == "t" {
+            if line.t < tick || line.t > outcome.tick { return "" }
+            tick = line.t
+        } else { return "" }
+    }
+    if !begun { return "" }
+    // Moves prove earlier ticks; intervening clocks and reports cannot change actions.
+    // Keep the final server clock and only the latest end claim (earlier probes were rejected).
+    if outcome.status == "done" {
+        if end == "" { return "" }
+        text.push(end)
+    }
+    text.push("{\"k\":\"t\",\"t\":${outcome.tick}}\n{\"k\":\"result\",\"status\":\"${outcome.status}\",\"reason\":\"${outcome.reason}\",\"winner\":9,\"t\":${outcome.tick}}\n")
+    if text.len() > REPLAY_MAX_BYTES { return "" }
+    move text
+}
+
+priv fn daily_archive(dir: str, raw: str, outcome: Outcome) needs { sql.Db, std.sys.Fs } fails { sql.Error, std.sys.IoError } {
+    let game = outcome.id
+    if !account_hex(game, 16) { fail sql.Error.Usage }
+    let source = sql"SELECT r.board,r.room,b.version,b.seed,b.people,r.started FROM daily_runs r JOIN daily_boards b ON b.id=r.board
+        WHERE r.game=$game AND r.state='active'".query_opt<DailySource>()?
+    let .Some(source) = move source else { return }
+    let text = daily_archive_text(raw, outcome, source)
+    let ok = text != ""
+    let path = if ok { "runs/$game.jsonl" } else { "" }
+    let digest = if ok {
+        // Publish immutable bytes before releasing the run or making its job claimable.
+        std.sys.Fs.write_durable("$dir/$path", std.bytes.of_str(text), .Stable)?
+        sha_text(text)
+    } else {
+        remove_spool("$dir/runs/$game.jsonl")?
+        ""
+    }
+    let run_state = if ok { "pending" } else { "failed" }
+    let state = if ok { "queued" } else { "failed" }
+    let error = if ok { "" } else { "invalid-evidence" }
+    let probing = ok && outcome.status == "done"
+    let _ = sql.tx_write(|mut tx: sql.Tx| -> i64 {
+        let rows = tx.exec(sql"UPDATE daily_runs SET state=$run_state,ended=${outcome.end},probing=$probing
+            WHERE game=$game AND state='active'")?
+        if rows == 0 { return 0 }
+        let jobs = tx.exec(sql"INSERT INTO judge_jobs(id,kind,game,rules_version,path,digest,queued_at,ready,state,error)
+            VALUES($game,'daily',$game,${source.version},$path,$digest,${outcome.end},$ok,$state,$error)
+            ON CONFLICT(id) DO UPDATE SET path=excluded.path,digest=excluded.digest,queued_at=excluded.queued_at,
+                ready=excluded.ready,state=excluded.state,error=excluded.error,attempts=0,retry_at=0,answer=''
+            WHERE judge_jobs.kind='daily' AND judge_jobs.game=$game AND judge_jobs.state='done'")?
+        if jobs != 1 { fail sql.Error.Usage }
+        rows
+    })?
+}
+
+@derive(sql.Row)
+priv struct ExpiredDaily { id: str, path: str }
+
+priv fn daily_prune(dir: str, wall: u64) needs { sql.Db, std.sys.Fs } fails { sql.Error, std.sys.IoError } {
+    if wall < 30 * 86400 { return }
+    let cutoff = wall - 30 * 86400
+    let old = sql"SELECT id,path FROM judge_jobs j WHERE path<>'' AND queued_at<=$cutoff AND (
+        (kind='daily' AND id=game AND EXISTS(SELECT 1 FROM daily_runs r WHERE r.game=j.game)) OR
+        (kind='candidate' AND EXISTS(SELECT 1 FROM daily_candidates c WHERE c.job=j.id)))".query_as<ExpiredDaily>()?
+    if old.len() == 0 { return }
+    for job in old {
+        if !word(job.id, 64) || job.path != "runs/${job.id}.jsonl" { fail sql.Error.Usage }
+        remove_spool("$dir/${job.path}")?
+    }
+    let _ = sql.tx_write(|mut tx: sql.Tx| -> bool {
+        for job in old {
+            let id = job.id
+            let _ = tx.exec(sql"UPDATE daily_runs SET state='failed',probing=0 WHERE game=$id AND state='pending'
+                AND EXISTS(SELECT 1 FROM judge_jobs WHERE id=$id AND kind='daily')")?
+            let _ = tx.exec(sql"UPDATE judge_jobs SET path='',ready=0,
+                error=CASE WHEN state IN ('queued','running') THEN 'expired-evidence' ELSE error END,
+                state=CASE WHEN state IN ('queued','running') THEN 'failed' ELSE state END WHERE id=$id")?
+        }
+        true
+    })?
+}
+
 priv fn prune(dir: str, now: u64) needs { std.sys.Fs, sql.Db } fails { std.sys.IoError, sql.Error } {
     let folder = "$dir/ranked"
     for file in std.sys.Fs.list(folder)? {

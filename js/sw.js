@@ -28,9 +28,10 @@ async function file(e) {
 async function revision(e) { const from = pages.get(e.clientId), have = await kept(); if (from && from !== 'live') return new Response(from); const now = await live(); return new Response(now === undefined && have ? have.rev : now || ''); }
 
 addEventListener('fetch', e => {
-  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.searchParams.has('signin')) return;
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.searchParams.has('signin') || u.origin === ROOT.origin && u.pathname.startsWith('/rules/')) return;
   if (e.request.mode === 'navigate') { if (u.origin + u.pathname === ROOT.href || u.origin + u.pathname === at('index.html')) e.respondWith(page(e)); }
   else if (u.href === at('revision.txt?page')) e.respondWith(revision(e));
+  // Daily data is live WebSocket traffic. Archived rules are immutable URLs and never use the kept game's files.
   else if (ours(u)) e.respondWith(file(e));
 });
 

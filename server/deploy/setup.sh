@@ -77,6 +77,9 @@ grep -q "const HOME = '" js/online.js || { echo "js/online.js has no HOME to fil
 rm -rf /srv/lampblack.new
 mkdir -p /srv/lampblack.new
 cp -r index.html css js sounds /srv/lampblack.new/
+if [ -d /srv/lampblack/rules ]; then cp -a /srv/lampblack/rules /srv/lampblack.new/; fi
+mkdir -p "/srv/lampblack.new/rules/$version"
+cp js/sim.js js/ai.js js/match.js "/srv/lampblack.new/rules/$version/"
 sed -i "s|const HOME = '[^']*';|const HOME = 'wss://$SITE/ws';|" /srv/lampblack.new/js/online.js
 chmod -R a+rX /srv/lampblack.new
 rm -rf /srv/lampblack

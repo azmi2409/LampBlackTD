@@ -1,0 +1,131 @@
+namespace lampblack
+
+@derive(sql.Row)
+priv struct DailySeat {
+    game: str, board: u64, player: u64, room: str, started: u64, version: str, seed: u64, people: str, name: str, issued: bool,
+}
+
+priv fn daily_room(mut w: World, r: u64, seat: DailySeat, conn: Option<u64>, now: u64, dice: [u8]) {
+    if r == w.rooms.len() { w.rooms.push(fresh()) }
+    w.rooms[r] = Room { live: true, id: seat.room.clone(), v: seat.version.clone(), seats: four(), lines: [], prints: [],
+        game: seat.game.clone(), board: seat.board, daily_seed: seat.seed, started: seat.started, mode: "daily" }
+    if conn is .Some(slot) {
+        sit(mut w, r, 0, slot, In { k: "dailyStart", name: seat.name.clone(), people: seat.people.clone() }, dice, seat.player)
+    } else {
+        // The server stopped before issuing a key. Only authenticated dailyResume can claim this seat.
+        w.rooms[r].seats[0] = Seat { used: true, name: seat.name.clone(), people: seat.people.clone(), player: seat.player, left: now }
+    }
+    begin(mut w, r, dice)
+}
+
+priv fn daily_enter(mut w: World, slot: u64, user: Identity, msg: In, now: u64) needs { sql.Db, std.sys.Random } fails { sql.Error, std.os.Errno } {
+    if w.place(slot) is .Some(_) || w.queue.find(user.id) is .Some(_) { no(mut w, slot, "busy"); return }
+    let free = w.rooms.len()
+    for r in 0..w.rooms.len() {
+        if !w.rooms[r].live { free = r; continue }
+        for i in 0..4 {
+            if w.rooms[r].seats[i].player != user.id { continue }
+            if msg.k != "dailyResume" || w.rooms[r].mode != "daily" { no(mut w, slot, "busy"); return }
+            if w.rooms[r].v != msg.v { no(mut w, slot, "version"); return }
+            if w.rooms[r].probing { checking(mut w, r, slot); return }
+            let token = key(std.sys.Random.bytes(24)?.view_of())
+            let hash = sha_text(token)
+            w.rooms[r].seats[0].key = hash.clone()
+            w.rooms[r].seats[0].issue = move token
+            log(mut w, r, "{\"k\":\"renew\",\"p\":0,\"s\":\"$hash\"}")
+            let _ = resume(mut w, r, 0, slot, In { k: "back", v: msg.v.clone() }, now)
+            return
+        }
+    }
+    if msg.k == "dailyResume" { no(mut w, slot, "gone"); return }
+    if msg.v != w.daily_version { no(mut w, slot, "version"); return }
+    if msg.n == 0 || msg.n > 9_223_372_036_854_775_807 { no(mut w, slot, "invalid"); return }
+    if free >= MAX_ROOMS { no(mut w, slot, "busy"); return }
+    let dice = std.sys.Random.bytes(40)?
+    let room = code(dice.view_of())
+    if w.find(room) is .Some(_) { no(mut w, slot, "busy"); return }
+    let game = hex_bytes(dice.view_of()[24..40])
+    let day = w.daily_wall / 86400
+    let seat = sql.tx_write(|mut tx: sql.Tx| -> Option<DailySeat> {
+        let inserted = tx.exec(sql"INSERT INTO daily_runs(game,board,player,room,started,eligible)
+            SELECT $game,id,${user.id},$room,${w.daily_wall},EXISTS(SELECT 1 FROM auth_links WHERE player_id=${user.id})
+            FROM daily_boards WHERE id=${msg.n} AND day=$day AND opened>0 AND closed=0 AND version=${msg.v}
+            ON CONFLICT DO NOTHING")?
+        if inserted == 0 { return .None }
+        tx.query_opt<DailySeat>(sql"SELECT r.game,r.board,r.player,r.room,r.started,b.version,b.seed,b.people,${user.name} AS name,r.issued
+            FROM daily_runs r JOIN daily_boards b ON b.id=r.board WHERE game=$game")?
+    })?
+    let .Some(saved) = move seat else { no(mut w, slot, "busy"); return }
+    daily_room(mut w, free, saved, .Some(slot), now, dice.view_of())
+}
+
+priv fn daily_recover(mut w: World, now: u64) needs { sql.Db } fails { sql.Error } {
+    let runs = sql"SELECT r.game,r.board,r.player,r.room,r.started,b.version,b.seed,b.people,coalesce(p.name,'Deleted player') AS name,r.issued
+        FROM daily_runs r JOIN daily_boards b ON b.id=r.board JOIN players p ON p.id=r.player WHERE r.state='active' OR r.probing=1".query_as<DailySeat>()?
+    for run in runs {
+        if w.find(run.room) is .Some(r) && w.rooms[r].game == run.game { continue }
+        if run.issued {
+            // Never give a second attempt when a previously published journal has been lost.
+            let _ = sql"UPDATE daily_runs SET state='failed',probing=0,ended=${w.daily_wall} WHERE game=${run.game}".exec()?
+        } else {
+            let r = w.rooms.len()
+            daily_room(mut w, r, run, .None, now, [])
+        }
+    }
+}
+
+priv fn checking(mut w: World, r: u64, slot: u64) {
+    say(mut w, slot, "{\"k\":\"checking\",\"game\":\"${w.rooms[r].game}\",\"n\":${w.rooms[r].board}}")
+}
+
+priv fn daily_retire(mut w: World, r: u64) {
+    let id = w.rooms[r].id.clone()
+    w.drop.push(move id)
+    w.rooms[r].on = false
+    close(mut w, r)
+}
+
+priv fn daily_stop(mut w: World, r: u64, probe: bool) {
+    if w.rooms[r].seats[0].slot is .Some(slot) {
+        checking(mut w, r, slot)
+        set_place(mut w, slot, .None)
+        w.rooms[r].seats[0].slot = .None
+    }
+    w.rooms[r].probing = probe
+    if probe { log(mut w, r, "{\"k\":\"t\",\"t\":${w.rooms[r].tick}}") }
+    else { w.rooms[r].reason = "empty" }
+    result(mut w, r, if probe { "done" } else { "abandoned" })
+    if !probe { daily_retire(mut w, r) }
+}
+
+priv fn daily_deleted(mut w: World, player: u64) {
+    for r in 0..w.rooms.len() {
+        if w.rooms[r].mode == "daily" && !w.rooms[r].probing && w.rooms[r].seats[0].player == player { daily_stop(mut w, r, false) }
+    }
+}
+
+priv fn daily_probe_finished(mut w: World, game: str, now: u64) needs { sql.Db } fails { sql.Error } {
+    for r in 0..w.rooms.len() {
+        if !w.rooms[r].probing || (game != "" && w.rooms[r].game != game) { continue }
+        let state = sql"SELECT state FROM daily_runs WHERE game=${w.rooms[r].game}".scalar<str>()?
+        if state == "active" {
+            // The claimed end was early. Keep the same moves, clock and absence budget.
+            w.rooms[r].probing = false
+            w.rooms[r].seats[0].left = now
+        } else if state != "pending" { daily_retire(mut w, r) }
+    }
+}
+
+// Monotonic intervals never span a restart. Persist the cumulative total on return and during long drops.
+priv fn daily_absence(mut w: World, r: u64, now: u64, returning: bool) -> bool {
+    let left = w.rooms[r].seats[0].left
+    if now > left { w.rooms[r].absent += now - left }
+    w.rooms[r].seats[0].left = now
+    if w.rooms[r].absent >= w.away_limit { return true }
+    if returning || w.rooms[r].absent - w.rooms[r].saved_absence >= SECOND {
+        let k = if returning { "present" } else { "away" }
+        log(mut w, r, "{\"k\":\"$k\",\"p\":0,\"t\":${w.rooms[r].absent}}")
+        w.rooms[r].saved_absence = w.rooms[r].absent
+    }
+    false
+}
