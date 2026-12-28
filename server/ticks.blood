@@ -1,0 +1,379 @@
+namespace lampblack
+
+priv fn nearest(s: Game, i: u64, radius: f64, skip: u64, lane: Vec<u64>) -> u64 {
+    let u = s.units[i]
+    let best = NONE
+    let bd = 1e9
+    let all = lane.is_empty()
+    let n = if all { s.units.len() } else { lane.len() }
+    for k in 0..n {
+        let j = if all { k } else { lane[k] }
+        let t = s.units[j]
+        if t.dead || t.lane != u.lane || t.f == u.f || t.run > 0.0 || t.id == skip { continue }
+        if u.f && t.d.fly && !u.d.air { continue }
+        let dist = away(t.x - u.x, t.y - u.y) - t.r
+        if dist > radius { continue }
+        if !u.f && t.type == "guard" { dist -= t.d.lure }
+        if dist < bd { bd = dist; best = j }
+    }
+    best
+}
+
+priv fn aggro_of(d: Def, fighter: bool) -> f64 {
+    if fighter {
+        if d.shot != "" { return std.num.max(G_AGGRO_fighterRanged, d.range + d.r + 0.2) }
+        return G_AGGRO_fighterMelee
+    }
+    if d.shot != "" { G_AGGRO_foeRanged } else { G_AGGRO_foeMelee }
+}
+
+priv fn notice(s: Game, i: u64, lane: Vec<u64>) -> u64 {
+    let u = s.units[i]
+    let radius = aggro_of(u.d, u.f)
+    if !u.f || u.d.shot != "" {
+        let near = nearest(s, i, if u.f { std.num.max(radius, reach(u) + u.r) } else { radius }, NONE, lane)
+        if near != NONE || !u.f || u.callT <= s.battleT { return near }
+        for j in lane {
+            let t = s.units[j]
+            if t.id == u.call && !t.dead && t.run <= 0.0 { return j }
+        }
+        return NONE
+    }
+    let hx = cell_x(u.c)
+    let hy = cell_y(u.r0)
+    let best = NONE
+    let bd = 1e9
+    let called = NONE
+    for j in lane {
+        let t = s.units[j]
+        if t.dead || t.f || t.lane != u.lane || t.run > 0.0 || (t.d.fly && !u.d.air) { continue }
+        if t.id == u.call && u.callT > s.battleT { called = j }
+        let dist = away(t.x - u.x, t.y - u.y) - t.r
+        if dist < bd && (away(t.x - hx, t.y - hy) - t.r <= radius || dist <= u.d.range + u.r + 0.3 || t.y >= hy - G_PASS) {
+            bd = dist
+            best = j
+        }
+    }
+    if best != NONE { best } else { called }
+}
+
+priv fn lamp_hit(d: Def, wave: u64, health: f64) -> f64 {
+    js_round(d.bite * (0.45 + 0.55 * health) * (1.0 + (wave - 1).to_f64() * 0.05))
+}
+
+priv fn bite(mut s: Game, i: u64) {
+    let team = s.units[i].lane >> 1
+    let n = lamp_hit(s.units[i].d, s.wave, s.units[i].hp / s.units[i].max)
+    s.teams[team].core = std.num.max(0.0, s.teams[team].core - n)
+    s.units[i].dead = true
+    let from = s.units[i].from
+    if from >= 0 {
+        let p = from.to_u64()
+        let got = js_round(s.units[i].cost * G_PLUNDER)
+        s.players[p].brass += got
+        s.players[p].stats.plunder += got
+        s.players[p].stats.earned += got
+    }
+}
+
+priv fn advance_ground(mut s: Game, lanes: [Vec<u64>; 4]) {
+    for k in 0..s.ground.len() {
+        for i in lanes[s.ground[k].lane] {
+            let o = s.units[i]
+            let g = s.ground[k]
+            if !o.f && !o.dead && o.run == 0.0 && !o.d.fly && away(o.x - g.x, o.y - g.y) <= g.rad + o.r {
+                let dmg = g.dmg * G_DT * matchup(g.element, o.element)
+                tick_damage(mut s, i, dmg)
+            }
+        }
+        s.ground[k].left -= G_DT
+    }
+    s.ground.retain(|g| g.left > 1e-9)
+}
+
+priv fn advance_unit(mut s: Game, i: u64, lane: Vec<u64>, by_id: Map<u64, u64>, bolt: bool) {
+    if s.units[i].dead { return }
+    s.units[i].px = s.units[i].x
+    s.units[i].py = s.units[i].y
+    let fighter = s.units[i].f
+    let speed = s.units[i].d.speed
+    if fighter {
+        if s.units[i].helper {
+            s.units[i].life -= G_DT
+            if s.units[i].life < 1e-9 { s.units[i].dead = true; return }
+        }
+        if s.units[i].hp < s.units[i].max && !s.units[i].element.is_empty() {
+            let u = s.units[i]
+            s.units[i].hp = std.num.min(u.max, u.hp + u.max * E_Leaf_regen * power(u, "Leaf") * G_DT)
+        }
+    } else {
+        if s.units[i].wet > 0.0 {
+            s.units[i].wet -= G_DT
+            if s.units[i].wet < 1e-9 { s.units[i].chill = 0.0 }
+        }
+        let j = s.units[i].burns.len()
+        while j > 0 {
+            j -= 1
+            if s.units[i].burns[j].next > s.tick { continue }
+            let dmg = s.units[i].burns[j].dmg
+            tick_damage(mut s, i, dmg)
+            if s.units[i].dead { return }
+            s.units[i].burns[j].next += (1.0 / G_DT).to_u64()
+            s.units[i].burns[j].left -= 1
+            if s.units[i].burns[j].left == 0 { let _ = try s.units[i].burns.remove(j) }
+        }
+    }
+    if s.units[i].run > 0.0 {
+        s.units[i].run += G_DT * speed * 1.35 / G_BRIDGE
+        if s.units[i].run >= 1.0 { bite(mut s, i) }
+        return
+    }
+    if s.units[i].guard > 0.0 { s.units[i].guard -= G_DT }
+    if s.units[i].slow > 0.0 { s.units[i].slow -= G_DT }
+    s.units[i].cdT -= G_DT
+    if s.units[i].stun > 0.0 { s.units[i].stun -= G_DT; s.units[i].moving = false; return }
+    if s.units[i].ringT > 0.0 {
+        s.units[i].ringT -= G_DT
+        if s.units[i].ringT <= 0.0 {
+            s.units[i].ringT = s.units[i].d.ring
+            let x = s.units[i].x
+            let y = s.units[i].y
+            let lane_id = s.units[i].lane
+            for j in 0..s.units.len() {
+                let o = s.units[j]
+                if o.f && !o.dead && o.lane == lane_id && away(o.x - x, o.y - y) < G_RING_RAD { s.units[j].stun = G_RING_STUN }
+            }
+        }
+    }
+    if fighter && s.units[i].type == "burst" && s.units[i].kin.aura_rad != 0.0 { siren(mut s, i, lane) }
+    if s.units[i].d.heal != 0.0 && s.units[i].cdT <= 0.0 && support(mut s, i, lane) { return }
+    let t = by_id.lookup(s.units[i].tid) ?? NONE
+    if t != NONE && (s.units[t].dead || s.units[t].run > 0.0) { t = NONE }
+    s.units[i].look -= G_DT
+    let rushing = bolt && !fighter
+    if (t == NONE || s.units[i].look <= 0.0) && !rushing {
+        t = notice(s, i, lane)
+        s.units[i].tid = if t != NONE { s.units[t].id } else { 0u64 }
+        s.units[i].look = 0.3
+    }
+    if rushing { t = NONE; s.units[i].tid = 0 }
+    let sp = speed * (1.0 - s.units[i].chill) * (if s.units[i].slow > 0.0 { G_SLOW_MOVE } else { 1.0 }) * (if rushing { 1.6 } else { 1.0 })
+    let gx = 0.0
+    let gy = 0.0
+    s.units[i].moving = false
+    s.units[i].has_face = true
+    if t != NONE {
+        let dx = s.units[t].x - s.units[i].x
+        let dy = s.units[t].y - s.units[i].y
+        let q = away(dx, dy)
+        let dist = if q == 0.0 { 0.01 } else { q }
+        s.units[i].fx = dx / dist
+        s.units[i].fy = dy / dist
+        let range = if fighter { reach(s.units[i]) } else { s.units[i].d.range }
+        if dist - s.units[t].r - s.units[i].r <= range {
+            if s.units[i].cdT <= 0.0 {
+                let cd = if fighter { cooldown(s, i) } else { s.units[i].d.cd }
+                s.units[i].cdT = cd * (if s.units[i].slow > 0.0 { G_SLOW_CD } else { 1.0 })
+                strike(mut s, i, t)
+                if s.units[i].dead { return }
+            }
+        } else { gx = s.units[i].fx; gy = s.units[i].fy }
+    } else if !fighter {
+        gy = 1.0
+        gx = if s.units[i].y > G_END_Y - 4.0 { -s.units[i].x * 0.35 } else { 0.0 }
+        let q = away(gx, gy)
+        gx /= q
+        gy /= q
+        s.units[i].fx = gx
+        s.units[i].fy = gy
+    } else {
+        let hx = cell_x(s.units[i].c) - s.units[i].x
+        let hy = cell_y(s.units[i].r0) - s.units[i].y
+        let q = away(hx, hy)
+        if q > 0.12 { gx = hx / q; gy = hy / q; s.units[i].fx = gx; s.units[i].fy = gy }
+        else { s.units[i].fx = 0.0; s.units[i].fy = -1.0 }
+    }
+    if gx != 0.0 || gy != 0.0 { s.units[i].x += gx * sp * G_DT; s.units[i].y += gy * sp * G_DT; s.units[i].moving = true }
+    if !fighter && s.units[i].y >= G_END_Y {
+        s.units[i].run = 0.001
+        s.units[i].rx = s.units[i].x
+        let lane_id = s.units[i].lane
+        s.players[lane_id].stats.leaks += 1
+        s.teams[lane_id >> 1].leaks += 1
+    }
+}
+
+priv fn separate_lane(mut s: Game, lane: Vec<u64>) {
+    for i in 0..lane.len() {
+        let a = lane[i]
+        if s.units[a].dead || s.units[a].run > 0.0 { continue }
+        for j in (i + 1)..lane.len() {
+            let b = lane[j]
+            if s.units[b].dead || s.units[b].run > 0.0 { continue }
+            let dx = s.units[b].x - s.units[a].x
+            let dy = s.units[b].y - s.units[a].y
+            let sum_r = s.units[a].r + s.units[b].r
+            let m = sum_r * 0.92
+            if dx > m || dx < -m || dy > m || dy < -m { continue }
+            let dist = away(dx, dy)
+            let q = if dist == 0.0 { 0.01 } else { dist }
+            if q >= m { continue }
+            let push = (m - q) * 0.35
+            let wa = s.units[b].r / sum_r
+            let nx = if q < 0.02 { if i % 2 == 1 { 1.0 } else { -1.0 } } else { dx / q }
+            let ny = dy / q
+            s.units[a].x -= nx * push * wa
+            s.units[a].y -= ny * push * wa
+            s.units[b].x += nx * push * (1.0 - wa)
+            s.units[b].y += ny * push * (1.0 - wa)
+        }
+        let w = G_HALF_W + 0.2
+        if s.units[a].x > w { s.units[a].x = w }
+        if s.units[a].x < -w { s.units[a].x = -w }
+        if s.units[a].f && s.units[a].y > G_END_Y { s.units[a].y = G_END_Y }
+    }
+}
+
+priv fn shot_impact(mut s: Game, shot: Shot, t: u64, source: u64) {
+    if source != NONE && shot.kind == "gun" {
+        let u = s.units[source]
+        if u.kin.ground_rad != 0.0 {
+            let rad = if u.skill.rad != 0.0 { u.skill.rad } else { u.kin.ground_rad }
+            let mult = if u.skill.mult != 0.0 { u.skill.mult } else { u.kin.ground_mult }
+            s.ground.push(Ground { lane: shot.lane, x: shot.tx, y: shot.ty, rad, left: u.kin.ground_time, dmg: shot.dmg * mult, element: u.element.clone() })
+        }
+    }
+    if shot.kind != "ring" && t == NONE { return }
+    let src = source
+    if source == NONE {
+        src = s.units.len()
+        s.units.push(Unit { id: 0, f: shot.f, lane: shot.lane, element: shot.element.clone() })
+    }
+    if shot.kind == "ring" {
+        area(mut s, src, shot.tx, shot.ty, def("burst").splash, shot.dmg, false, "ring", shot.lvl >= 3, NONE)
+    } else { hurt(mut s, t, shot.dmg, src, shot.kind) }
+    // Impact can append helpers after the temporary source.
+    if source == NONE { let _ = try s.units.remove(src) }
+}
+
+priv fn advance_shots(mut s: Game, by_id: Map<u64, u64>) {
+    if s.shots.is_empty() { return }
+    let shots = std.mem.take(mut s.shots)
+    let kept = 0u64
+    for k in 0..shots.len() {
+        let t = by_id.lookup(shots[k].tid) ?? NONE
+        if t != NONE && (s.units[t].dead || s.units[t].run > 0.0) { t = NONE }
+        if t != NONE { shots[k].tx = s.units[t].x; shots[k].ty = s.units[t].y }
+        let dx = shots[k].tx - shots[k].x
+        let dy = shots[k].ty - shots[k].y
+        let q = away(dx, dy)
+        let go = shots[k].sp * G_DT
+        shots[k].px = shots[k].x
+        shots[k].py = shots[k].y
+        if q > go {
+            shots[k].x += dx / q * go
+            shots[k].y += dy / q * go
+            if kept != k { shots.swap(kept, k) }
+            kept += 1
+        } else {
+            let src = by_id.lookup(shots[k].src) ?? NONE
+            shot_impact(mut s, shots[k], t, src)
+        }
+    }
+    shots.truncate(kept)
+    s.shots = move shots
+}
+
+priv fn zap_cores(mut s: Game) {
+    for ti in 0..s.teams.len() {
+        s.teams[ti].zap -= G_DT
+        if s.teams[ti].zap > 0.0 { continue }
+        let best = NONE
+        let progress = 0.15
+        for i in 0..s.units.len() {
+            let u = s.units[i]
+            if !u.dead && u.run > progress && (u.lane >> 1) == ti { best = i; progress = u.run }
+        }
+        if best == NONE { continue }
+        s.teams[ti].zap = 0.55
+        s.units[best].hp -= 34.0 * hp_scale(s.wave)
+        if s.units[best].hp <= 0.0 { kill(mut s, best, false) }
+    }
+}
+
+priv fn step_game(mut s: Game) {
+    if s.phase == "over" { return }
+    s.tick += 1
+    if s.phase == "build" {
+        s.clock -= G_DT
+        if s.clock < 1e-9 { start_battle(mut s) }
+        return
+    }
+    s.battleT += G_DT
+    if s.sudden {
+        let elapsed = (s.tick - s.started).to_f64()
+        if elapsed >= G_LIMIT / G_DT { finish_game(mut s); return }
+        if elapsed >= s.swarm.to_f64() * G_INTERVAL / G_DT { swarm(mut s) }
+    }
+    if !s.queue.is_empty() {
+        let queue = std.mem.take(mut s.queue)
+        let kept = 0u64
+        let wave = s.wave
+        for k in 0..queue.len() {
+            let q = queue[k]
+            if q.at > s.battleT {
+                if kept != k { queue.swap(kept, k) }
+                kept += 1
+                continue
+            }
+            let u = make_foe(mut s, q.lane, q.type, wave, q.from)
+            u.cost = q.cost
+            u.has_cost = true
+            s.units.push(move u)
+        }
+        queue.truncate(kept)
+        s.queue = move queue
+    }
+    // New helpers act this tick but do not enter these targeting and collision snapshots.
+    let lanes: [Vec<u64>; 4] = [[], [], [], []]
+    let by_id = Map.new<u64, u64>()
+    for i in 0..s.units.len() {
+        by_id.insert(s.units[i].id, i)
+        lanes[s.units[i].lane].push(i)
+    }
+    advance_ground(mut s, lanes)
+    let bolt = !s.sudden && s.battleT > G_BOLT_AT
+    if bolt { s.bolted = true }
+    let i = 0u64
+    while i < s.units.len() {
+        let lane_id = s.units[i].lane
+        advance_unit(mut s, i, lanes[lane_id], by_id, bolt)
+        i += 1
+    }
+    for lane in lanes { separate_lane(mut s, lane) }
+    advance_shots(mut s, by_id)
+    zap_cores(mut s)
+    s.units.retain(|u| !u.dead || (u.f && !u.helper))
+    for team in s.teams { if team.core == 0.0 { finish_game(mut s); return } }
+    if !s.sudden && s.queue.is_empty() {
+        for u in s.units { if !u.f { return } }
+        s.bolted = false
+        end_battle(mut s)
+    }
+}
+
+test "orphaned ring impact keeps the helper it raises" {
+    let bell = Unit { id: 1, f: true, lane: 0, type: "burst", people: "due", d: def("burst"), kin: who("due") }
+    let foe = Unit { id: 2, f: false, lane: 0, type: "tick", d: def("tick"), hp: 2.0, max: 2.0 }
+    let shot = Shot { id: 4, lane: 0, f: true, kind: "ring", x: 0.0, y: 0.0, px: 0.0, py: 0.0,
+        tid: 2, tx: 0.0, ty: 0.0, dmg: 10.0, lvl: 3, src: 3, element: [], sp: 10.0 }
+    let s = Game { seed: 1, rng: 1, waves: 15, phase: "battle", nextId: 5,
+        players: [Player { id: 0, team: 0, people: "due" }], units: [move bell, move foe], shots: [move shot] }
+    let by_id = Map.new<u64, u64>()
+    by_id.insert(1, 0)
+    by_id.insert(2, 1)
+    advance_shots(mut s, by_id)
+    assert s.shots.is_empty() && s.players[0].stats.kills == 1
+    assert s.units.len() == 3 && s.units[1].dead && s.units[1].slow == def("burst").slow
+    assert s.units[2].id == 5 && s.units[2].helper
+}

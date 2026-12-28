@@ -1,6 +1,25 @@
 // node tests/rules.js : checks the rules, that a match replays exactly, and that a saved match carries on the same
 const assert = require('assert'), Sim = require('../js/sim.js'), AI = require('../js/ai.js');
 const cmd = (S, c) => Sim.command(S, 0, c);
+for (const sudden of [false, true]) {
+  const run = noisy => {
+    const S = Sim.solo(7, 'normal', 'night', 15);
+    S.clock = 0; S.wave = sudden ? 15 : 6; S.sudden = sudden;
+    if (noisy) { Sim.rnd(S); assert(cmd(S, { k: 'raid', type: 'bat', target: 2 }).ok); }
+    const rng = S.rng;
+    Sim.step(S);
+    const order = S.queue.filter(q => q.from == null).map(q => [q.lane, q.type]);
+    const robots = S.units.map(({ lane, type, px }) => [lane, type, px]);
+    while (S.queue.length) {
+      const id = S.nextId; Sim.step(S);
+      for (const u of S.units) if (u.id >= id && u.from === -1) robots.push([u.lane, u.type, u.px]);
+    }
+    assert.equal(S.rng === rng, !noisy, 'only raiders use shared dice');
+    assert.equal(new Set(S.robots.map(r => r.rng)).size, 4);
+    return [order, robots];
+  };
+  assert.deepStrictEqual(run(true), run(false), 'shared draws cannot change robots');
+}
 { const S = Sim.solo(1, 'normal', 'glass'), p = S.players[0];
   const a = cmd(S, { k: 'build', type: 'guard', c: 0, r: 0 }); assert(a.ok); assert(!cmd(S, { k: 'build', type: 'gun', c: 0, r: 0 }).ok, 'one per tile');
   assert(!cmd(S, { k: 'build', type: 'gun', c: 6, r: 0 }).ok); assert(!cmd(S, { k: 'build', type: 'gun', c: 1.5, r: 0 }).ok); assert(!cmd(S, { k: 'build', type: 'nope', c: 1, r: 0 }).ok);

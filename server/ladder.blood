@@ -38,18 +38,24 @@ priv fn apply_rating(tx: sql.Tx, game: str, win: i64, reason: str) needs { sql.D
     }
 }
 
+priv fn settle_dispute_tx(tx: sql.Tx, game: str, verdict: str, now: u64) -> bool needs { sql.Db } fails { sql.Error } {
+    let changed = tx.exec(sql"UPDATE disputes SET settled_at=$now WHERE match_id=$game AND settled_at IS NULL")?
+    if changed == 0 { return false }
+    if verdict == "void" {
+        let _ = tx.exec(sql"UPDATE matches SET status='void',winner=NULL WHERE id=$game")?
+    } else {
+        let win = if verdict == "draw" { -1i64 } else if verdict == "0" { 0i64 } else { 1i64 }
+        let _ = tx.exec(sql"UPDATE matches SET status='done',winner=$win WHERE id=$game")?
+        apply_rating(tx, game, win, "settled")?
+    }
+    true
+}
+
 pub fn settle_dispute(game: str, verdict: str, now: u64) -> bool needs { sql.Db } fails { sql.Error } {
-    if verdict != "0" && verdict != "1" && verdict != "void" { return false }
+    if verdict != "0" && verdict != "1" && verdict != "draw" && verdict != "void" { return false }
     sql.tx_write(|mut tx: sql.Tx| -> bool {
-        let changed = tx.exec(sql"UPDATE disputes SET settled_at=$now WHERE match_id=$game AND settled_at IS NULL")?
-        if changed == 0 { return false }
-        if verdict == "void" {
-            let _ = tx.exec(sql"UPDATE matches SET status='void' WHERE id=$game")?
-        } else {
-            let win = if verdict == "0" { 0i64 } else { 1i64 }
-            let _ = tx.exec(sql"UPDATE matches SET status='done',winner=$win WHERE id=$game")?
-            apply_rating(tx, game, win, "settled")?
-        }
+        if !settle_dispute_tx(tx, game, verdict, now)? { return false }
+        let _ = tx.exec(sql"UPDATE judge_jobs SET state='done',error='' WHERE id=$game AND kind='dispute'")?
         true
     })?
 }

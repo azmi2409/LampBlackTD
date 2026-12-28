@@ -1,0 +1,247 @@
+namespace lampblack
+
+// Only the low 32 bits survive JS bitwise ops. Use u64 products so imul never traps.
+priv const MASK32: u64 = 0xffffffffu64
+priv fn rnd(mut rng: u64) -> f64 {
+    rng = (rng + 0x6D2B79F5u64) & MASK32
+    let t = ((rng ^ (rng >> 15)) * (rng | 1u64)) & MASK32
+    t = (t ^ (t + (t ^ (t >> 7)) * (t | 61u64))) & MASK32
+    (t ^ (t >> 14)).to_f64() / 4294967296.0
+}
+priv fn js_round(x: f64) -> f64 {
+    let n = std.f64.floor(x)
+    if x - n < 0.5 { return n }
+    if n == -1.0 { return -0.0 }
+    n + 1.0
+}
+priv fn or_one(x: f64) -> f64 { if x == 0.0 { 1.0 } else { x } }
+priv fn away(x: f64, y: f64) -> f64 { std.f64.sqrt(x * x + y * y) }
+priv fn pow_steps(n: f64, times: u64) -> f64 {
+    let v = 1.0
+    for _ in 0..times { v *= n }
+    v
+}
+priv fn growth(rate: f64, w: u64) -> f64 {
+    pow_steps(rate, std.num.min(14u64, w - 1)) * pow_steps(G_LATE, std.num.max(w, 15u64) - 15)
+}
+priv fn hp_scale(w: u64) -> f64 { growth(G_HP_GROW, w) }
+priv fn cell_x(c: u64) -> f64 { (c.to_f64() - (G_COLS - 1.0) / 2.0) * G_CELL }
+priv fn cell_y(r: u64) -> f64 { G_GRID_Y + (r.to_f64() + 0.5) * G_CELL }
+priv fn job(kind: str) -> u64 {
+    if kind == "guard" { return 0 }
+    if kind == "blade" { return 1 }
+    if kind == "gun" { return 2 }
+    if kind == "burst" { return 3 }
+    if kind == "mender" { return 4 }
+    if kind == "breaker" { return 5 }
+    NONE
+}
+priv fn has_str(list: Vec<str>, value: str) -> bool {
+    for item in list { if item == value { return true } }
+    false
+}
+priv fn draw(mut bag: Vec<str>, mut rng: u64) -> str {
+    let at = (rnd(mut rng) * bag.len().to_f64()).to_u64()
+    bag.remove(at) ?? ""
+}
+priv fn beats(a: str, b: str) -> bool {
+    (a == "Fire" && b == "Leaf") || (a == "Leaf" && b == "Air") || (a == "Air" && b == "Rock") ||
+    (a == "Rock" && b == "Thunder") || (a == "Thunder" && b == "Water") || (a == "Water" && b == "Fire")
+}
+priv fn matchup(a: Vec<str>, b: Vec<str>) -> f64 {
+    if a.len() == 0 || b.len() == 0 { return 1.0 }
+    let best = 0.0
+    for x in a {
+        let worst = G_STRONG
+        for y in b {
+            let mult = if beats(x, y) { G_STRONG } else if beats(y, x) { G_WEAK } else { 1.0 }
+            worst = std.num.min(worst, mult)
+        }
+        best = std.num.max(best, worst)
+    }
+    best
+}
+priv fn power(u: Unit, e: str) -> f64 {
+    let n = 0.0
+    for item in u.element { if item == e { n += 1.0 } }
+    n
+}
+priv fn reach(u: Unit) -> f64 {
+    if u.type == "burst" && u.kin.aura_rad > 0.0 {
+        return if u.skill.rad > 0.0 { u.skill.rad } else { u.kin.aura_rad }
+    }
+    u.d.range + (if u.d.shot != "" { u.kin.reach } else { 0.0 }) + u.skill.beamReach
+}
+priv fn wave_element(s: Game, pid: u64, w: u64) -> str {
+    if s.offers[w].len() == 0 { return s.elements[w].clone() }
+    if w == s.wave && s.players[pid].pick != "" { return s.players[pid].pick.clone() }
+    s.offers[w][0].clone()
+}
+priv fn boss_scale(p: Player, e: str) -> f64 {
+    let kin = who(p.people)
+    let n = if e == kin.home { -kin.jobs.len().to_f64() } else { 0.0 }
+    for item in p.shards { if item == e { n += 1.0 } }
+    for slots in p.jobs { for item in slots { if item == e { n += 1.0 } } }
+    1.0 + n * G_BOSS_STEP
+}
+priv fn cost(kind: str, people: str) -> f64 { js_round(def(kind).cost * or_one(who(people).cost)) }
+priv fn up_cost(f: Unit) -> f64 { js_round(cost(f.type, f.people) * upgrade_factor(f.lvl)) }
+priv fn raid_cost(kind: str, w: u64) -> f64 { js_round(def(kind).cost * (1.0 + (w - 1).to_f64() * 0.16) / 5.0) * 5.0 }
+priv fn mill_cost(p: Player) -> f64 { G_MILL_COST + G_MILL_STEP * p.mills.to_f64() }
+priv fn bounty_pool(w: u64) -> f64 { 50.0 + 9.0 * w.to_f64() }
+priv fn share(w: u64, kind: str) -> f64 {
+    let total = 0.0
+    for pack in wave_units(w) { total += def(pack.type).bite * pack.n.to_f64() }
+    def(kind).bite / total
+}
+priv fn adjacent(a: Unit, b: Unit) -> bool {
+    a.lane == b.lane && std.f64.abs(a.c.to_f64() - b.c.to_f64()) + std.f64.abs(a.r0.to_f64() - b.r0.to_f64()) == 1.0
+}
+priv fn set_stats(mut f: Unit) {
+    let m = level(f.lvl)
+    let hp = if f.type == "guard" && f.kin.guardHp != 0.0 { f.kin.guardHp } else { or_one(f.kin.hp) }
+    f.max = js_round(f.d.hp * m * hp)
+    f.hp = f.max
+    f.haste = 1.0
+    f.dmg = f.d.dmg * m * or_one(f.kin.dmg) * (if f.type == "burst" { or_one(f.kin.aura_hit) } else { 1.0 })
+    f.plate = f.d.plate * (1.0 + (f.lvl - 1).to_f64() * G_PLATE_LVL)
+}
+priv fn rest(mut f: Unit) {
+    f.x = cell_x(f.c); f.px = f.x; f.y = cell_y(f.r0); f.py = f.y
+    f.dead = false; f.hp = f.max; f.rage = 0.0; f.shield = 0.0; f.nursed = false; f.chain = 0
+    f.cdT = 0.0; f.tid = 0; f.stun = 0.0; f.slow = 0.0; f.guard = 0.0; f.hits = 0; f.look = 0.0
+    f.moving = false; f.rose = false; f.call = 0; f.callT = 0.0; f.sing = 0.0
+}
+priv fn create_game(seed: u64, waves: u64, kinds: Vec<str>, bots: Vec<bool>) -> Game {
+    let s = Game { seed, waves, rng: seed & MASK32 }
+    let offer_rng = s.rng ^ 0x516adu64
+    let schedule_rng = s.rng
+    for w in 0..waves + 1 {
+        let choices: Vec<str> = []
+        if boss(w) {
+            let bag = elements()
+            for _ in 0..G_OFFERS.to_u64() { choices.push(draw(mut bag, mut offer_rng)) }
+        }
+        s.offers.push(move choices)
+    }
+    s.elements = Vec.filled<str>(G_FIRST_ELEMENT.to_u64(), "")
+    while s.elements.len() <= waves {
+        let bag = elements()
+        while bag.len() > 0 && s.elements.len() <= waves { s.elements.push(draw(mut bag, mut schedule_rng)) }
+    }
+    for i in 0..4 {
+        let kin = who(kinds[i])
+        let p = Player { id: i, team: i / 2, people: kinds[i].clone(), ai: bots[i] }
+        if waves == G_QUICK.to_u64() { p.boost = or_one(kin.quick) }
+        for kind in fighter_types() {
+            let slots: Vec<str> = []
+            if has_str(kin.jobs, kind) { slots.push(kin.home.clone()) }
+            p.jobs.push(move slots)
+        }
+        s.players.push(move p)
+    }
+    move s
+}
+priv fn make_foe(mut s: Game, lane: u64, kind: str, w: u64, from: i64) -> Unit {
+    let d = def(kind)
+    let e = if from < 0 { wave_element(s, lane, w) } else { raid_element(kind) }
+    let hp = js_round(d.hp * hp_scale(w))
+    if d.boss { hp = js_round(hp * boss_scale(s.players[lane], e)) }
+    let x = 0.0
+    if !d.boss {
+        let roll = if from < 0 { rnd(mut s.robots[lane]) } else { rnd(mut s.rng) }
+        x = (roll - 0.5) * 6.2
+    }
+    let id = s.nextId
+    s.nextId += 1
+    let element: Vec<str> = []
+    if e != "" { element.push(e.clone()) }
+    Unit { id, f: false, lane, type: kind.clone(), element: move element, from, x, px: x,
+        r: d.r, hp, max: hp, dmg: d.dmg * growth(G_DMG_GROW, w), plate: d.plate * (1.0 + (w - 1).to_f64() * 0.16),
+        cdT: 0.3, ringT: d.ring, moving: true, d: move d }
+}
+priv fn command(mut s: Game, pid: u64, c: Action) {
+    if pid >= 4 || s.phase == "over" { return }
+    let build = s.phase == "build"
+    let cash = s.players[pid].brass
+    if c.k == "mill" {
+        let price = mill_cost(s.players[pid])
+        if s.sudden || s.players[pid].mills >= G_MILL_MAX.to_u64() || cash < price { return }
+        s.players[pid].brass -= price; s.players[pid].mills += 1
+        return
+    }
+    if c.k == "raid" {
+        if c.target >= 4 || c.target / 2 == pid / 2 || !has_str(raiders(), c.type) || (build && s.wave == 1) || s.players[c.target].incoming.len() >= 14 { return }
+        let price = raid_cost(c.type, s.wave)
+        if cash < price { return }
+        s.players[pid].brass -= price
+        if s.sudden && !build {
+            let w = s.wave
+            let u = make_foe(mut s, c.target, c.type, w, pid.to_i64())
+            u.cost = price; u.has_cost = true
+            s.units.push(move u)
+        } else { s.players[c.target].incoming.push(Spawn { type: c.type.clone(), from: pid.to_i64(), cost: price }) }
+        s.players[pid].stats.raids += 1
+        return
+    }
+    if !build { return }
+    if c.k == "ready" {
+        s.players[pid].ready = true
+        for p in s.players { if !p.ai && !p.ready { return } }
+        s.clock = std.num.min(s.clock, 2.0)
+    } else if c.k == "boss" {
+        if !s.sudden && has_str(s.offers[s.wave], c.element) { s.players[pid].pick = c.element.clone() }
+    } else if c.k == "shard" {
+        let j = job(c.type)
+        if j == NONE || s.players[pid].jobs[j].len() >= G_SLOTS.to_u64() { return }
+        for i in 0..s.players[pid].shards.len() {
+            if s.players[pid].shards[i] != c.element { continue }
+            let _ = try s.players[pid].shards.remove(i)
+            s.players[pid].jobs[j].push(c.element.clone())
+            for k in 0..s.units.len() {
+                if s.units[k].lane == pid && s.units[k].type == c.type { s.units[k].element = s.players[pid].jobs[j].clone() }
+            }
+            return
+        }
+    } else if c.k == "build" {
+        let j = job(c.type)
+        if j == NONE || c.c >= G_COLS.to_u64() || c.r >= G_ROWS.to_u64() { return }
+        for u in s.units { if u.lane == pid && u.c == c.c && u.r0 == c.r { return } }
+        let price = cost(c.type, s.players[pid].people)
+        if cash < price { return }
+        s.players[pid].brass -= price
+        let f = Unit { id: s.nextId, f: true, lane: pid, people: s.players[pid].people.clone(), type: c.type.clone(),
+            element: s.players[pid].jobs[j].clone(), c: c.c, r0: c.r, r: def(c.type).r, spent: price, born: s.wave, fresh: price,
+            d: def(c.type), kin: who(s.players[pid].people) }
+        set_stats(mut f); rest(mut f)
+        s.nextId += 1; s.units.push(move f); s.players[pid].stats.built += 1
+    } else if c.k == "up" || c.k == "sell" || c.k == "path" {
+        for i in 0..s.units.len() {
+            if s.units[i].id != c.id || s.units[i].lane != pid || !s.units[i].f { continue }
+            let lvl = s.units[i].lvl
+            let fresh = if s.units[i].born == s.wave { s.units[i].fresh } else { 0.0 }
+            if c.k == "sell" {
+                s.players[pid].brass += js_round(fresh + (s.units[i].spent - fresh) * G_SELL)
+                let _ = try s.units.remove(i)
+                return
+            }
+            let paths = special(s.units[i].people, s.units[i].type)
+            let valid = c.path == 1 || c.path == 2
+            if c.k == "path" {
+                if !paths || lvl < 3 || s.units[i].path != 0 || !valid { return }
+            } else {
+                if lvl >= 5 || (if paths && lvl == 2 { !valid } else { c.path != 0 }) || (paths && lvl >= 3 && s.units[i].path == 0) { return }
+                let price = up_cost(s.units[i])
+                if cash < price { return }
+                s.players[pid].brass -= price
+                s.units[i].lvl += 1; s.units[i].spent += price; s.units[i].fresh = fresh + price; s.units[i].born = s.wave
+                set_stats(mut s.units[i])
+            }
+            if valid {
+                let path = spec(s.units[i].people, s.units[i].type, c.path)
+                s.units[i].path = c.path; s.units[i].skill = move path
+            }
+            return
+        }
+    }
+}

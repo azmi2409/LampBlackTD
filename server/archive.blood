@@ -13,34 +13,46 @@ priv fn ranked_move(raw: str) -> str {
     std.json.encode<Move>(m)
 }
 
+priv fn archive_name(end: u64, id: str) -> str { "ranked/$end-$id.jsonl" }
+
 priv fn archive_text(raw: str, outcome: Outcome) -> str {
     let text = "{\"k\":\"meta\",\"v\":\"${outcome.version}\",\"game\":\"${outcome.id}\"}\n"
     // start is already anonymous for account seats. Never copy the kept header,
     // account IDs, socket metadata, renewals or the private result envelope.
     for row in raw.split("\n") {
-        let line = std.json.decode<Line>(row) catch { std.json.Bad { .. } => continue }
+        if row == "" || row.starts_with("result:") { continue }
+        let line = std.json.decode<Line>(row) catch { std.json.Bad { .. } => return "" }
         if line.k == "start" || line.k == "cmd" || line.k == "t" || line.k == "bot" || line.k == "back" || line.k == "left" || line.k == "fp" || line.k == "end" {
             text.push(row)
             text.push("\n")
-        }
+        } else if line.k != "kept" && line.k != "renew" && line.k != "away" && line.k != "present" { return "" }
     }
     text.push("{\"k\":\"result\",\"status\":\"${outcome.status}\",\"reason\":\"${outcome.reason}\",\"winner\":${outcome.winner},\"t\":${outcome.tick}}\n")
     move text
 }
 
-priv fn archive(dir: str, raw: str, outcome: Outcome) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let path = "$dir/ranked/${outcome.end}-${outcome.id}.jsonl"
-    let text = archive_text(raw, outcome)
-    std.sys.Fs.write_durable(path, std.bytes.of_str(text), .Stable)?
+priv fn archive(dir: str, raw: str, outcome: Outcome) needs { std.sys.Fs, sql.Db } fails { std.sys.IoError, sql.Error } {
+    let text = if raw != "" && raw.len() <= REPLAY_MAX_BYTES { archive_text(raw, outcome) } else { "" }
+    if text == "" || text.len() > REPLAY_MAX_BYTES {
+        if outcome.status == "disputed" { archive_failed(outcome.id, "invalid-evidence")? }
+        return
+    }
+    let path = archive_name(outcome.end, outcome.id)
+    std.sys.Fs.write_durable("$dir/$path", std.bytes.of_str(text), .Stable)?
+    if outcome.status == "disputed" { archive_ready(outcome.id, sha_text(text))? }
 }
 
-priv fn prune(dir: str, now: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn prune(dir: str, now: u64) needs { std.sys.Fs, sql.Db } fails { std.sys.IoError, sql.Error } {
     let folder = "$dir/ranked"
     for file in std.sys.Fs.list(folder)? {
         if !file.name.ends_with(".jsonl") { continue }
         let .Ok(dash) = (try file.name.find("-")) else { continue }
         let parsed: Option<u64> = try std.num.parse_u64(file.name[0..dash])
         let .Some(at) = parsed else { continue }
-        if now > at && now - at > 90 * 86400 { std.sys.Fs.remove("$folder/${file.name}")? }
+        if now <= at || now - at <= 90 * 86400 { continue }
+        let id = file.name[dash + 1..file.name.len() - 6]
+        if sql"SELECT count(*) FROM disputes WHERE match_id=$id AND settled_at IS NULL".scalar<i64>()? == 0 {
+            std.sys.Fs.remove("$folder/${file.name}")?
+        }
     }
 }

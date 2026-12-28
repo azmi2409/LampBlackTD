@@ -18,6 +18,8 @@ function think(match, roll) {
 }
 
 function alone() {
+  require('./tables.js');
+  require('./judge.js')();
   // 0. The rules use only math that every browser rounds the same way: no powers, no hypot, no sines, no clock and no chance of their own.
   for (const [name, text] of [['sim.js', Sim.text], ['ai.js', AI.text]]) { const code = text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), odd = code.match(/\*\*|Math\.(?!(?:abs|sqrt|min|max|round|floor|ceil|imul|sign|trunc)\b)\w+|\bDate\b|\bperformance\b|toLocale\w*/); assert(!odd, `${name} uses ${odd}, which browsers may work out differently. Online matches need the same result everywhere; see "Online matches" in the README.`); }
   // 1. Names and moves from elsewhere are harmless.

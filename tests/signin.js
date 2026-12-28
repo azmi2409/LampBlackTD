@@ -95,7 +95,7 @@ async function main() {
     const check = async who => assert.equal((await Q.request(server.url, 'auth', who)).id, who.id);
     await server.start();
     await check(guest); await check(other);
-    assert.equal(read('SELECT max(version) v FROM schema_migrations').v, 6);
+    assert.equal(read('SELECT max(version) v FROM schema_migrations').v, 7);
     assert.equal(read('SELECT count(*) n FROM devices').n, 2);
     assert.equal(read('SELECT count(key_hash) n FROM players').n, 0);
     const valid = token('Alpha');

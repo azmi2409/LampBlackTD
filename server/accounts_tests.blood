@@ -200,7 +200,7 @@ test "migration 6 keeps stage 3 identity, recovery and history" {
         let result = account(request, ACCOUNT_NONCE, Identity {}, account_dice(32), 300)?
         assert result.revoke && result.who.id == 42 && !active(auth.who)?
         assert sql"SELECT name FROM match_history WHERE match_id='old'".scalar<str>()? == "OldName"
-        assert sql"SELECT count(*) FROM schema_migrations".scalar<i64>()? == 6
+        assert sql"SELECT count(*) FROM schema_migrations".scalar<i64>()? == 7
     }
 }
 

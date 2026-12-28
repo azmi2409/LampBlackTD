@@ -1,0 +1,415 @@
+namespace lampblack
+
+priv const REPLAY_MAX_BYTES: u64 = 16 * 1024 * 1024
+priv const REPLAY_MAX_TICKS: u64 = 100_000
+priv const REPLAY_MAX_INT: u64 = 9_007_199_254_740_991
+
+priv struct ReplayError { row: u64 = 0, why: str }
+priv struct ReplayMove { k: str, p: u64, text: str }
+priv struct ReplayFp { w: u64, h: str }
+@derive(std.Json)
+priv struct ReplayEnd { h: str, win: i64 }
+priv struct ReplaySeat { on: bool = false, left: Option<u64> = .None, fp: Vec<ReplayFp> = [], end: Vec<ReplayEnd> = [] }
+priv struct ReplayWave { w: u64, h: str, lamps: [f64; 2] }
+priv struct ReplayRecorded { status: str = "", winner: i64 = 9, reason: str = "", t: Option<u64> = .None }
+@derive(std.Json)
+priv struct ReplayReports { wrong: Vec<u64>, missing: Vec<u64>, unverified: Vec<u64> }
+@derive(std.Json)
+priv struct ReplaySeatAnswer { p: u64, left: Option<u64>, waves: ReplayReports, end: str }
+@derive(std.Json)
+priv struct ReplayStats {
+    kills: u64, leaks: u64, raids: u64, plunder: std.json.Number, earned: std.json.Number, shards: u64
+}
+
+priv fn replay_word(node: std.json.DocNode, key: str) -> str {
+    let .Some(v) = node.get(key) else { return "" }
+    v.as_str() ?? ""
+}
+
+priv fn replay_uint(value: std.json.DocNode, top: u64, fallback: u64) -> u64 {
+    let .Some(x) = value.as_f64() else { return fallback }
+    if x >= 0.0 && x <= top.to_f64() && x == std.f64.floor(x) { x.to_u64() } else { fallback }
+}
+
+priv fn replay_num(node: std.json.DocNode, key: str, top: u64, fallback: u64) -> u64 {
+    let .Some(v) = node.get(key) else { return fallback }
+    replay_uint(v, top, fallback)
+}
+
+priv fn replay_winner(node: std.json.DocNode, key: str) -> i64 {
+    let .Some(v) = node.get(key) else { return 10 }
+    let x = v.as_f64() ?? 10.0
+    if x == -1.0 || x == 0.0 || x == 1.0 || x == 9.0 { x.to_i64() } else { 10 }
+}
+
+priv fn replay_hash_ok(h: str) -> bool {
+    if h.is_empty() || h.len() > 24 { return false }
+    for i in 0..h.len() {
+        let b = h.byte(i)
+        if !(b >= 48 && b <= 57) && !(b >= 65 && b <= 90) && !(b >= 97 && b <= 122) { return false }
+    }
+    true
+}
+
+priv fn replay_row(input: str, mut at: u64, mut doc: std.json.Doc, row: u64) -> bool fails { ReplayError } {
+    let stop = input.find_from("\n", at) ?? input.len()
+    let text = input[at..stop]
+    if row > 100_000 { fail ReplayError { row, why: "log limit exceeded" } }
+    // String.length in the reference counts UTF-16 code units, not UTF-8 bytes.
+    if text.len() > 4096 {
+        if text.len() > 3 * 4096 { fail ReplayError { row, why: "log limit exceeded" } }
+        let width = 0u64
+        for ch in text.chars() { width += if ch > 65535 { 2 } else { 1 } }
+        if width > 4096 { fail ReplayError { row, why: "log limit exceeded" } }
+    }
+    at = if stop == input.len() { stop } else { stop + 1 }
+    std.json.Doc.parse_into_with(mut doc, text, std.json.ParseOptions { max_depth: 4096 }) catch {
+        std.json.Bad { .. } => {
+            if stop == input.len() { return false }
+            fail ReplayError { row, why: "invalid JSON" }
+        }
+    }
+    if !doc.root().is_object() { fail ReplayError { row, why: "invalid record" } }
+    true
+}
+
+priv fn replay_seat(seed: u64, picked: Vec<str>, bots: Vec<bool>) -> Vec<str> {
+    let all = peoples()
+    let bag = Vec.new<str>()
+    for people in all {
+        let taken = false
+        for i in 0..4 { if !bots[i] && picked[i] == people { taken = true; break } }
+        if !taken { bag.push(people.clone()) }
+    }
+    if bag.is_empty() { bag = all.clone() }
+    let rng = (seed & 0xffffffffu64) ^ 0x2f6e2b1u64
+    let deal = Vec.new<str>()
+    while !bag.is_empty() { deal.push(draw(mut bag, mut rng)) }
+    let dealt = [0u64, 0u64]
+    let kinds = Vec.new<str>()
+    for i in 0..4 {
+        if bots[i] {
+            let team = i / 2
+            kinds.push(deal[dealt[team] % deal.len()].clone())
+            dealt[team] += 1
+        } else {
+            kinds.push(if all.contains(picked[i]) { picked[i].clone() } else { all[i].clone() })
+        }
+    }
+    move kinds
+}
+
+priv fn replay_start(start: std.json.DocNode, mut seats: [ReplaySeat; 4]) -> Game fails { ReplayError } {
+    let invalid = ReplayError { row: 2, why: "invalid sanitized start" }
+    let seed = replay_num(start, "seed", REPLAY_MAX_INT, REPLAY_MAX_INT + 1)
+    let waves = replay_num(start, "waves", 25, 0)
+    if replay_word(start, "k") != "start" || seed > REPLAY_MAX_INT || !(waves == 15 || waves == 25) {
+        fail move invalid
+    }
+    for key in ["t", "n"] {
+        if start.get(key) is .Some(v) { if replay_uint(v, 0, 1) != 0 { fail move invalid } }
+    }
+    let .Some(raw) = start.get("seats") else { fail move invalid }
+    if !raw.is_array() || raw.len() != 4 { fail move invalid }
+    let picked = Vec.new<str>()
+    let bots = Vec.new<bool>()
+    let it = raw.elems()
+    for i in 0..4 {
+        let .Some(seat) = it.next(raw) else { fail move invalid }
+        let .Some(name) = seat.get("name") else { fail move invalid }
+        let .Some(on) = seat.get("on") else { fail move invalid }
+        let .Some(people) = seat.get("people") else { fail move invalid }
+        let .Some(human) = on.as_bool() else { fail move invalid }
+        if !name.is_str() || (name.as_str() ?? "?") != "" || !people.is_str() { fail move invalid }
+        seats[i].on = human
+        picked.push(people.as_str() ?? "")
+        bots.push(!human)
+    }
+    create_game(seed, waves, replay_seat(seed, picked, bots), bots)
+}
+
+priv fn replay_tile(at: std.json.DocNode, i: u64, top: u64) -> u64 {
+    let .Some(v) = at.at(i) else { return 99 }
+    replay_uint(v, top, 99)
+}
+
+// Coordinates, not unit IDs, are authoritative on the wire.
+priv fn replay_clean(s: Game, pid: u64, raw: std.json.DocNode) -> Action {
+    let k = replay_word(raw, "k")
+    match k {
+        "build" => Action { k: "build", type: replay_word(raw, "type"), c: replay_num(raw, "c", G_COLS.to_u64() - 1, 99), r: replay_num(raw, "r", G_ROWS.to_u64() - 1, 99) }
+        "up" | "path" | "sell" => {
+            let id = 0u64
+            if raw.get("at") is .Some(at) {
+                let c = replay_tile(at, 0, G_COLS.to_u64() - 1)
+                let r = replay_tile(at, 1, G_ROWS.to_u64() - 1)
+                for u in s.units {
+                    if u.f && !u.helper && u.lane == pid && u.c == c && u.r0 == r { id = u.id; break }
+                }
+            }
+            let path = if k == "sell" { 0 } else { replay_num(raw, "path", 2, 0) }
+            Action { k: move k, id, path }
+        }
+        "boss" => Action { k: "boss", element: replay_word(raw, "element") }
+        "shard" => Action { k: "shard", element: replay_word(raw, "element"), type: replay_word(raw, "type") }
+        "raid" => Action { k: "raid", type: replay_word(raw, "type"), target: replay_num(raw, "target", 3, 9) }
+        "mill" | "ready" => Action { k: move k }
+        _ => Action { k: "nothing" }
+    }
+}
+
+priv fn replay_take(mut s: Game, m: ReplayMove) {
+    if m.k == "bot" { s.players[m.p].ai = true; return }
+    if m.k == "back" { s.players[m.p].ai = false; return }
+    if s.players[m.p].ai { return }
+    // Malformed browser command strings are no-ops, not malformed evidence rows.
+    let doc = std.json.Doc.parse_with(m.text, std.json.ParseOptions { max_depth: 240 }) catch { std.json.Bad { .. } => return }
+    let action = replay_clean(s, m.p, doc.root())
+    command(mut s, m.p, action)
+}
+
+priv fn replay_advance(mut s: Game, until: u64, move_tick: u64, mut moves: Vec<ReplayMove>, mut waves: Vec<ReplayWave>, mut final: Option<ReplayEnd>, trace: bool) needs { std.sys.Stdio } {
+    while s.tick < until && final.is_none() {
+        if s.tick == move_tick {
+            for m in moves { replay_take(mut s, m) }
+            moves.clear()
+        }
+        let was_build = s.phase == "build"
+        drive(mut s)
+        step_game(mut s)
+        if s.phase == "battle" || (was_build && s.phase == "build") { continue }
+        let h = if trace {
+            let text = canonical(s)
+            std.sys.Stdio.eprintln(text)
+            print_hash(text)
+        } else { fingerprint(s) }
+        if s.phase == "over" {
+            final = .Some(ReplayEnd { h: move h, win: s.win })
+        } else {
+            waves.push(ReplayWave { w: if s.sudden { s.waves + 1 } else { s.wave }, h: move h, lamps: [s.teams[0].core, s.teams[1].core] })
+        }
+    }
+}
+
+priv fn replay_seat_answer(seat: ReplaySeat, p: u64, prints: Vec<ReplayWave>, final: Option<ReplayEnd>, waves: u64) -> ReplaySeatAnswer {
+    let seen = Set.new<u64>()
+    let wrong = Set.new<u64>()
+    let unverified = Set.new<u64>()
+    for fp in seat.fp {
+        let _ = seen.insert(fp.w)
+        let found = false
+        for w in prints {
+            if w.w != fp.w { continue }
+            found = true
+            if w.h != fp.h { let _ = wrong.insert(fp.w) }
+            break
+        }
+        if found { continue }
+        if final.is_some() || fp.w < 2 || fp.w > waves + 1 { let _ = wrong.insert(fp.w) }
+        else { let _ = unverified.insert(fp.w) }
+    }
+    let missing = Vec.new<u64>()
+    for w in prints { if !seen.contains(w.w) { missing.push(w.w) } }
+    let bad = Vec.new<u64>()
+    let unknown = Vec.new<u64>()
+    for w in wrong.items_view() { bad.push(w) }
+    for w in unverified.items_view() { unknown.push(w) }
+    bad.sort()
+    unknown.sort()
+    let end = if final is .Some(result) {
+        if seat.end.is_empty() { "missing" }
+        else {
+            let agrees = true
+            for e in seat.end { if e.h != result.h || e.win != result.win { agrees = false; break } }
+            if agrees { "ok" } else { "wrong" }
+        }
+    } else if seat.end.is_empty() { "not-reached" } else { "unverified" }
+    ReplaySeatAnswer { p, left: seat.left, waves: ReplayReports { wrong: move bad, missing: move missing, unverified: move unknown }, end: move end }
+}
+
+priv fn replay_json_number(x: f64) -> std.json.Number { std.json.Number { text: js_number(x) } }
+
+priv fn replay_answer(game: str, s: Game, prints: Vec<ReplayWave>, final: Option<ReplayEnd>, recorded: ReplayRecorded, truncated: bool, seats: [ReplaySeat; 4]) -> str {
+    let out = std.json.Writer.new()
+    out.begin_object()
+    out.field_str("evidence", if recorded.reason == "forfeit" { "forfeit" } else if final.is_some() { "simulation" } else { "incomplete" })
+    out.key("recorded")
+    if recorded.status.is_empty() { out.null() }
+    else {
+        out.begin_object()
+        out.field_str("status", recorded.status)
+        out.key("winner")
+        if recorded.winner == 9 { out.null() } else { out.i64(recorded.winner) }
+        out.key("reason")
+        if recorded.reason.is_empty() { out.null() } else { out.str(recorded.reason) }
+        if recorded.t is .Some(t) { out.field_u64("t", t) }
+        out.end_object()
+    }
+    out.field_bool("truncated", truncated)
+    out.field_str("game", game)
+    out.field_str("version", RULES_VERSION)
+    out.key("simulation")
+    out.begin_object()
+    out.field_u64("tick", s.tick)
+    out.field_str("phase", s.phase)
+    out.key("waves")
+    out.begin_object()
+    for q in prints { out.field_str("${q.w}", q.h) }
+    out.end_object()
+    out.field<Option<ReplayEnd>>("final", final)
+    out.field_bool("ended", final.is_some())
+    out.key("winner")
+    if final.is_some() { out.i64(s.win) } else { out.null() }
+    out.key("by")
+    if final.is_some() { out.str(s.by) } else { out.null() }
+    out.field_u64("wave", s.wave)
+    out.field_u64("completed", prints.len())
+    out.field_bool("sudden", s.sudden)
+    out.field<Vec<std.json.Number>>("lamps", [replay_json_number(s.teams[0].core), replay_json_number(s.teams[1].core)])
+    out.field<Vec<u64>>("leaks", [s.teams[0].leaks, s.teams[1].leaks])
+    out.key("players")
+    out.begin_array()
+    for p in s.players {
+        out.value<ReplayStats>(ReplayStats {
+            kills: p.stats.kills, leaks: p.stats.leaks, raids: p.stats.raids, shards: p.stats.shards,
+            plunder: replay_json_number(p.stats.plunder), earned: replay_json_number(p.stats.earned)
+        })
+    }
+    out.end_array()
+    out.key("waveLamps")
+    out.begin_object()
+    for q in prints { out.field<Vec<std.json.Number>>("${q.w}", [replay_json_number(q.lamps[0]), replay_json_number(q.lamps[1])]) }
+    out.end_object()
+    out.end_object()
+    out.key("seats")
+    out.begin_array()
+    for p in 0..4 {
+        if seats[p].on { out.value<ReplaySeatAnswer>(replay_seat_answer(seats[p], p, prints, final, s.waves)) }
+    }
+    out.end_array()
+    out.end_object()
+    std.json.Writer.finish(move out)
+}
+
+priv fn replay_log(move input: std.bytes.Bytes, trace: bool) -> str needs { std.sys.Stdio } fails { ReplayError } {
+    if input.len() > REPLAY_MAX_BYTES { fail ReplayError { why: "log limit exceeded" } }
+    let text = std.bytes.Bytes.into_str_lossy(move input)
+    let at = 0u64
+    let doc = std.json.Doc.new()
+    if !replay_row(text, mut at, mut doc, 1)? { fail ReplayError { row: 1, why: "missing sanitized metadata" } }
+    let game = replay_word(doc.root(), "game")
+    if replay_word(doc.root(), "k") != "meta" || game.is_empty() { fail ReplayError { row: 1, why: "missing sanitized metadata" } }
+    if replay_word(doc.root(), "v") != RULES_VERSION { fail ReplayError { row: 1, why: "rules version mismatch (need $RULES_VERSION)" } }
+    if !replay_row(text, mut at, mut doc, 2)? { fail ReplayError { row: 2, why: "invalid sanitized start" } }
+    let seats = [ReplaySeat {}, ReplaySeat {}, ReplaySeat {}, ReplaySeat {}]
+    let s = replay_start(doc.root(), mut seats)?
+    let moves = Vec.new<ReplayMove>()
+    let prints = Vec.new<ReplayWave>()
+    let final: Option<ReplayEnd> = .None
+    let recorded = ReplayRecorded {}
+    let truncated = false
+    let room_tick = 0u64
+    let last_move = REPLAY_MAX_TICKS + 1
+    let lines = 1u64
+    let row = 2u64
+    while at < text.len() {
+        row += 1
+        let complete = replay_row(text, mut at, mut doc, row)?
+        if !recorded.status.is_empty() { fail ReplayError { row, why: "unexpected record after result" } }
+        if !complete { truncated = true; break }
+        let m = doc.root()
+        let k = replay_word(m, "k")
+        let p = replay_num(m, "p", 3, 4)
+        let seat = p < 4 && seats[p].on
+        match k {
+            "cmd" | "bot" | "back" => {
+                let invalid = ReplayError { row, why: "invalid move order or fields" }
+                let t = replay_num(m, "t", REPLAY_MAX_TICKS, REPLAY_MAX_TICKS + 1)
+                if !seat || t > REPLAY_MAX_TICKS || t < room_tick + LEAD { fail move invalid }
+                if m.get("n") is .Some(n) { if replay_uint(n, lines, lines + 1) != lines { fail move invalid } }
+                let cmd = if k == "cmd" {
+                    let .Some(raw) = m.get("s") else { fail move invalid }
+                    let .Some(value) = raw.as_str() else { fail move invalid }
+                    if value.len() > 240 { fail move invalid }
+                    move value
+                } else { "" }
+                if t == last_move && moves.len() >= 1024 { fail ReplayError { row, why: "move limit exceeded" } }
+                room_tick = t - LEAD
+                // This move proves earlier ticks complete, never its own tick.
+                replay_advance(mut s, t, last_move, mut moves, mut prints, mut final, trace)
+                if t != last_move { moves.clear() }
+                last_move = t
+                moves.push(ReplayMove { k: move k, p, text: move cmd })
+                lines += 1
+            }
+            "t" => {
+                let t = replay_num(m, "t", REPLAY_MAX_TICKS - LEAD, REPLAY_MAX_TICKS)
+                if t > REPLAY_MAX_TICKS - LEAD || t < room_tick { fail ReplayError { row, why: "invalid clock" } }
+                room_tick = t
+                replay_advance(mut s, t + LEAD, last_move, mut moves, mut prints, mut final, trace)
+            }
+            "fp" => {
+                let w = replay_num(m, "w", REPLAY_MAX_INT, REPLAY_MAX_INT + 1)
+                let h = replay_word(m, "h")
+                if !seat || w > REPLAY_MAX_INT || !replay_hash_ok(h) { fail ReplayError { row, why: "invalid wave report" } }
+                seats[p].fp.push(ReplayFp { w, h: move h })
+            }
+            "end" => {
+                let h = replay_word(m, "h")
+                let win = replay_winner(m, "win")
+                if !seat || win > 1 || !replay_hash_ok(h) { fail ReplayError { row, why: "invalid final report" } }
+                seats[p].end.push(ReplayEnd { h: move h, win })
+            }
+            "left" => {
+                let t = replay_num(m, "t", REPLAY_MAX_INT, REPLAY_MAX_INT + 1)
+                if !seat || t > REPLAY_MAX_INT { fail ReplayError { row, why: "invalid departure" } }
+                seats[p].left = .Some(t)
+            }
+            "result" => {
+                let invalid = ReplayError { row, why: "invalid result" }
+                let status = replay_word(m, "status")
+                let winner = replay_winner(m, "winner")
+                let reason = replay_word(m, "reason")
+                if (status != "done" && status != "disputed" && status != "abandoned") || winner == 10 { fail move invalid }
+                if m.get("reason").is_some() && reason != "normal" && reason != "forfeit" && reason != "missing"
+                    && reason != "mismatch" && reason != "restart" && reason != "empty" { fail move invalid }
+                recorded = ReplayRecorded { status: move status, winner, reason: move reason }
+                if m.get("t") is .Some(v) {
+                    let t = replay_uint(v, REPLAY_MAX_TICKS - LEAD, REPLAY_MAX_TICKS)
+                    if t > REPLAY_MAX_TICKS - LEAD || t < room_tick { fail ReplayError { row, why: "invalid result clock" } }
+                    recorded.t = .Some(t)
+                    replay_advance(mut s, t + LEAD, last_move, mut moves, mut prints, mut final, trace)
+                }
+            }
+            _ => fail ReplayError { row, why: "unexpected record kind" }
+        }
+    }
+    replay_answer(game, s, prints, final, recorded, truncated, seats)
+}
+
+pub fn judge() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    try {
+        let args = std.os.args()
+        if args.len() == 1 && args[0] == "--version" {
+            std.sys.Stdio.write_out(std.bytes.of_str("$RULES_VERSION\n"))?
+            return 0
+        }
+        let trace = args.len() == 2 && args[1] == "--trace"
+        if args.is_empty() || (args.len() != 1 && !trace) || args[0].starts_with("--") {
+            fail ReplayError { why: "usage: judge PATH [--trace] | judge --version" }
+        }
+        let input = if args[0] == "-" { std.sys.Stdio.read_all_bytes(REPLAY_MAX_BYTES + 1)? }
+            else { std.sys.Fs.read_regular_bounded(args[0], REPLAY_MAX_BYTES + 1)? }
+        let answer = replay_log(move input, trace)?
+        std.sys.Stdio.write_out(std.bytes.of_str("$answer\n"))?
+        0
+    } catch {
+        ReplayError { row, why } => {
+            if row > 0 { std.sys.Stdio.eprintln("Replay: line $row: $why") }
+            else { std.sys.Stdio.eprintln("Replay: $why") }
+            2
+        }
+        std.sys.IoError { kind: .Invalid, .. } => { std.sys.Stdio.eprintln("Replay: invalid log input or log limit exceeded"); 2 }
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("Replay: could not read log or write answer"); 1 }
+    }
+}

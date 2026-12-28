@@ -6,18 +6,24 @@ async function freePort() {
   const s = net.createServer(); await new Promise((yes, no) => { s.once('error', no); s.listen(0, '127.0.0.1', yes); });
   const port = s.address().port; await new Promise(resolve => s.close(resolve)); return port;
 }
-async function localServer(binary, { port, tick = 5, root } = {}) {
+async function localServer(binary, { port, tick = 5, grace = 30000, root } = {}) {
   assert(path.isAbsolute(binary) && fs.statSync(binary).isFile(), 'Supply absolute path to local server binary');
   tick = Number(tick); assert(Number.isSafeInteger(tick) && tick > 0, 'Invalid tick milliseconds');
+  assert(Number.isSafeInteger(grace) && grace >= 0, 'Invalid grace milliseconds');
   root = root || fs.mkdtempSync(path.join(os.tmpdir(), 'lampblack-stress-')); fs.chmodSync(root, 0o700);
   const data = path.join(root, 'data'); fs.mkdirSync(data, { mode: 0o700 }); port = port || await freePort();
   let child, exit, log, generation = 0;
   const server = {
     root, data, port, url: `ws://127.0.0.1:${port}/ws`,
+    async ok() {
+      const response = await fetch(`http://127.0.0.1:${port}/ok`, { signal: AbortSignal.timeout(1000) });
+      assert(response.ok, `GET /ok returned ${response.status}`);
+      return response.json();
+    },
     async start() {
       assert(!child, 'Server already running');
       log = fs.openSync(path.join(root, `server-${generation++}.log`), 'ax', 0o600);
-      child = spawn(binary, [String(port), data, '*', '30000', 'own', String(tick)], { stdio: ['ignore', log, log] });
+      child = spawn(binary, [String(port), data, '*', String(grace), 'own', String(tick)], { stdio: ['ignore', log, log] });
       let spawnError;
       child.once('error', e => { spawnError = e; });
       exit = new Promise(resolve => child.once('close', (code, signal) => resolve({ code, signal })));

@@ -1,0 +1,67 @@
+namespace lampblack
+
+// Compare JSON structure: map order and spelling of equal numbers are irrelevant.
+priv fn replay_json_eq(a: std.json.DocNode, b: std.json.DocNode) -> bool {
+    if a.kind() != b.kind() { return false }
+    if a.is_object() {
+        if a.len() != b.len() { return false }
+        let fields = a.fields()
+        while fields.next(a) is .Some(f) {
+            let .Some(expected) = b.get(f.key_str()) else { return false }
+            if !replay_json_eq(f.value, expected) { return false }
+        }
+        return true
+    }
+    if a.is_array() {
+        if a.len() != b.len() { return false }
+        let aa = a.elems()
+        let bb = b.elems()
+        while aa.next(a) is .Some(x) {
+            let .Some(y) = bb.next(b) else { return false }
+            if !replay_json_eq(x, y) { return false }
+        }
+        return true
+    }
+    if a.is_str() { return a.as_str() == b.as_str() }
+    if a.is_number() { return a.as_f64() == b.as_f64() }
+    if a.is_bool() { return a.as_bool() == b.as_bool() }
+    a.is_null()
+}
+
+priv fn replay_fixture(name: str) needs { std.sys.Fs, std.sys.Stdio, std.test.Asserts } fails { std.sys.IoError, std.Malformed, std.json.Bad, ReplayError } {
+    let dir = "recordings/$name"
+    let log = std.sys.Fs.read_regular_bounded("$dir.jsonl", REPLAY_MAX_BYTES)?
+    let answer = replay_log(move log, false)?
+    let fixture = std.sys.Fs.read_text("$dir.json")?
+    let actual = std.json.Doc.parse(answer)?
+    let expected = std.json.Doc.parse(fixture)?
+    assert replay_json_eq(actual.root(), expected.root())
+}
+
+test "judge replays quick recording" { provide { std.sys.Host } { replay_fixture("quick")? } }
+test "judge replays full recording" { provide { std.sys.Host } { replay_fixture("full")? } }
+test "judge replays unfinished recording" { provide { std.sys.Host } { replay_fixture("partial")? } }
+
+priv fn replay_test_text(text: str) -> str needs { std.sys.Stdio } fails { ReplayError } {
+    let log = std.bytes.Bytes.from_vec(std.bytes.of_str(text))
+    replay_log(move log, false)?
+}
+
+test "judge distinguishes a torn last row from invalid evidence" {
+    provide { std.sys.Host } {
+        let seats = "[{\"name\":\"\",\"on\":true,\"people\":\"kiln\"},{\"name\":\"\",\"on\":false,\"people\":\"\"},{\"name\":\"\",\"on\":false,\"people\":\"\"},{\"name\":\"\",\"on\":false,\"people\":\"\"}]"
+        let prefix = "{\"k\":\"meta\",\"game\":\"validation\",\"v\":\"$RULES_VERSION\"}\n{\"k\":\"start\",\"seed\":9,\"waves\":15,\"seats\":$seats}\n"
+        let fragment = "{\"k\":\"bot\""
+        let answer = replay_test_text("$prefix$fragment")?
+        let partial = std.json.Doc.parse(answer)?
+        assert replay_word(partial.root(), "evidence") == "incomplete"
+        let .Some(truncated) = partial.root().get("truncated") else { assert false; return }
+        assert truncated.as_bool() == .Some(true)
+        let damaged = try replay_test_text("$prefix$fragment\n")
+        let .Err(error) = damaged else { assert false; return }
+        assert error.row == 3 && error.why == "invalid JSON"
+        let numbered = try replay_test_text("$prefix{\"k\":\"bot\",\"p\":0,\"t\":3,\"n\":2}\n")
+        let .Err(error) = numbered else { assert false; return }
+        assert error.row == 3 && error.why == "invalid move order or fields"
+    }
+}

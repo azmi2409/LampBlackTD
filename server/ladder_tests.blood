@@ -10,6 +10,23 @@ priv fn sample_result(id: str, status: str, win: i64, left: u64) -> Outcome {
     Outcome { id: id.clone(), room: "ABCDE", version: "v1", mode: "ranked", waves: 15, winner: win, status: status.clone(), start: 10, end: 125, seats: move seats }
 }
 
+test "migration queues only open disputes and a proved draw rates once" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        let schema = migrations()
+        assert sql.migrate(schema[0..6])? == 6
+        let _ = sql"INSERT INTO matches VALUES('old','room','v1','ranked',15,NULL,'disputed',1,2),('closed','room','v1','ranked',15,NULL,'void',1,2)".exec()?
+        let _ = sql"INSERT INTO disputes VALUES('old','missing',NULL),('closed','mismatch',3)".exec()?
+        ranked_people()?
+        assert sql"SELECT count(*) FROM judge_jobs".scalar<i64>()? == 1
+        assert sql"SELECT path FROM judge_jobs WHERE id='old' AND ready=0".scalar<str>()? == "ranked/2-old.jsonl"
+        save_result(sample_result("tie", "disputed", 9, 0))?
+        assert settle_dispute("tie", "draw", 400)? && !settle_dispute("tie", "0", 401)?
+        assert sql"SELECT winner FROM matches WHERE id='tie' AND status='done'".scalar<i64>()? == -1
+        assert sql"SELECT count(*) FROM ratings WHERE played=1 AND mmr=1019".scalar<i64>()? == 4
+        assert sql"SELECT count(*) FROM rating_changes WHERE match_id='tie'".scalar<i64>()? == 4
+    }
+}
+
 test "ranked results are atomic and replay cannot charge leavers twice" {
     provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
         ranked_people()?

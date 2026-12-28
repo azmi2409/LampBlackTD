@@ -1,0 +1,403 @@
+namespace lampblack
+
+// Resolve secondary hits immediately. Unit indices stay valid when a death appends a helper.
+priv fn effects(mut s: Game, src: u64, i: u64, hit: f64, base: f64) {
+    let fire = power(s.units[src], "Fire")
+    let water = power(s.units[src], "Water")
+    let air = power(s.units[src], "Air")
+    let thunder = power(s.units[src], "Thunder")
+    if fire != 0.0 {
+        s.units[i].has_burns = true
+        s.units[i].burns.push(Burn { left: E_Fire_time.to_u64(), next: s.tick + (1.0 / G_DT).to_u64(), dmg: hit * fire * E_Fire_burn / E_Fire_time })
+    }
+    if water != 0.0 {
+        s.units[i].has_wet = true
+        s.units[i].wet = E_Water_time
+        s.units[i].chill = std.num.max(s.units[i].chill, water * E_Water_slow)
+    }
+    if air != 0.0 && !s.units[i].d.boss && !s.units[i].d.fly && !s.bolted {
+        s.units[i].y = std.num.max(0.0, s.units[i].y - air * E_Air_push)
+    }
+    if thunder == 0.0 { return }
+    s.units[src].chain += 1
+    if s.units[src].chain % (E_Thunder_every / thunder).to_u64() != 0 { return }
+    let other = NONE
+    let distance = E_Thunder_range
+    for j in 0..s.units.len() {
+        let o = s.units[j]
+        if o.id == 0 || o.f || o.dead || o.run != 0.0 || j == i || o.lane != s.units[i].lane { continue }
+        let gap = away(o.x - s.units[i].x, o.y - s.units[i].y)
+        if gap <= distance { other = j; distance = gap }
+    }
+    if other != NONE { hurt(mut s, other, base, src, "jump") }
+}
+
+priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
+    if s.units[i].dead { return }
+    let fighter = s.units[i].f
+    let attacker_fighter = s.units[src].f
+    let guard = fighter && s.units[i].type == "guard"
+    let pierce = attacker_fighter && s.units[src].type == "breaker" && s.units[src].kin.pierce
+    let d = if pierce { dmg } else { std.num.max(dmg * G_PLATE_MIN, dmg - s.units[i].plate) }
+    if s.units[i].guard > 0.0 { d *= 1.0 - G_WARD_CUT }
+    d *= matchup(s.units[src].element, s.units[i].element)
+    if fighter {
+        let rage = s.units[i].kin.rage
+        if rage != 0.0 { s.units[i].rage = std.num.min(s.units[i].kin.rageMax, s.units[i].rage + rage) }
+        d *= 1.0 - power(s.units[i], "Rock") * E_Rock_cut
+        let shelter_rad = s.units[i].kin.shelter_rad
+        if shelter_rad != 0.0 {
+            for j in 0..s.units.len() {
+                let o = s.units[j]
+                if o.f && !o.dead && j != i && o.lane == s.units[i].lane && o.type == "guard" && o.skill.shelter != 0.0 && away(o.x - s.units[i].x, o.y - s.units[i].y) <= shelter_rad {
+                    d *= 1.0 - s.units[i].kin.shelter_cut
+                    break
+                }
+            }
+        }
+        let block = std.num.min(s.units[i].shield, d)
+        s.units[i].shield -= block
+        d -= block
+    } else if attacker_fighter && s.units[i].d.fly {
+        d *= or_one(s.units[src].kin.flyers)
+    }
+    s.units[i].hp -= d
+    if attacker_fighter && s.units[src].element.len() > 0 && by != "jump" && by != "reflect" {
+        effects(mut s, src, i, d, dmg)
+    }
+    let reflect = s.units[i].kin.reflect
+    let attacker_id = s.units[src].id
+    if guard && reflect != 0.0 && attacker_id != 0 && !attacker_fighter && !s.units[src].dead {
+        let path_reflect = s.units[i].skill.reflect
+        hurt(mut s, src, d * (if path_reflect != 0.0 { path_reflect } else { reflect }), i, "reflect")
+    }
+    if fighter && !attacker_fighter && attacker_id != 0 {
+        let shooter = s.units[src].d.shot != ""
+        let x = s.units[i].x
+        let y = s.units[i].y
+        let hx = cell_x(s.units[i].c)
+        let hy = cell_y(s.units[i].r0)
+        let lane = s.units[i].lane
+        for j in 0..s.units.len() {
+            let o = s.units[j]
+            if !o.f || o.dead || o.lane != lane { continue }
+            let call = if o.d.shot != "" { shooter && o.d.heal == 0.0 } else {
+                std.num.min(away(o.x - x, o.y - y), away(cell_x(o.c) - hx, cell_y(o.r0) - hy)) <= G_HELP
+            }
+            if call { s.units[j].call = attacker_id; s.units[j].callT = s.battleT + G_HELP_TIME }
+        }
+    }
+    if guard && s.units[i].lvl >= 3 {
+        s.units[i].hits += 1
+        if s.units[i].hits % s.units[i].d.lash_every.to_u64() == 0 {
+            let steam = s.units[i].dmg * (1.0 + s.units[i].rage) * s.units[i].d.lash_mult
+            let x = s.units[i].x
+            let y = s.units[i].y
+            let rad = s.units[i].d.lash_rad
+            area(mut s, i, x, y, rad, steam, true, "steam", false, NONE)
+        }
+    }
+    if s.units[i].hp <= 0.0 { kill(mut s, i, attacker_fighter) }
+}
+
+priv fn area(mut s: Game, src: u64, x: f64, y: f64, rad: f64, dmg: f64, ground: bool, by: str, slow: bool, primary: u64) {
+    let lane = s.units[src].lane
+    let fighter = s.units[src].f
+    let splash = if primary != NONE {
+        let slam = s.units[src].kin.slam_mult
+        dmg * (if slam != 0.0 { slam } else { G_AROUND })
+    } else { dmg }
+    let burst_slow = if slow { def("burst").slow } else { 0.0 }
+    // Array iteration sees helpers appended by a hit earlier in this same area.
+    let i = 0u64
+    while i < s.units.len() {
+        let j = i
+        i += 1
+        let o = s.units[j]
+        if o.id == 0 || o.dead || o.lane != lane || o.f == fighter || o.run > 0.0 || (ground && o.d.fly) { continue }
+        if away(o.x - x, o.y - y) <= rad + o.r {
+            if slow { s.units[j].slow = burst_slow }
+            hurt(mut s, j, if primary != NONE && j != primary { splash } else { dmg }, src, by)
+        }
+    }
+}
+
+priv fn raise_helper(mut s: Game, i: u64, rad: f64, time: f64, cap: f64, strength: f64) {
+    let x = s.units[i].x
+    let y = s.units[i].y
+    let lane = s.units[i].lane
+    let bell = NONE
+    let count = 0u64
+    for j in 0..s.units.len() {
+        let f = s.units[j]
+        if !f.f || f.dead || f.lane != lane { continue }
+        if f.helper { count += 1 }
+        if f.type == "burst" && away(f.x - x, f.y - y) <= rad { bell = j }
+    }
+    if bell == NONE { return }
+    let b = s.units[bell]
+    if count.to_f64() >= (if b.skill.cap != 0.0 { b.skill.cap } else { cap }) { return }
+    let mult = if b.skill.power != 0.0 { b.skill.power } else { strength }
+    let blade = def("blade")
+    let r = blade.r * 0.7
+    let h = Unit { id: s.nextId, f: true, helper: true, life: time, type: "blade", people: b.people.clone(),
+        lane, lvl: b.lvl, c: b.c, r0: b.r0, r, d: move blade, kin: who(b.people) }
+    s.nextId += 1
+    set_stats(mut h)
+    h.max = js_round(h.max * mult)
+    h.dmg *= mult
+    rest(mut h)
+    h.x = x; h.px = x; h.y = y; h.py = y
+    s.units.push(move h)
+}
+
+priv fn kill(mut s: Game, i: u64, credit: bool) {
+    let fighter = s.units[i].f
+    let rise = s.units[i].kin.rise
+    if !s.sudden && fighter && !s.units[i].helper && !s.units[i].rose && rise != 0.0 {
+        s.units[i].rose = true
+        s.units[i].hp = s.units[i].max * rise
+        s.units[i].stun = 0.7
+        return
+    }
+    s.units[i].dead = true
+    s.units[i].hp = 0.0
+    if fighter && s.units[i].people == "night" {
+        for j in 0..s.units.len() {
+            if s.units[j].f && !s.units[j].dead && adjacent(s.units[j], s.units[i]) { s.units[j].mesh -= 1 }
+        }
+    }
+    if fighter || !credit { return }
+    let lane = s.units[i].lane
+    s.players[lane].stats.kills += 1
+    if s.units[i].d.boss && s.units[i].run == 0.0 { s.players[lane].bossesLeft -= 1 }
+    let raider = s.units[i].from >= 0
+    if !raider {
+        let kin = who(s.players[lane].people)
+        if kin.helper_rad != 0.0 { raise_helper(mut s, i, kin.helper_rad, kin.helper_time, kin.helper_cap, kin.helper_power) }
+    }
+    let got = if raider { 4.0 } else { bounty_pool(s.wave) * share(s.wave, s.units[i].type) }
+    s.players[lane].has_purse = true
+    s.players[lane].purse += got
+    let whole = std.f64.floor(s.players[lane].purse)
+    s.players[lane].purse -= whole
+    s.players[lane].brass += whole
+    s.players[lane].stats.earned += whole
+}
+
+priv fn fire_shot(mut s: Game, i: u64, t: u64, dmg: f64) {
+    let u = s.units[i]
+    let q = Shot { id: s.nextId, lane: u.lane, f: u.f, kind: u.d.shot.clone(), x: u.x, y: u.y, px: u.x, py: u.y,
+        tid: s.units[t].id, tx: s.units[t].x, ty: s.units[t].y, dmg, lvl: u.lvl, src: u.id, element: u.element.clone(),
+        sp: if u.d.shot == "gun" { 15.0 } else { 10.0 } }
+    s.nextId += 1
+    s.shots.push(move q)
+}
+
+priv fn strike(mut s: Game, i: u64, t: u64) {
+    let fighter = s.units[i].f
+    let lane = s.units[i].lane
+    let lvl = s.units[i].lvl
+    let precision = s.units[i].kin.precision
+    let dmg = s.units[i].dmg * (1.0 + s.units[i].rage) * (if precision != 0.0 && s.units[i].hp >= s.units[i].max { 1.0 + precision } else { 1.0 })
+    let breaker = s.units[i].type == "breaker"
+    if fighter && breaker && s.units[i].kin.pierce {
+        if s.units[t].d.boss { dmg *= or_one(s.units[i].skill.bossDamage) }
+        let strip = s.units[i].skill.strip
+        if strip != 0.0 { s.units[t].plate = std.num.max(0.0, s.units[t].plate - strip) }
+    }
+    s.units[i].count += 1
+    let x = s.units[i].x
+    let y = s.units[i].y
+    let blast = s.units[i].d.blast
+    if blast != 0.0 {
+        area(mut s, i, x, y, blast, dmg, false, "blast", false, NONE)
+        kill(mut s, i, false)
+        return
+    }
+    if s.units[i].d.shot != "" {
+        let gun = s.units[i].type == "gun"
+        let width = s.units[i].kin.beam_width
+        let second = s.units[i].d.second_mult
+        let far = s.units[i].d.second_far
+        let tid = s.units[t].id
+        if gun && width != 0.0 {
+            let dx = s.units[t].x - x
+            let dy = s.units[t].y - y
+            let len = or_one(away(dx, dy))
+            let nx = dx / len
+            let ny = dy / len
+            let range = reach(s.units[i]) + s.units[i].r
+            let first = NONE
+            let near = 0.0
+            for j in 0..s.units.len() {
+                let o = s.units[j]
+                if o.f || o.dead || o.run != 0.0 || o.lane != lane { continue }
+                let ox = o.x - x
+                let oy = o.y - y
+                let along = ox * nx + oy * ny
+                if along < 0.0 || along > range + o.r || std.f64.abs(ox * ny - oy * nx) > width + o.r { continue }
+                if first == NONE || along < near { first = j; near = along }
+            }
+            let front = or_one(s.units[i].skill.first)
+            let secondary = s.units[i].kin.beam_secondary
+            let j = 0u64
+            while j < s.units.len() {
+                let o = s.units[j]
+                if !o.f && !o.dead && o.run == 0.0 && o.lane == lane {
+                    let ox = o.x - x
+                    let oy = o.y - y
+                    let along = ox * nx + oy * ny
+                    if along >= 0.0 && along <= range + o.r && std.f64.abs(ox * ny - oy * nx) <= width + o.r {
+                        hurt(mut s, j, dmg * (if j == first { front } else { secondary }), i, "beam")
+                    }
+                }
+                j += 1
+            }
+            if lvl >= 3 {
+                let o = nearest(s, i, range + far, tid, [])
+                if o != NONE { hurt(mut s, o, dmg * second, i, "beam") }
+            }
+        } else {
+            fire_shot(mut s, i, t, dmg)
+            if gun && lvl >= 3 {
+                let o = nearest(s, i, s.units[i].d.range + far, tid, [])
+                if o != NONE { fire_shot(mut s, i, o, dmg * second) }
+            }
+        }
+        return
+    }
+    let count = s.units[i].count
+    if s.units[i].type == "blade" && lvl >= 3 && count % s.units[i].d.crit_every.to_u64() == 0 {
+        dmg *= s.units[i].d.crit_mult
+    }
+    let tx = s.units[t].x
+    let ty = s.units[t].y
+    if breaker && count % s.units[i].d.stun_every.to_u64() == 0 {
+        let stun = if s.units[i].skill.stun != 0.0 { s.units[i].skill.stun } else { s.units[i].d.stun_time }
+        let boss_stun = if s.units[i].skill.bossStun != 0.0 { s.units[i].skill.bossStun } else { s.units[i].d.stun_boss }
+        s.units[t].stun = std.num.max(s.units[t].stun, if s.units[t].d.boss { boss_stun } else { stun })
+        if lvl >= 3 {
+            let rad = s.units[i].d.stun_rad
+            for j in 0..s.units.len() {
+                let o = s.units[j]
+                if !o.f && !o.dead && o.lane == lane && !o.d.boss && away(o.x - tx, o.y - ty) < rad {
+                    s.units[j].stun = std.num.max(o.stun, stun)
+                }
+            }
+        }
+    }
+    let slam = s.units[i].kin.slam_rad
+    let splash = s.units[i].d.splash
+    if breaker && slam != 0.0 {
+        let rad = if s.units[i].skill.rad != 0.0 { s.units[i].skill.rad } else { slam }
+        area(mut s, i, x, y, rad, dmg, true, "slam", false, t)
+    } else if splash != 0.0 {
+        area(mut s, i, tx, ty, splash, dmg, false, "slam", false, t)
+    } else {
+        // Melee job names never match either of hurt's secondary-hit tags.
+        hurt(mut s, t, dmg, i, "melee")
+    }
+}
+
+priv fn support(mut s: Game, i: u64, lane: Vec<u64>) -> bool {
+    let shield = s.units[i].kin.shield
+    let nurse = s.units[i].kin.nurse_cost
+    let cost = if s.units[i].skill.cost != 0.0 { s.units[i].skill.cost } else { nurse }
+    let amount = s.units[i].d.heal * level(s.units[i].lvl)
+    let x = s.units[i].x
+    let y = s.units[i].y
+    let range = reach(s.units[i])
+    let target = NONE
+    let lowest = if shield != 0.0 { 1.0 / 0.0 } else { 0.97 }
+    for j in lane {
+        let o = s.units[j]
+        if !o.f || away(o.x - x, o.y - y) >= range + 0.6 { continue }
+        if o.dead {
+            if nurse != 0.0 && !s.sudden && !o.helper && !o.nursed && s.units[i].hp > s.units[i].max * cost {
+                target = j
+                break
+            }
+            continue
+        }
+        if shield != 0.0 && o.shield >= amount * shield { continue }
+        let ratio = (o.hp + o.shield) / o.max
+        if ratio < lowest { target = j; lowest = ratio }
+    }
+    if target == NONE { return false }
+    if s.units[target].dead {
+        let hp = if s.units[i].skill.hp != 0.0 { s.units[i].skill.hp } else { s.units[i].kin.nurse_hp }
+        s.units[i].hp -= s.units[i].max * cost
+        s.units[target].dead = false
+        s.units[target].nursed = true
+        s.units[target].hp = s.units[target].max * hp
+    } else if shield != 0.0 {
+        s.units[target].shield = amount * shield
+    } else {
+        s.units[target].hp = std.num.min(s.units[target].max, s.units[target].hp + amount)
+    }
+    if s.units[i].lvl >= 3 { s.units[target].guard = s.units[i].d.ward }
+    if s.units[i].element.len() > 0 {
+        let foe = nearest(s, i, range, NONE, lane)
+        if foe != NONE {
+            let dmg = s.units[i].dmg
+            effects(mut s, i, foe, dmg, dmg)
+        }
+    }
+    s.units[i].cdT = cooldown(s, i)
+    s.units[i].moving = false
+    true
+}
+
+priv fn cooldown(s: Game, i: u64) -> f64 {
+    let u = s.units[i]
+    if u.kin.aura_rad == 0.0 { return u.d.cd / ((1.0 + G_MESH * u.mesh.to_f64()) * u.haste) }
+    let aura = 0.0
+    for j in 0..s.units.len() {
+        let o = s.units[j]
+        if j == i || !o.f || o.dead || o.lane != u.lane || o.type != "burst" || o.kin.aura_rad == 0.0 { continue }
+        let rad = if o.skill.rad != 0.0 { o.skill.rad } else { o.kin.aura_rad }
+        if away(o.x - u.x, o.y - u.y) <= rad {
+            aura = std.num.max(aura, if o.skill.haste != 0.0 { o.skill.haste } else { o.kin.aura_haste })
+        }
+    }
+    u.d.cd / ((1.0 + G_MESH * u.mesh.to_f64() * or_one(u.kin.crew)) * u.haste * (1.0 + aura))
+}
+
+priv fn siren(mut s: Game, i: u64, lane: Vec<u64>) {
+    s.units[i].sing -= G_DT
+    if s.units[i].sing > 0.0 { return }
+    s.units[i].sing = cooldown(s, i)
+    let x = s.units[i].x
+    let y = s.units[i].y
+    let cd = s.units[i].d.cd
+    let rad = if s.units[i].skill.rad != 0.0 { s.units[i].skill.rad } else { s.units[i].kin.aura_rad }
+    let leaf = power(s.units[i], "Leaf")
+    let rock = power(s.units[i], "Rock")
+    if leaf == 0.0 && rock == 0.0 { return }
+    for j in lane {
+        let o = s.units[j]
+        if !o.f || o.dead || away(o.x - x, o.y - y) > rad { continue }
+        if leaf != 0.0 { s.units[j].hp = std.num.min(o.max, o.hp + o.max * E_Leaf_regen * leaf * cd) }
+        if rock != 0.0 { s.units[j].guard = std.num.max(s.units[j].guard, cd * rock) }
+    }
+}
+
+priv fn tick_damage(mut s: Game, i: u64, dmg: f64) {
+    s.units[i].hp -= dmg
+    if s.units[i].hp <= 0.0 { kill(mut s, i, true) }
+}
+
+test "thunder jump raises its helper before the original hit raises one" {
+    let s = Game { seed: 1, rng: 1, waves: 15, nextId: 4,
+        players: [Player { id: 0, team: 0, people: "due" }],
+        units: [
+            Unit { id: 1, f: true, lane: 0, type: "burst", people: "due", element: ["Thunder"], chain: 3 },
+            Unit { id: 2, f: false, lane: 0, type: "tick", hp: 1.0 },
+            Unit { id: 3, f: false, lane: 0, type: "tick", hp: 1.0, x: 1.0 }
+        ] }
+    hurt(mut s, 1, 10.0, 0, "ring")
+    assert s.players[0].stats.kills == 2
+    assert s.units[3].helper && s.units[3].x == 1.0
+    assert s.units[4].helper && s.units[4].x == 0.0
+}
