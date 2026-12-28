@@ -7,8 +7,8 @@
   // safe: core damage per wave it will accept; eye: how well it plans; greed: windmills it aims for; raid: share of spare oil
   const STYLE = {
     easy:   { safe: 45, eye: 0.45, mills: 0.55, raid: 0.35, ahead: 0, noise: 0.55 },
-    normal: { safe: 18, eye: 0.85, mills: 0.85, raid: 0.6, ahead: 1, noise: 0.25 },
-    hard:   { safe: 0, eye: 1, mills: 1, raid: 0.8, ahead: 1, noise: 0.08 }
+    normal: { safe: 18, eye: 0.85, mills: 1, raid: 0.2, ahead: 1, noise: 0.08 },
+    hard:   { safe: 0, eye: 1, mills: 1, raid: 0.1, ahead: 1, noise: 0.04 }
   };
   const ROWS = { front: [1, 0, 2], strike: [2, 1, 3], back: [4, 5, 3, 6] };
   const COLS = [2, 3, 1, 4, 0, 5];
@@ -45,7 +45,9 @@
       if (who.ground && f.type === 'gun') force += who.ground.mult * (1 - air);
       if (who.slam && f.type === 'breaker') force += who.slam.mult * (1 - air);
       if (who.helper && f.type === 'burst') staying += who.helper.power;
-      if (who.precision) force *= 1 + who.precision * 0.55;
+      if (who.swift) force *= who.swift;
+      if (who.melee && !d.shot) force *= who.melee;
+      if (who.dodge) staying += 1 / (who.dodge - 1);
       if (who.crew) force *= 1 + Math.min(2, list.length - 1) * 0.04 * who.crew;
       if (who.beam && f.type === 'gun') force *= (1 + (group - 1) * who.beam.secondary) * (path?.first ? 1 + (path.first - 1) / group : 1);
       if (who.reflect && f.type === 'guard') { force += (path?.reflect || who.reflect) * 2; if (path?.shelter) staying += who.shelter.cut * Math.min(2, list.length - 1); }
@@ -58,7 +60,7 @@
       if (path?.strip) force += plate ? 0.12 : 0;
       if (path?.bossDamage && bosses) force *= 1 + (path.bossDamage - 1) * Math.min(1, bosses * 0.4);
       if (f.people && d.role === 'back') force *= Math.sqrt(Sim.reach(f) / d.range);
-      const match = force * Sim.matchup(elements, opponent);
+      const fit = Sim.matchup(elements, opponent), match = force * fit * fit; // lean hard on what beats this side
       const dmg = d.dmg * (who.dmg || 1) * m * (who.aura && f.type === 'burst' ? who.aura.hit : 1), hit = Math.max(dmg * 0.25, dmg - plate) / d.cd * match;
       hp += staying * d.hp * (f.type === 'guard' && who.guardHp || who.hp || 1) * m * (d.role === 'back' ? 0.45 : 1) * (1 + d.plate * 0.04) / (d.role === 'front' ? 1 + Math.max(0, tanks++ - 3) * 0.16 : 1);
       const out = hit * (d.splash ? group : 1) * (d.air ? 1 - air * (1 - (who.flyers || 1)) : 1 - air);

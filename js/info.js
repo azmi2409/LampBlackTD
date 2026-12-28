@@ -8,20 +8,37 @@
   const nth = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
   const jobs = test => Object.keys(FIGHTERS).filter(k => test(FIGHTERS[k]));
 
-  // A people's edge, in words
-  function edge(people) {
-    const w = PEOPLES[people], out = [];
-    if (w.hp) out.push(`${pct(w.hp)} of standard health.`);
-    if (w.rise) out.push(`Each gets up once a normal wave with ${pct(w.rise)} health; no rising in sudden death.`);
-    if (w.cost) out.push(`Fighters cost ${pct(w.cost)} of standard price.`);
-    if (w.quick) out.push(`Quick matches pay them ${pct(w.quick)} of the usual oil.`);
-    if (w.dmg) out.push(`Deal ${pct(w.dmg)} of standard damage.`);
-    if (w.rage) out.push(`Heavy fighters gain ${pct(w.rage)} damage per hit taken, up to ${pct(w.rageMax)} each wave. Ground fire, hammer slams and shields. Only ${pct(w.flyers)} damage to flyers.`);
-    if (w.helper) out.push('Swarm the roof with cheap fighters. Toll Ringers raise temporary helpers; Wax Nurses trade health for revivals. Beware boss sweeps.');
-    if (w.precision) out.push(`Full-health fighters deal ${pct(w.precision)} more damage. Ranged fighters reach ${tiles(w.reach)} farther. Fragile when the front breaks.`);
-    if (w.crew) out.push(`Neighbor speed bonus is multiplied by ${w.crew}, and falls as neighbors die. Siren Cranks attack and speed up nearby crew; Drill Hands ignore plate. Ordinary alone.`);
-    out.push(`${w.home}: ${w.jobs.map(k => w.units[k]).join(' and ')}.`);
-    return out.join(' ');
+  // What each people is best at, and what it pays for it.
+  const GIFT = {
+    kiln: w => [`Hardest up close: Guards, Blades and Breakers hit ${pct(w.melee - 1)} harder, and everyone has ${pct(w.hp - 1)} more health.`, `Fighters cost ${pct(w.cost - 1)} more, and flyers take only ${pct(w.flyers)} of their damage.`],
+    glass: w => [`Fastest: they move and attack ${pct(w.swift - 1)} faster, and dodge every ${nth(w.dodge)} hit.`, `They have ${pct(1 - w.hp)} less health, and cost ${pct(w.cost - 1)} more.`],
+    night: w => [`Gunpowder and machines: pumps cost ${pct(1 - w.mill)} less, and shots reach ${tiles(w.reach)} farther.`, `They have ${pct(1 - w.hp)} less health, so keep robots away from them.`],
+    due: w => [`They don't stay down: each one gets up once a wave with ${pct(w.rise)} health, and they cost ${pct(1 - w.cost)} less.`, `They have ${pct(1 - w.hp)} less health, and nobody gets up in sudden death.`]
+  };
+  const gift = people => GIFT[people](PEOPLES[people]);
+  const EXTRA = {
+    kiln: w => `Heavy fighters gain ${pct(w.rage)} damage per hit taken, up to ${pct(w.rageMax)} each wave.`,
+    glass: () => 'Lens Shots fire through a whole line, and Pane Bearers send hits back.',
+    night: w => `Side by side they spur each other on ${w.crew} times as much. Siren Cranks attack and speed up nearby crew; Drill Hands ignore plate.`,
+    due: () => 'Toll Ringers raise helpers from beaten robots, and Wax Nurses trade health for revivals.'
+  };
+  const edge = people => [...gift(people), EXTRA[people](PEOPLES[people])].join(' ');
+
+  // What a robot can do besides hitting, and what to build against it.
+  const SKILLS = {
+    tick: ({ huddle: h }) => ['Huddle', `With ${h.need} others within ${tiles(h.rad)}, a hit on one of them does ${pct(h.cut)} less. Hits that strike several do full damage, so bring Bursters.`],
+    runner: ({ vault: v }) => ['Vault', `Jumps over the first fighter in its way, ${tiles(v.far)} past it, and goes for the row behind. Keep a second line.`],
+    eye: ({ light: l }) => ['Spotlight', `The fighter it hits takes ${pct(l.more)} more damage from everything for ${sec(l.time)}. Shoot these down first.`],
+    shutter: ({ shell: c }) => ['Closed shell', `Shots do ${pct(c.cut)} less to it, until a Breaker's first blow pries it open for good. Blades and Guards hit it as usual.`],
+    stamp: ({ crate: c }) => ['Bursting crate', `Every ${nth(c.every)} shot is a crate that hits every fighter within ${tiles(c.rad)}. Leave gaps between your shooters.`],
+    bailiff: ({ move: m }) => ['Final notice', `Marks a line ${tiles(m.len)} long, holds still for ${sec(m.wind)}, then strikes everyone on it for ${m.mult} times its damage. Don't line up behind your Guard.`],
+    eviction: ({ move: m }) => ['Clear the roof', `Marks a circle of ${tiles(m.rad)}, holds still for ${sec(m.wind)}, then hits everyone in it and throws them ${tiles(m.push)} away. Guards hold their ground, so put more than one in front.`],
+    auditor: ({ move: m }) => ['Audit alarm', `Marks a circle of ${tiles(m.rad)}, holds still for ${sec(m.wind)}, then stuns everyone in it for ${sec(m.stun)}, and gets ${pct(m.heal)} of its health back for each. Spread out.`]
+  };
+  function skill(type) {
+    if (!SKILLS[type]) return null;
+    const d = FOES[type], [name, says] = SKILLS[type](d), from = Object.values(d).find(v => v && v.from)?.from || 0;
+    return { name, from, says: says + (d.boss ? ` It does this about every ${sec(d.move.every)}. A Breaker's stun breaks it off.` : '') };
   }
 
   function fighter(type, people, lvl, path) {
@@ -35,7 +52,7 @@
     if (d.second) how = 'Shoots one robot at a time.';
     if (d.splash) how = `Each hit strikes every robot within ${tiles(d.splash)} of the target.`;
     if (d.heal) how = who.shield ? 'Shields allies in reach instead of healing. Shields do not stack.' : 'Heals the most hurt fighter in reach. Shoots when nobody needs healing.';
-    if (d.stun) how = `Every ${nth(d.stun.every)} blow stuns its target for ${sec(choice?.stun || d.stun.time)}, or a boss for ${sec(choice?.bossStun || d.stun.boss)}.`;
+    if (d.stun) how = `Every ${nth(d.stun.every)} blow stuns its target for ${sec(choice?.stun || d.stun.time)}, or a boss for ${sec(choice?.bossStun || d.stun.boss)}. A stun also breaks off a boss's special move.`;
     if (d.lash) skill = `Every ${nth(d.lash.every)} hit it takes, it strikes everything on the ground within ${tiles(d.lash.rad)} for ${n0(top.dmg * d.lash.mult)} damage.`;
     if (d.crit) skill = `Every ${nth(d.crit.every)} stab does ${d.crit.mult} times the damage: ${n0(top.dmg * d.crit.mult)}.`;
     if (d.second) skill = `Each shot also hits a second robot for ${pct(d.second.mult)} damage: ${n0(top.dmg * d.second.mult)}.`;
@@ -61,18 +78,17 @@
     };
   }
 
-  const common = (d, w) => {
-    const v = Sim.foeStats(d, w);
+  const common = (d, w, quick) => {
+    const v = Sim.foeStats(d, w, quick);
     let how = 'Hits one fighter at a time.';
     if (d.splash) how = `Each blow does full damage to its target and ${pct(CFG.AROUND)} to other fighters within ${tiles(d.splash)}.`;
     if (d.blast) how = `Bursts next to a fighter, hits every fighter within ${tiles(d.blast)}, and is gone.`;
-    if (d.ring) how += ` Every ${sec(d.ring)} its alarm stuns fighters within ${tiles(CFG.RING_RAD)} for ${sec(CFG.RING_STUN)}.`;
     return { name: d.name, kind: d.shot ? 'Ranged' : 'Melee', reach: tiles(d.range), aggro: tiles(Sim.aggroOf(d, false)), hp: v.hp, dmg: n0(v.dmg), every: d.blast ? null : sec(d.cd), plate: v.plate ? n1(v.plate) : null, fly: !!d.fly, boss: !!d.boss, walk: n1(d.speed / CFG.CELL), lamp: Sim.lampHit(d, w, 1), how };
   };
   // Robots and raiders grow every wave, so their numbers are for one wave.
-  function machine(type, from) {
+  function machine(type, from, quick) {
     const waves = WAVES.map((w, i) => w.u.some(([t]) => t === type) ? i + 1 : 0).filter(Boolean), wave = waves.find(w => w >= from) || waves[waves.length - 1];
-    return Object.assign(common(FOES[type], wave), { waves, wave });
+    return Object.assign(common(FOES[type], wave, quick), { waves, wave, skill: skill(type) });
   }
   const raider = (type, wave) => Object.assign(common(RAIDERS[type], wave), { wave, back: pct(CFG.PLUNDER) });
   // How far a unit notices enemies, and what makes a melee fighter move sooner.
@@ -91,6 +107,6 @@
     Leaf: `Regain ${n1(Leaf.regen * 100)}% health per second.`
   };
   const effect = element => effects[element];
-  root.Info = { edge, effect, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
+  root.Info = { edge, gift, skill, effect, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
   if (typeof module !== 'undefined') module.exports = root.Info;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
