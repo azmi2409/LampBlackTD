@@ -45,7 +45,8 @@ priv struct Unit {
     callT: f64 = 0.0, sing: f64 = 0.0, mesh: i64 = 0, has_mesh: bool = false,
     run: f64 = 0.0, rx: f64 = 0.0, ringT: f64 = 0.0, wet: f64 = 0.0, chill: f64 = 0.0,
     has_wet: bool = false, has_burns: bool = false, burns: Vec<Burn> = [],
-    helper: bool = false, life: f64 = 0.0
+    helper: bool = false, life: f64 = 0.0,
+    dodged: u64 = 0, lit: f64 = 0.0, used: bool = false, wind: f64 = 0.0, wx: f64 = 0.0, wy: f64 = 0.0
 }
 priv struct Game {
     seed: u64, waves: u64, ground: Vec<Ground> = [], offers: Vec<Vec<str>> = [], elements: Vec<str> = [],

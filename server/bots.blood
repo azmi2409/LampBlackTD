@@ -73,7 +73,9 @@ priv fn bot_take(w: BotWave, mut x: BotWorth, d: Def, kin: People, elements: Vec
     if ground { force += kin.ground_mult * (1.0 - air) }
     if slam { force += kin.slam_mult * (1.0 - air) }
     if helper { staying += kin.helper_power }
-    force *= 1.0 + kin.precision * 0.55
+    force *= or_one(kin.swift)
+    if d.shot == "" { force *= or_one(kin.melee) }
+    if kin.dodge != 0.0 { staying += 1.0 / (kin.dodge - 1.0) }
     if kin.crew != 0.0 { force *= 1.0 + x.crowd * 0.04 * kin.crew }
     if kin.beam_width != 0.0 && kind == "gun" {
         force *= (1.0 + (group - 1.0) * kin.beam_secondary) * (if path.first != 0.0 { 1.0 + (path.first - 1.0) / group } else { 1.0 })
@@ -100,7 +102,8 @@ priv fn bot_take(w: BotWave, mut x: BotWorth, d: Def, kin: People, elements: Vec
             else { d.range + (if d.shot != "" { kin.reach } else { 0.0 }) + path.beamReach }
         force *= std.f64.sqrt(range / d.range)
     }
-    let mult = force * matchup(elements, w.opponent)
+    let fit = matchup(elements, w.opponent)
+    let mult = force * fit * fit
     let dmg = d.dmg * or_one(kin.dmg) * m * (if aura { kin.aura_hit } else { 1.0 })
     let hit = std.num.max(dmg * 0.25, dmg - plate) / d.cd * mult
     let hp_mult = bot_or(if kind == "guard" { kin.guardHp } else { 0.0 }, or_one(kin.hp))
@@ -370,7 +373,6 @@ test "normal bot only rolls for affordable distinct fighter bids at its beat" {
     assert s.rng == 369 && s.players[0].brass == 100.0
     s.clock = 3.0
     drive(mut s)
-    assert s.rng == 2399460655 && s.players[0].brass == 50.0
-    let f = s.units[3]
-    assert f.type == "blade" && f.c == 2 && f.r0 == 2
+    assert s.rng == 2399460655 && s.players[0].brass == 10.0
+    assert s.units.len() == 3 && s.units[0].type == "burst" && s.units[0].lvl == 2
 }

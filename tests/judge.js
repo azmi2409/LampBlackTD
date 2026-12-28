@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const { isMainThread, parentPort, workerData, Worker } = require('node:worker_threads');
 const Match = require('../js/match.js');
 const Sim = require('../js/sim.js');
+const AI = require('../js/ai.js');
 const replay = require('./replay.js');
 
 const fixtures = join(__dirname, '../server/recordings');
@@ -74,6 +75,21 @@ function plan(S, pid, style, weak, rnd) {
   for (let n = units.length; n < troops; n++) {
     const type = types[(n + style) % types.length];
     build(type, Sim.FIGHTERS[type].role === 'back' ? back : front);
+  }
+  return out;
+}
+
+// The simple plan above rarely lives to see sudden death. Here a person makes the moves a computer player would, as moves in the list.
+function skilled(S, pid) {
+  const copy = JSON.parse(JSON.stringify(S)), out = [];
+  copy.events = []; copy.players[pid].ai = 'normal';
+  for (let n = 0; n < 60; n++) {
+    const cmd = AI.next(copy, pid);
+    if (!cmd) break;
+    const f = cmd.id && copy.units.find(u => u.id === cmd.id);
+    if (!Sim.command(copy, pid, cmd)?.ok) continue;
+    const { id, cost, ...rest } = cmd;
+    out.push(f ? { ...rest, at: [f.c, f.r0] } : rest);
   }
   return out;
 }
@@ -148,7 +164,7 @@ function record(i) {
           if (!seat.on || dropout && p === 0 && (rejoin ? S.wave === 2 : S.wave >= 2)) continue;
           const weak = !long && (p >> 1) === (i >> 1 & 1);
           if (i !== 0 && (!sparse || p === (i >> 2 & 3))) {
-            for (const cmd of plan(S, p, styles[p], weak, rnd)) move(p, 'cmd', cmd);
+            for (const cmd of long && (i < 4 || i % 3) ? skilled(S, p) : plan(S, p, styles[p], weak, rnd)) move(p, 'cmd', cmd);
           }
           move(p, 'cmd', { k: 'ready' });
         }

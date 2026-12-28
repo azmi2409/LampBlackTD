@@ -10,6 +10,7 @@ priv fn nearest(s: Game, i: u64, radius: f64, skip: u64, lane: Vec<u64>) -> u64 
         let j = if all { k } else { lane[k] }
         let t = s.units[j]
         if t.dead || t.lane != u.lane || t.f == u.f || t.run > 0.0 || t.id == skip { continue }
+        if u.used && u.d.vault_from != 0.0 && t.y < u.y - 0.7 { continue } // it doesn't turn back for those it vaulted
         if u.f && t.d.fly && !u.d.air { continue }
         let dist = away(t.x - u.x, t.y - u.y) - t.r
         if dist > radius { continue }
@@ -91,6 +92,74 @@ priv fn advance_ground(mut s: Game, lanes: [Vec<u64>; 4]) {
     s.ground.retain(|g| g.left > 1e-9)
 }
 
+// A boss marks the ground, holds still, then strikes what still stands there. True while it is busy with that.
+priv fn boss_move(mut s: Game, i: u64, lane: Vec<u64>) -> bool {
+    if s.units[i].wind > 0.0 {
+        s.units[i].wind -= G_DT
+        if s.units[i].wind > 1e-9 { return true }
+        s.units[i].wind = 0.0
+        s.units[i].ringT = s.units[i].d.move_every
+        land(mut s, i)
+        return true
+    }
+    if s.units[i].ringT > 0.0 { s.units[i].ringT -= G_DT }
+    if s.units[i].ringT > 0.0 { return false }
+    let t = nearest(s, i, s.units[i].d.move_reach + s.units[i].r, NONE, lane)
+    if t == NONE { return false }
+    let dx = s.units[t].x - s.units[i].x
+    let dy = s.units[t].y - s.units[i].y
+    let q = away(dx, dy)
+    let dist = if q == 0.0 { 0.01 } else { q }
+    s.units[i].wx = dx / dist; s.units[i].fx = s.units[i].wx
+    s.units[i].wy = dy / dist; s.units[i].fy = s.units[i].wy
+    s.units[i].has_face = true
+    s.units[i].wind = s.units[i].d.move_wind
+    true
+}
+priv fn land(mut s: Game, i: u64) {
+    let line = s.units[i].d.move_kind == "line"
+    let alarm = s.units[i].d.move_kind == "alarm"
+    let wx = s.units[i].wx
+    let wy = s.units[i].wy
+    let lane = s.units[i].lane
+    let len = s.units[i].d.move_len
+    let wide = s.units[i].d.move_wide
+    let rad = s.units[i].d.move_rad
+    let stun = s.units[i].d.move_stun
+    let push = s.units[i].d.move_push
+    let dmg = s.units[i].dmg * s.units[i].d.move_mult
+    let caught: f64 = 0.0
+    // A reflected blow can kill the boss and append a helper, which this same strike then reaches.
+    let k = 0u64
+    while k < s.units.len() {
+        let j = k
+        k += 1
+        if !s.units[j].f || s.units[j].dead || s.units[j].lane != lane { continue }
+        let x = s.units[j].x - s.units[i].x
+        let y = s.units[j].y - s.units[i].y
+        let r = s.units[j].r
+        if line {
+            let along = x * wx + y * wy
+            if along >= 0.0 && along <= len + r && std.f64.abs(x * wy - y * wx) <= wide + r { hurt(mut s, j, dmg, i, "move") }
+            continue
+        }
+        let q = away(x, y)
+        let gap = if q == 0.0 { 0.01 } else { q }
+        if gap > rad + r { continue }
+        if alarm {
+            s.units[j].stun = std.num.max(s.units[j].stun, stun)
+            caught += 1.0
+            continue
+        }
+        hurt(mut s, j, dmg, i, "move")
+        if s.units[j].dead || s.units[j].type == "guard" { continue }
+        s.units[j].x += x / gap * push
+        s.units[j].y += y / gap * push
+        s.units[j].stun = std.num.max(s.units[j].stun, stun)
+    }
+    if caught != 0.0 { s.units[i].hp = std.num.min(s.units[i].max, s.units[i].hp + s.units[i].max * s.units[i].d.move_heal * caught) }
+}
+
 priv fn advance_unit(mut s: Game, i: u64, lane: Vec<u64>, by_id: Map<u64, u64>, bolt: bool) {
     if s.units[i].dead { return }
     s.units[i].px = s.units[i].x
@@ -130,21 +199,10 @@ priv fn advance_unit(mut s: Game, i: u64, lane: Vec<u64>, by_id: Map<u64, u64>, 
     }
     if s.units[i].guard > 0.0 { s.units[i].guard -= G_DT }
     if s.units[i].slow > 0.0 { s.units[i].slow -= G_DT }
+    if s.units[i].lit > 0.0 { s.units[i].lit -= G_DT }
     s.units[i].cdT -= G_DT
     if s.units[i].stun > 0.0 { s.units[i].stun -= G_DT; s.units[i].moving = false; return }
-    if s.units[i].ringT > 0.0 {
-        s.units[i].ringT -= G_DT
-        if s.units[i].ringT <= 0.0 {
-            s.units[i].ringT = s.units[i].d.ring
-            let x = s.units[i].x
-            let y = s.units[i].y
-            let lane_id = s.units[i].lane
-            for j in 0..s.units.len() {
-                let o = s.units[j]
-                if o.f && !o.dead && o.lane == lane_id && away(o.x - x, o.y - y) < G_RING_RAD { s.units[j].stun = G_RING_STUN }
-            }
-        }
-    }
+    if s.units[i].d.move_kind != "" && !bolt && boss_move(mut s, i, lane) { s.units[i].moving = false; return }
     if fighter && s.units[i].type == "burst" && s.units[i].kin.aura_rad != 0.0 { siren(mut s, i, lane) }
     if s.units[i].d.heal != 0.0 && s.units[i].cdT <= 0.0 && support(mut s, i, lane) { return }
     let t = by_id.lookup(s.units[i].tid) ?? NONE
@@ -157,7 +215,7 @@ priv fn advance_unit(mut s: Game, i: u64, lane: Vec<u64>, by_id: Map<u64, u64>, 
         s.units[i].look = 0.3
     }
     if rushing { t = NONE; s.units[i].tid = 0 }
-    let sp = speed * (1.0 - s.units[i].chill) * (if s.units[i].slow > 0.0 { G_SLOW_MOVE } else { 1.0 }) * (if rushing { 1.6 } else { 1.0 })
+    let sp = speed * or_one(s.units[i].kin.swift) * (1.0 - s.units[i].chill) * (if s.units[i].slow > 0.0 { G_SLOW_MOVE } else { 1.0 }) * (if rushing { 1.6 } else { 1.0 })
     let gx = 0.0
     let gy = 0.0
     s.units[i].moving = false
@@ -170,7 +228,14 @@ priv fn advance_unit(mut s: Game, i: u64, lane: Vec<u64>, by_id: Map<u64, u64>, 
         s.units[i].fx = dx / dist
         s.units[i].fy = dy / dist
         let range = if fighter { reach(s.units[i]) } else { s.units[i].d.range }
-        if dist - s.units[t].r - s.units[i].r <= range {
+        if !fighter && s.units[i].from < 0 && !s.units[i].used && awake(s, s.units[i].d.vault_from) && dist - s.units[t].r - s.units[i].r <= range {
+            s.units[i].used = true
+            s.units[i].y = std.num.min(G_END_Y - 0.6, std.num.max(s.units[i].y, s.units[t].y) + s.units[i].d.vault_far)
+            s.units[i].py = s.units[i].y
+            s.units[i].stun = s.units[i].d.vault_land
+            s.units[i].tid = 0
+            s.units[i].look = 0.0
+        } else if dist - s.units[t].r - s.units[i].r <= range {
             if s.units[i].cdT <= 0.0 {
                 let cd = if fighter { cooldown(s, i) } else { s.units[i].d.cd }
                 s.units[i].cdT = cd * (if s.units[i].slow > 0.0 { G_SLOW_CD } else { 1.0 })
@@ -243,7 +308,7 @@ priv fn shot_impact(mut s: Game, shot: Shot, t: u64, source: u64) {
             s.ground.push(Ground { lane: shot.lane, x: shot.tx, y: shot.ty, rad, left: u.kin.ground_time, dmg: shot.dmg * mult, element: u.element.clone() })
         }
     }
-    if shot.kind != "ring" && t == NONE { return }
+    if shot.kind != "ring" && shot.kind != "crate" && t == NONE { return }
     let src = source
     if source == NONE {
         src = s.units.len()
@@ -251,6 +316,8 @@ priv fn shot_impact(mut s: Game, shot: Shot, t: u64, source: u64) {
     }
     if shot.kind == "ring" {
         area(mut s, src, shot.tx, shot.ty, def("burst").splash, shot.dmg, false, "ring", shot.lvl >= 3, NONE)
+    } else if shot.kind == "crate" {
+        area(mut s, src, shot.tx, shot.ty, def("stamp").crate_rad, shot.dmg, false, "crate", false, NONE)
     } else { hurt(mut s, t, shot.dmg, src, shot.kind) }
     // Impact can append helpers after the temporary source.
     if source == NONE { let _ = try s.units.remove(src) }

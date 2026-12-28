@@ -201,6 +201,7 @@ priv fn print_unit(mut out: str, u: Unit) {
     if u.count != 0 { print_int(mut out, "count", u.count) }
     print_bool(mut out, "dead", u.dead)
     print_float(mut out, "dmg", u.dmg)
+    if u.f { print_int(mut out, "dodged", u.dodged) }
     print_element(mut out, u.element, u.f)
     print_bool(mut out, "f", u.f)
     if u.f && !u.helper { print_float(mut out, "fresh", u.fresh) }
@@ -217,6 +218,7 @@ priv fn print_unit(mut out: str, u: Unit) {
     print_int(mut out, "id", u.id)
     print_int(mut out, "lane", u.lane)
     if u.helper { print_float(mut out, "life", u.life) }
+    if u.f { print_float(mut out, "lit", u.lit) }
     print_float(mut out, "look", u.look)
     if u.f { print_int(mut out, "lvl", u.lvl) }
     print_float(mut out, "max", u.max)
@@ -246,7 +248,13 @@ priv fn print_unit(mut out: str, u: Unit) {
     print_float(mut out, "stun", u.stun)
     print_int(mut out, "tid", u.tid)
     print_str(mut out, "type", u.type)
+    if !u.f { print_int(mut out, "used", if u.used { 1u64 } else { 0u64 }) }
     if u.has_wet { print_float(mut out, "wet", u.wet) }
+    if !u.f {
+        print_float(mut out, "wind", u.wind)
+        print_float(mut out, "wx", u.wx)
+        print_float(mut out, "wy", u.wy)
+    }
     print_float(mut out, "x", u.x)
     print_float(mut out, "y", u.y)
     out.push("}")

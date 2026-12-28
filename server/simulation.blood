@@ -44,10 +44,13 @@ priv fn draw(mut bag: Vec<str>, mut rng: u64) -> str {
     let at = (rnd(mut rng) * bag.len().to_f64()).to_u64()
     bag.remove(at) ?? ""
 }
-priv fn beats(a: str, b: str) -> bool {
-    (a == "Fire" && b == "Leaf") || (a == "Leaf" && b == "Air") || (a == "Air" && b == "Rock") ||
-    (a == "Rock" && b == "Thunder") || (a == "Thunder" && b == "Water") || (a == "Water" && b == "Fire")
+// Three sides in the order of js/sim.js: Forge beats Wild, Wild beats Tide, Tide beats Forge.
+priv fn side_of(e: str) -> u64 {
+    if e == "Fire" || e == "Rock" { return 0 }
+    if e == "Leaf" || e == "Thunder" { return 1 }
+    2
 }
+priv fn beats(a: str, b: str) -> bool { (side_of(a) + 1) % 3 == side_of(b) }
 priv fn matchup(a: Vec<str>, b: Vec<str>) -> f64 {
     if a.len() == 0 || b.len() == 0 { return 1.0 }
     let best = 0.0
@@ -62,7 +65,7 @@ priv fn matchup(a: Vec<str>, b: Vec<str>) -> f64 {
     best
 }
 priv fn power(u: Unit, e: str) -> f64 {
-    let n = 0.0
+    let n: f64 = 0.0
     for item in u.element { if item == e { n += 1.0 } }
     n
 }
@@ -77,17 +80,22 @@ priv fn wave_element(s: Game, pid: u64, w: u64) -> str {
     if w == s.wave && s.players[pid].pick != "" { return s.players[pid].pick.clone() }
     s.offers[w][0].clone()
 }
+// In the order of fighter_types().
+priv fn kit(kin: People) -> Vec<str> {
+    [kin.kit_guard.clone(), kin.kit_blade.clone(), kin.kit_gun.clone(), kin.kit_burst.clone(), kin.kit_mender.clone(), kin.kit_breaker.clone()]
+}
 priv fn boss_scale(p: Player, e: str) -> f64 {
     let kin = who(p.people)
-    let n = if e == kin.home { -kin.jobs.len().to_f64() } else { 0.0 }
+    let n: f64 = 0.0
     for item in p.shards { if item == e { n += 1.0 } }
     for slots in p.jobs { for item in slots { if item == e { n += 1.0 } } }
+    for item in kit(kin) { if item == e { n -= 1.0 } }
     1.0 + n * G_BOSS_STEP
 }
 priv fn cost(kind: str, people: str) -> f64 { js_round(def(kind).cost * or_one(who(people).cost)) }
 priv fn up_cost(f: Unit) -> f64 { js_round(cost(f.type, f.people) * upgrade_factor(f.lvl)) }
 priv fn raid_cost(kind: str, w: u64) -> f64 { js_round(def(kind).cost * (1.0 + (w - 1).to_f64() * 0.16) / 5.0) * 5.0 }
-priv fn mill_cost(p: Player) -> f64 { G_MILL_COST + G_MILL_STEP * p.mills.to_f64() }
+priv fn mill_cost(p: Player) -> f64 { js_round((G_MILL_COST + G_MILL_STEP * p.mills.to_f64()) * or_one(who(p.people).mill)) }
 priv fn bounty_pool(w: u64) -> f64 { 50.0 + 9.0 * w.to_f64() }
 priv fn share(w: u64, kind: str) -> f64 {
     let total = 0.0
@@ -102,15 +110,15 @@ priv fn set_stats(mut f: Unit) {
     let hp = if f.type == "guard" && f.kin.guardHp != 0.0 { f.kin.guardHp } else { or_one(f.kin.hp) }
     f.max = js_round(f.d.hp * m * hp)
     f.hp = f.max
-    f.haste = 1.0
-    f.dmg = f.d.dmg * m * or_one(f.kin.dmg) * (if f.type == "burst" { or_one(f.kin.aura_hit) } else { 1.0 })
+    f.haste = or_one(f.kin.swift)
+    f.dmg = f.d.dmg * m * or_one(f.kin.dmg) * (if f.d.shot != "" { 1.0 } else { or_one(f.kin.melee) }) * (if f.type == "burst" { or_one(f.kin.aura_hit) } else { 1.0 })
     f.plate = f.d.plate * (1.0 + (f.lvl - 1).to_f64() * G_PLATE_LVL)
 }
 priv fn rest(mut f: Unit) {
     f.x = cell_x(f.c); f.px = f.x; f.y = cell_y(f.r0); f.py = f.y
     f.dead = false; f.hp = f.max; f.rage = 0.0; f.shield = 0.0; f.nursed = false; f.chain = 0
     f.cdT = 0.0; f.tid = 0; f.stun = 0.0; f.slow = 0.0; f.guard = 0.0; f.hits = 0; f.look = 0.0
-    f.moving = false; f.rose = false; f.call = 0; f.callT = 0.0; f.sing = 0.0
+    f.moving = false; f.rose = false; f.call = 0; f.callT = 0.0; f.sing = 0.0; f.dodged = 0; f.lit = 0.0
 }
 priv fn create_game(seed: u64, waves: u64, kinds: Vec<str>, bots: Vec<bool>) -> Game {
     let s = Game { seed, waves, rng: seed & MASK32 }
@@ -119,25 +127,30 @@ priv fn create_game(seed: u64, waves: u64, kinds: Vec<str>, bots: Vec<bool>) -> 
     for w in 0..waves + 1 {
         let choices: Vec<str> = []
         if boss(w) {
-            let bag = elements()
-            for _ in 0..G_OFFERS.to_u64() { choices.push(draw(mut bag, mut offer_rng)) }
+            // One boss of each side, in any order.
+            let bag: Vec<str> = []
+            for n in 0..3 {
+                let at = if rnd(mut offer_rng) < 0.5 { n } else { n + 3 }
+                bag.push(elements()[at].clone())
+            }
+            for _ in 0..3 { choices.push(draw(mut bag, mut offer_rng)) }
         }
         s.offers.push(move choices)
     }
-    s.elements = Vec.filled<str>(G_FIRST_ELEMENT.to_u64(), "")
+    s.elements.push("")
+    let side = (rnd(mut schedule_rng) * 3.0).to_u64()
     while s.elements.len() <= waves {
-        let bag = elements()
-        while bag.len() > 0 && s.elements.len() <= waves { s.elements.push(draw(mut bag, mut schedule_rng)) }
+        for _ in 0..G_BLOCK.to_u64() {
+            let at = if rnd(mut schedule_rng) < 0.5 { side } else { side + 3 }
+            if s.elements.len() <= waves { s.elements.push(elements()[at].clone()) }
+        }
+        side = (side + (if rnd(mut schedule_rng) < 0.5 { 1u64 } else { 2u64 })) % 3
     }
     for i in 0..4 {
         let kin = who(kinds[i])
         let p = Player { id: i, team: i / 2, people: kinds[i].clone(), ai: bots[i] }
         if waves == G_QUICK.to_u64() { p.boost = or_one(kin.quick) }
-        for kind in fighter_types() {
-            let slots: Vec<str> = []
-            if has_str(kin.jobs, kind) { slots.push(kin.home.clone()) }
-            p.jobs.push(move slots)
-        }
+        for e in kit(kin) { p.jobs.push([e.clone()]) }
         s.players.push(move p)
     }
     move s
@@ -145,7 +158,7 @@ priv fn create_game(seed: u64, waves: u64, kinds: Vec<str>, bots: Vec<bool>) -> 
 priv fn make_foe(mut s: Game, lane: u64, kind: str, w: u64, from: i64) -> Unit {
     let d = def(kind)
     let e = if from < 0 { wave_element(s, lane, w) } else { raid_element(kind) }
-    let hp = js_round(d.hp * hp_scale(w))
+    let hp = js_round(d.hp * hp_scale(w) * (if s.waves == G_QUICK.to_u64() && w > 5 { 1.0 + (w - 5).to_f64() * G_QUICK_HP } else { 1.0 }))
     if d.boss { hp = js_round(hp * boss_scale(s.players[lane], e)) }
     let x = 0.0
     if !d.boss {
@@ -158,7 +171,7 @@ priv fn make_foe(mut s: Game, lane: u64, kind: str, w: u64, from: i64) -> Unit {
     if e != "" { element.push(e.clone()) }
     Unit { id, f: false, lane, type: kind.clone(), element: move element, from, x, px: x,
         r: d.r, hp, max: hp, dmg: d.dmg * growth(G_DMG_GROW, w), plate: d.plate * (1.0 + (w - 1).to_f64() * 0.16),
-        cdT: 0.3, ringT: d.ring, moving: true, d: move d }
+        cdT: 0.3, ringT: d.move_first, moving: true, d: move d }
 }
 priv fn command(mut s: Game, pid: u64, c: Action) {
     if pid >= 4 || s.phase == "over" { return }

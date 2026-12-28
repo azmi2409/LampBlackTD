@@ -2,7 +2,7 @@ namespace lampblack
 
 test "robot landings ignore shared rolls and raiders from seat zero" {
     let s = create_game(4294967295, 15, peoples(), [false, false, false, false])
-    assert s.offers[5][0] == "Water" && s.offers[10][1] == "Rock" && s.elements[6] == "Rock"
+    assert s.offers[5][0] == "Thunder" && s.offers[10][1] == "Rock" && s.elements[6] == "Leaf"
     s.wave = 6
     let other = s.clone()
     assert rnd(mut other.rng) * 4294967296.0 == 3850105811.0

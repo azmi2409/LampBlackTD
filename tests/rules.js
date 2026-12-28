@@ -73,7 +73,7 @@ for (const equal of [false, true]) {
     assert(cmd(S, { k: 'raid', type, target: 2 }).ok);
     const u = S.units.at(-1); assert.equal(u.lane, 2); assert.equal(u.element, Sim.DEFAULT[type]);
   }
-  const enemy = S.units[1]; enemy.y = f.y; enemy.x = f.x; enemy.cdT = 0; f.hp = 1;
+  const enemy = S.units.find(u => u.type === 'tick' && u.lane === 0); enemy.y = f.y; enemy.x = f.x; enemy.cdT = 0; f.hp = 1;
   Sim.step(S); assert(f.dead && !f.rose);
   const wounded = { ...f, id: S.nextId++, c: 3, dead: false, hp: 10 };
   S.units = [f, wounded, enemy]; enemy.stun = 100; wounded.stun = 100;
