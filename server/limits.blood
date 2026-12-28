@@ -22,7 +22,7 @@ pub fn Limits.expire(mut limits: Limits, now: u64) {
 }
 
 pub fn Limits.allow(mut limits: Limits, addr: str, kind: str, now: u64) -> bool {
-    let cap = if kind == "register" || kind == "name" { 10u64 } else if kind == "recover" || kind == "signin" || kind == "link" { 5u64 } else if kind == "new" { 30u64 } else { return true }
+    let cap = if kind == "register" || kind == "name" { 10u64 } else if kind == "recover" || kind == "signin" || kind == "link" { 5u64 } else if kind == "dailyStart" { 30u64 } else if kind == "new" || kind == "cardOpen" { 30u64 } else { return true }
     let bucket = if kind == "link" { "signin" } else { kind.clone() }
     for i in 0..limits.buckets.len() {
         if limits.buckets[i].addr != addr || limits.buckets[i].kind != bucket { continue }

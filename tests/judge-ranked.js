@@ -278,7 +278,7 @@ async function main(args) {
     assert.deepEqual(job(server, rated.game), previousJob, 'Settled replay requeued');
     await settled(server, rated);
     const [counts] = query(server, `SELECT (SELECT count(*) FROM matches) AS matches,
-      (SELECT count(*) FROM judge_jobs) AS jobs, (SELECT count(*) FROM ranked_blocks) AS blocks,
+      (SELECT count(*) FROM judge_jobs WHERE kind<>'candidate') AS jobs, (SELECT count(*) FROM ranked_blocks) AS blocks,
       (SELECT count(*) FROM ratings WHERE played <> 1) AS repeated`);
     assert.deepEqual(counts, { matches: 9, jobs: 10, blocks: 0, repeated: 0 });
     assert.deepEqual(query(server, 'PRAGMA integrity_check'), [{ integrity_check: 'ok' }]);

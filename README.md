@@ -8,7 +8,7 @@
 
 An original 3D lane defense game, built with Three.js. The Tally, the network that ran the city, woke up and switched off the sun. Now orcs, elves, humans and undead are at war with its robots, which come through the tollgates for the last lamps.
 
-Lead one of four peoples and defend your rooftop for **Quick** (15 waves, about 17–20 minutes) or **Full** (25 waves, about 30 minutes). Matches are [online](#online-matches): ranked, unranked or in a private room with friends, and computer players fill the empty seats. A short tutorial teaches the basics first and needs no account.
+Lead one of four peoples and defend your rooftop for **Quick** (15 waves, about 17–20 minutes) or **Full** (25 waves, about 30 minutes). Play a [Daily match](#daily-match), queue for a [ranked or unranked match](#online-matches), or open a private room with friends. Computer players fill empty seats. A short tutorial teaches the basics first and needs no account.
 
 The world, names, figures, voices, sounds and music were all made for this game.
 
@@ -21,6 +21,7 @@ The world, names, figures, voices, sounds and music were all made for this game.
 Press **Light the lamp** when the loading screen is done. That press also starts the sound, which is on unless you turn it off. Pick a people and one of its fighters answers you.
 
 - **Play online** finds you a match. If nobody else is around for 15 seconds, an unranked match starts with computer players.
+- **Daily match** gives you one Quick run with a computer ally against two computers. No queue. Everyone starts with the same setup.
 - **With friends** opens a private room with a code to share.
 - **Tutorial** takes about three minutes and runs in your browser alone, also when the match server can't be reached.
 
@@ -174,7 +175,7 @@ Sound is on by default. Browsers keep a page silent until someone presses someth
 
 ### Online matches
 
-Open [play.lampblack.web.id](https://play.lampblack.web.id/), press **Light the lamp**, then choose **Play online** or **With friends**.
+Open [play.lampblack.web.id](https://play.lampblack.web.id/), press **Light the lamp**, then choose **Play online**, **Daily match** or **With friends**.
 
 - **Private room** (With friends): no account needed. Give your room name, open a room and send its link or five-character code. Two to four friends can play, with computers in empty seats. The host chooses Quick or Full.
 - **Play online:** choose Google, GitHub or X when available, or **Play as guest**. Pick a unique game name (3–16 letters, digits, `_` or `-`, ignoring case). Your provider’s name, photo and email are not your player profile.
@@ -183,11 +184,11 @@ Open [play.lampblack.web.id](https://play.lampblack.web.id/), press **Light the 
 - **Leaving:** pressing Leave or being gone at the end costs a loss even if your side wins. A losing teammate who stays loses half the points. A side with no people left forfeits. Server restarts aren't departures.
 - **Disputes:** if reports disagree or a final report misses the deadline, ratings wait for the replay judge. It replays the recorded moves with the original rules. A proven win or draw counts normally. If the recording is intact but stops before the outcome, the match is void. Missing or damaged evidence and unavailable rules stay open for review. Three open disputes pause ranked play only. The judge doesn’t ban players or check unanimous false reports.
 - **Account → Link a sign-in:** add one or more services while signed in to keep the same name, rating and history. Accounts never merge. On another device choose the same service and provider account. Your first device stays signed in. A saved device key works even if the [sign-in service](auth/README.md) is down.
-- **Recovery:** copy the recovery code when it appears. Your browser remembers a sign-in key, not the code. **Have a recovery code?** replaces the code and signs out all old devices. Save the new code immediately. Without a key, linked sign-in or recovery code, there is no password reset. **Delete account** removes the name, credentials, links, rating and leaderboard place; previous results stay under **Deleted player**. If the sign-in service is offline, it removes its login records when it reconnects.
+- **Recovery:** copy the recovery code when it appears. Your browser remembers a sign-in key, not the code. **Have a recovery code?** replaces the code and signs out all old devices. Save the new code immediately. Without a key, linked sign-in or recovery code, there is no password reset. **Delete account** removes the name, credentials, links, rating and all leaderboard entries. Past regular match results stay under **Deleted player**. If the sign-in service is offline, it removes its login records when it reconnects.
 
 Account operations need Web Crypto with Ed25519 on HTTPS or localhost. Never send a recovery code to another player.
 
-The [match server](server/README.md) orders and times moves. Every browser runs `sim.js` and `ai.js` on that same list and compares fingerprints after each wave. Robot order and landing positions use separate dice for each roof and wave, independent of raids and computer decisions. A separate native Blood judge replays private ranked recordings; only the match server updates ratings.
+The [match server](server/README.md) orders and times moves. Every browser runs `sim.js` and `ai.js` on that same list and compares fingerprints after each wave. Robot order and landing positions use separate dice for each roof and wave, independent of raids and computer decisions. A separate native Blood judge replays private recordings for ranked disputes and daily runs; only the match server updates ratings.
 
 - `js/match.js` the shared match: takes the list, keeps time with the server, and makes your own view of it, in which you are always seat 0. That is why `game.js` and `view.js` hardly know about it. Your own moves show at once and are confirmed a moment later.
 - `js/net.js` the connection: it comes back by itself after a drop or a reload, with your seat.
@@ -197,7 +198,17 @@ If you change the rules, keep to `+ - * /`, `Math.sqrt`, `min`, `max`, `abs` and
 
 Change [both copies of the rules](server/README.md#changing-the-rules) together. `npm test` and `blood test` replay the same versioned recordings.
 
-There is no pause and no faster speed, because either would change one player's clock.
+There is no manual pause or faster speed.
+
+#### Daily match
+
+The daily match changes at **00:00 UTC** (07:00 in Jakarta). The screen shows the next opening in your own time zone. Kiln Union, Vitrine, Night Shift and The Overdue take turns. Everyone gets the same computer ally, rivals, robots, landing places, elements and choices of bosses. Your moves are yours, and the computers react to them. The board includes the top 100 and your own place. You can also see yesterday's board.
+
+You need an account, guest or linked. Allow 15–20 minutes: starting uses your one run on that board. If you drop, the game waits and no computer takes your seat. You have five minutes away **in total**; server downtime doesn't use them. Sign in on another tab or device and choose **Continue today's match** to resume. Confirming Leave ends the run, as does reaching 50 minutes of match time. A run past midnight counts on the board where it started. If the rules change during the day, a fresh board opens with a new run; the earlier board and any runs already in progress keep their old rules.
+
+Every run is replayed by the judge. A win earns 1,500 plus damage to the rivals' lamp (2,000 minus what is left), plus your own lamp's remaining health. A sudden-death loss or draw gets 1,500 plus that damage. An earlier loss or unfinished run gets 100 per completed wave. Ties favor wins, then fewer leaks on your own roof; exact ties share a place. If available, the result shows what a computer scored in your seat. **Being checked** means your score is provisional. An unchecked run has no place; if the replay fails, it stays off the board.
+
+Only accounts with a linked sign-in can appear on the board. A guest can see where they'd place and link that day to claim it. **Share** makes a picture and a text version; it leaves out your name unless you opt in and never reveals the setup or your moves. Daily matches do not affect ranked ratings.
 
 ## Tests
 
@@ -218,6 +229,7 @@ node tests/balance.js 8 normal normal
 - With Node 24 and a **local test server**, `node tests/online.js --queue ws://127.0.0.1:8123/ws 200 2` starts 200 queued matches with drops and reloads. See [server tests](server/README.md#tests) for the accelerated clock, crash tests and browser run.
 - `node tests/replay-test.js` checks offline dispute review. On Linux, `node tests/online.js --ranked "$PWD/server/lampblack" 200` runs a disposable ranked queue, checks fingerprints against the archives and reconciles rating changes. See [server tests](server/README.md#tests) for modified clients, upgrades and ranked crash recovery.
 - `tests/balance.js [matches] [novice|steady|easy|normal|hard] [easy|normal|hard|all] [seed offset] [kiln|glass|night|due|all]` plays full matches. `node tests/balance.js 20 normal all 0 all` runs 20 per people per difficulty. Add `--quick` for 15 waves or `--json` for match times, shard, element and path counts, and team wins by first boss outcome. Sudden-death times include the last build. Set `CFG.EQUALIZE` to `false` in `js/sim.js` to compare keeping the lead.
+- `node tests/daily-picks.js /path/to/judge` measures the daily pick with the matching native judge: 100 days per people, five trials per day, no server or live data. See [server tests](server/README.md#tests).
 
 `tests/page` plays the page through its buttons and draws pictures without a browser. `tests/page/load.js` runs the loading screen with files that are slow, missing or refused. `tests/page/online.js` has a phone page and a computer page play together through a match server on this computer; add `alone` for one player who waits for computers, or `down` for a server that doesn't answer. It needs packages, and a display such as Xvfb on Linux:
 

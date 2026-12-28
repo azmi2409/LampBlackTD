@@ -1,0 +1,159 @@
+namespace lampblack
+
+priv const BOARD_TEST_DAY: u64 = 20_000
+priv const BOARD_TEST_NOW: u64 = BOARD_TEST_DAY * 86400 + 420
+
+@derive(std.Json)
+priv struct BoardReplyTest {
+    k: str, now: u64, day: u64, board: u64, v: str, people: str, final: bool, played: u64,
+    top: Vec<DailyStanding>, me: Option<DailyPersonal>, boards: Vec<DailyBoardRef>, active: Option<DailyActive>,
+}
+
+priv fn board_test_open(id: u64, day: u64, version: str, opened: u64, closed: u64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"INSERT INTO daily_boards(id,day,version,people,seed,benchmark,opened,closed)
+        VALUES($id,$day,$version,'kiln',195867123,3500,$opened,$closed)".exec()?
+}
+
+priv fn board_test_player(id: u64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"INSERT INTO players(id,name,created_at,last_seen) VALUES($id,'User'||$id,1,1)".exec()?
+}
+
+priv fn board_test_run(board: u64, player: u64, game: str, state: str, score: u64, won: bool, leaks: u64, eligible: bool)
+    needs { sql.Db } fails { sql.Error }
+{
+    let checked = state == "checked"
+    let lamps = if checked { "222210000000000" } else { "" }
+    let _ = sql"INSERT INTO daily_runs(game,board,player,room,started,state,score,won,leaks,eligible,finished,lamps)
+        VALUES($game,$board,$player,'abc123',$BOARD_TEST_NOW,$state,$score,$won,$leaks,$eligible,$checked,$lamps)".exec()?
+}
+
+priv fn board_test_get(mut cache: DailyCache, player: u64, board: u64, now: u64) -> BoardReplyTest
+    needs { sql.Db } fails { sql.Error, std.json.Bad }
+{
+    std.json.decode<BoardReplyTest>(daily_board(mut cache, player, board, now)?)?
+}
+
+test "daily board tie ranks, guest cutoff and moderation survive cached reads" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let cache = DailyCache {}
+        board_test_open(1, BOARD_TEST_DAY, "alpha", BOARD_TEST_NOW - 2, 0)?
+        for p in 1u64..107u64 {
+            board_test_player(p)?
+            let score = if p == 1 { 4200u64 } else { 3500u64 }
+            let leaks = if p == 4 { 0u64 } else if p <= 3 || p == 106 { 4u64 } else { 9u64 }
+            let game = "0000000000000000000000000000${1000 + p}"
+            board_test_run(1, p, game, "checked", score, p != 4, leaks, p < 105)?
+        }
+        let text = daily_board(mut cache, 0, 0, BOARD_TEST_NOW)?
+        assert !text.contains("195867123") && !text.contains("\"benchmark\"")
+        let board = std.json.decode<BoardReplyTest>(text)?
+        assert board.k == "daily" && board.now == BOARD_TEST_NOW && board.day == BOARD_TEST_DAY && board.people == "kiln"
+        assert board.me is .None && board.active is .None && board.played == 106 && !board.final
+        assert board.top.len() == 100 && board.top[0].place == 1
+        assert board.top[1].place == 2 && board.top[2].place == 2 && board.top[3].place == 4
+        let guest = board_test_get(mut cache, 106, 1, BOARD_TEST_NOW)?
+        let .Some(me) = guest.me else { assert false; return }
+        assert !me.eligible && me.place == 2 && me.benchmark is .Some(3500)
+        let loss = board_test_get(mut cache, 4, 1, BOARD_TEST_NOW)?
+        let .Some(me) = loss.me else { assert false; return }
+        assert me.eligible && me.place == 104
+
+        assert link_subject("same-day", Identity { id: 106 }, BOARD_TEST_NOW)?.text == "{\"k\":\"linked\"}"
+        assert link_subject("late", Identity { id: 105 }, BOARD_TEST_NOW + 86400)?.text == "{\"k\":\"linked\"}"
+        let linked = board_test_get(mut cache, 106, 1, BOARD_TEST_NOW)?
+        let .Some(me) = linked.me else { assert false; return }
+        assert me.eligible && me.place == 2 && linked.top[3].name == "User106"
+        let late = board_test_get(mut cache, 105, 1, BOARD_TEST_NOW + 86400)?
+        let .Some(me) = late.me else { assert false; return }
+        assert !me.eligible && me.place == 5 && late.final
+
+        assert admin("block", 1, "")?
+        let _ = sql"UPDATE players SET deleted_at=$BOARD_TEST_NOW,name=NULL WHERE id=2".exec()?
+        let game = "00000000000000000000000000001003"
+        assert daily_remove(game)? && !daily_remove(game)?
+        let removed = board_test_get(mut cache, 3, 1, BOARD_TEST_NOW)?
+        let .Some(me) = removed.me else { assert false; return }
+        assert me.removed && me.place == 0 && removed.top[0].name == "User106" && removed.top[0].place == 1
+        assert removed.played == 106
+        let hidden = board_test_get(mut cache, 1, 1, BOARD_TEST_NOW)?
+        assert hidden.me is .None && hidden.top[0].name == "User106"
+    }
+}
+
+test "daily board opens empty versions and old boards wait for outstanding judgments" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let cache = DailyCache {}
+        let gone = "{\"k\":\"no\",\"why\":\"gone\"}"
+        assert daily_board(mut cache, 0, 0, 0)? == gone
+        board_test_open(1, BOARD_TEST_DAY, "old", BOARD_TEST_NOW - 11, BOARD_TEST_NOW - 10)?
+        board_test_open(2, BOARD_TEST_DAY, "new", BOARD_TEST_NOW - 10, 0)?
+        board_test_open(3, BOARD_TEST_DAY + 1, "new", 0, 0)?
+        board_test_player(1)?
+        let game = "f0000000000000000000000000000001"
+        board_test_run(1, 1, game, "active", 0, false, 0, true)?
+        assert daily_board(mut cache, 0, 3, BOARD_TEST_NOW)? == gone
+        let current = board_test_get(mut cache, 1, 0, BOARD_TEST_NOW)?
+        assert current.board == 2 && current.v == "new" && !current.final && current.played == 0 && current.top.len() == 0
+        assert current.boards.len() == 2 && current.boards[0].board == 2 && current.boards[1].board == 1
+        let .Some(run) = current.active else { assert false; return }
+        assert run.board == 1 && run.v == "old" && run.game == game
+        let old = board_test_get(mut cache, 1, 1, BOARD_TEST_NOW + 86400)?
+        assert !old.final && old.played == 1
+        let .Some(me) = old.me else { assert false; return }
+        assert me.state == "active" && me.benchmark is .None && me.place == 0
+        let _ = sql"UPDATE daily_runs SET state='pending' WHERE game=$game".exec()?
+        let pending = board_test_get(mut cache, 1, 1, BOARD_TEST_NOW + 86400)?
+        assert !pending.final && pending.active is .None
+        let _ = sql"UPDATE daily_runs SET state='failed' WHERE game=$game".exec()?
+        let failed = board_test_get(mut cache, 1, 1, BOARD_TEST_NOW + 86400 * 2)?
+        assert failed.final && failed.top.len() == 0 && failed.boards.len() == 0
+        let .Some(me) = failed.me else { assert false; return }
+        assert me.state == "failed" && me.benchmark is .None && me.place == 0
+        let empty = board_test_get(mut cache, 0, 2, BOARD_TEST_NOW + 86400)?
+        assert empty.final && empty.played == 0
+    }
+}
+
+priv fn board_test_match(id: str, day: u64, mode: str, players: [u64]) needs { sql.Db } fails { sql.Error } {
+    let at = day * 86400 + 86399
+    let end = at + 1000
+    let _ = sql"INSERT INTO matches(id,room,rules_version,mode,waves,status,started_at,ended_at)
+        VALUES($id,'room','alpha',$mode,5,'done',$at,$end)".exec()?
+    for i in 0..players.len() {
+        let player = players[i]
+        let _ = sql"INSERT INTO match_players(match_id,seat,side,player_id,people,is_bot)
+            VALUES($id,$i,${i / 2},$player,'kiln',0)".exec()?
+    }
+}
+
+test "daily counts deduplicate accounts across public modes and use first-play cohorts" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let today = BOARD_TEST_DAY + 7
+        for p in 1u64..6u64 { board_test_player(p)? }
+        board_test_open(1, BOARD_TEST_DAY, "alpha", BOARD_TEST_NOW - 2, BOARD_TEST_NOW - 1)?
+        board_test_open(2, BOARD_TEST_DAY, "beta", BOARD_TEST_NOW - 1, 0)?
+        board_test_match("private", BOARD_TEST_DAY - 1, "private", [1, 5])?
+        board_test_match("old", today - 30, "queue", [2])?
+        board_test_match("rank", BOARD_TEST_DAY, "ranked", [1, 2])?
+        board_test_match("duo", BOARD_TEST_DAY, "queue", [1, 3])?
+        board_test_match("one", BOARD_TEST_DAY, "queue", [1])?
+        board_test_match("next", BOARD_TEST_DAY + 1, "queue", [1])?
+        board_test_match("week", today, "queue", [3])?
+        board_test_match("future", today + 1, "queue", [3])?
+        board_test_run(1, 1, "e0000000000000000000000000000001", "checked", 4000, true, 2, true)?
+        board_test_run(2, 1, "e0000000000000000000000000000002", "checked", 4000, true, 2, false)?
+        board_test_run(2, 4, "e0000000000000000000000000000003", "failed", 0, false, 0, true)?
+        let _ = sql"INSERT INTO card_opens(day,opens) VALUES($BOARD_TEST_DAY,12)".exec()?
+        let rows = daily_count_rows(today)?
+        assert rows.len() == 30 && rows[0].players == 1 && rows[0].first_time == 0
+        let day = rows[7]
+        assert day.date == "2024-10-04" && day.players == 4 && day.first_time == 3
+        assert day.return_next_day == 1 && day.return_within_7_days == 2
+        assert day.daily_started == 3 && day.daily_finished == 2 && day.daily_on_board == 1
+        assert day.ranked == 1 && day.unranked_people == 1 && day.unranked_computers == 1 && day.card_opens == 12
+        assert rows[8].players == 0 && rows[8].unranked_people == 0
+    }
+}

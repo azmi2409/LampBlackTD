@@ -1,0 +1,82 @@
+namespace lampblack
+
+priv fn daily_fixture_done(board: u64, ordinal: u64, answer: str, wall: u64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"UPDATE judge_jobs SET state='done',answer=$answer,finished_at=$wall
+        WHERE id=(SELECT job FROM daily_candidates WHERE board=$board AND ordinal=$ordinal)".exec()?
+}
+
+test "daily schedule freezes one board, falls back at midnight and reopens on every rules change" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let next = 12u64
+        let midnight = next * DAILY_UTC
+        let evening = midnight - 3600
+        daily_open(evening, "v1", .None, 11)?
+        daily_new_draft(next, "v1", evening, [21, 22, 23, 24, 25])?
+        let .Some(draft) = daily_draft(next)? else { assert false; return }
+        assert draft.opened == 0 && draft.seed == 21
+        let draw = daily_test_terminal(-1, 0, 0)
+        let win = daily_test_terminal(0, 350, 0)
+        for ordinal in 0u64..4u64 { daily_fixture_done(draft.id, ordinal, if ordinal == 0 { win } else { draw }, midnight - 1)? }
+        // A completed result at midnight is too late, even if startup runs several seconds later.
+        daily_fixture_done(draft.id, 4, draw, midnight)?
+        daily_open(midnight + 9, "v1", .Some(draft), 0)?
+        assert sql"SELECT count(*) FROM daily_boards WHERE day=$next AND opened>0 AND closed=0 AND seed=21 AND benchmark IS NULL".scalar<u64>()? == 1
+        assert sql"SELECT closed FROM daily_boards WHERE day=$next-1".scalar<u64>()? == midnight
+        daily_open(midnight + 10, "v2", .None, 31)?
+        daily_open(midnight + 11, "v1", .None, 41)?
+        assert sql"SELECT count(*) FROM daily_boards WHERE day=$next AND opened>0 AND closed>0".scalar<u64>()? == 2
+        assert sql"SELECT seed FROM daily_boards WHERE day=$next AND opened>0 AND closed=0".scalar<u64>()? == 41
+        assert sql"SELECT count(*) FROM daily_boards WHERE people='kiln' AND day=$next".scalar<u64>()? == 3
+    }
+}
+
+test "daily schedule picks the first closest completed trial and cancels superseded jobs" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let day = 15u64
+        let midnight = day * DAILY_UTC
+        let evening = midnight - 3600
+        daily_new_draft(day, "v1", evening, [21, 22, 23, 24, 25])?
+        let .Some(old) = daily_draft(day)? else { assert false; return }
+        daily_new_draft(day, "v2", evening + 1, [31, 32, 33, 34, 35])?
+        assert sql"SELECT count(*) FROM judge_jobs WHERE state='failed' AND id IN (SELECT job FROM daily_candidates WHERE board=${old.id})".scalar<u64>()? == 5
+        assert sql"SELECT count(*) FROM daily_boards WHERE opened>0".scalar<u64>()? == 0
+        let .Some(draft) = daily_draft(day)? else { assert false; return }
+        let win = daily_test_terminal(0, 400, 0)
+        let better = daily_test_terminal(0, 200, 0)
+        let loss = daily_test_terminal(1, 0, 200)
+        for ordinal in 0u64..5u64 {
+            let answer = if ordinal == 1 { better } else if ordinal == 2 { loss } else { win }
+            daily_fixture_done(draft.id, ordinal, answer, midnight - 1)?
+        }
+        daily_open(midnight, "v2", .Some(draft), 0)?
+        assert sql"SELECT count(*) FROM daily_boards WHERE day=$day AND opened=$midnight AND closed=0 AND seed=32 AND benchmark=3700 AND people='due'".scalar<u64>()? == 1
+    }
+}
+
+test "daily schedule run uniqueness survives a pending probe and links only after successful same-day sign-in" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        migrate()?
+        let _ = sql"INSERT INTO players(id,name,created_at,last_seen) VALUES(1,'Cinder',1,1),(2,'Soot',1,1)".exec()?
+        daily_open(86401, "v1", .None, 30)?
+        let _ = sql"INSERT INTO daily_runs(game,board,player,room,started,state,probing,ended)
+            VALUES('00000000000000000000000000000001',1,1,'ABCDE',86402,'pending',1,86410)".exec()?
+        daily_open(86411, "v2", .None, 40)?
+        let _ = sql"INSERT INTO daily_runs(game,board,player,room,started) VALUES('00000000000000000000000000000002',2,1,'ABCDE',86413)
+            ON CONFLICT DO NOTHING".exec()?
+        assert sql"SELECT count(*) FROM daily_runs".scalar<u64>()? == 1
+        let _ = sql"UPDATE daily_runs SET state='failed',probing=0 WHERE board=1".exec()?
+        let _ = sql"INSERT INTO daily_runs(game,board,player,room,started) VALUES('00000000000000000000000000000002',2,1,'ABCDE',86420)".exec()?
+        let duplicate = sql"INSERT INTO daily_runs(game,board,player,room,started,state) VALUES('00000000000000000000000000000003',2,1,'ABCDE',86421,'failed')
+            ON CONFLICT DO NOTHING".exec()?
+        assert duplicate == 0
+        assert link_subject("occupied", Identity { id: 2 }, 86423)?.text == "{\"k\":\"linked\"}"
+        assert link_subject("occupied", Identity { id: 1 }, 86424)?.text == "{\"k\":\"no\",\"why\":\"conflict\"}"
+        assert sql"SELECT count(*) FROM daily_runs WHERE eligible=1".scalar<u64>()? == 0
+        assert link_subject("late", Identity { id: 1 }, 172800)?.text == "{\"k\":\"linked\"}"
+        assert sql"SELECT count(*) FROM daily_runs WHERE eligible=1".scalar<u64>()? == 0
+        assert link_subject("same", Identity { id: 1 }, 86425)?.text == "{\"k\":\"linked\"}"
+        assert sql"SELECT count(*) FROM daily_runs WHERE eligible=1".scalar<u64>()? == 2
+    }
+}

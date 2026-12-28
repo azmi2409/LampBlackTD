@@ -6,7 +6,7 @@ pub fn durable() needs { sql.sqlite.Sqlite } fails { sql.Error } {
     if sql.sqlite.Sqlite.pragma_i64("synchronous")? != 2 { fail sql.Error.Internal }
 }
 
-priv fn migrations() -> [sql.Migration; 7] {
+priv fn migrations() -> [sql.Migration; 8] {
     [
         sql.Migration { version: 1, name: "players", up: "CREATE TABLE players (
             id INTEGER PRIMARY KEY, name TEXT, name_folded TEXT UNIQUE,
@@ -79,6 +79,62 @@ priv fn migrations() -> [sql.Migration; 7] {
             INSERT INTO judge_jobs(id,kind,game,rules_version,path,queued_at)
             SELECT m.id,'dispute',m.id,m.rules_version,'ranked/'||m.ended_at||'-'||m.id||'.jsonl',m.ended_at
             FROM disputes d JOIN matches m ON m.id=d.match_id WHERE d.settled_at IS NULL;" },
+        sql.Migration { version: 8, name: "daily", up: "ALTER TABLE judge_jobs ADD COLUMN finished_at INTEGER NOT NULL DEFAULT 0;
+            CREATE TABLE daily_boards (
+                id INTEGER PRIMARY KEY, day INTEGER NOT NULL CHECK(day>=0), version TEXT NOT NULL,
+                people TEXT NOT NULL CHECK(people IN ('kiln','glass','night','due')),
+                seed INTEGER NOT NULL CHECK(seed BETWEEN 0 AND 4294967295),
+                benchmark INTEGER CHECK(benchmark BETWEEN 0 AND 5500),
+                opened INTEGER NOT NULL DEFAULT 0 CHECK(opened>=0),
+                closed INTEGER NOT NULL DEFAULT 0 CHECK(closed=0 OR (closed>=opened AND closed>0)));
+            CREATE UNIQUE INDEX daily_current ON daily_boards(day) WHERE closed=0;
+            CREATE INDEX daily_recent ON daily_boards(day DESC,id DESC) WHERE opened>0;
+            CREATE TABLE daily_candidates (
+                board INTEGER NOT NULL REFERENCES daily_boards(id),
+                ordinal INTEGER NOT NULL CHECK(ordinal BETWEEN 0 AND 4),
+                seed INTEGER NOT NULL CHECK(seed BETWEEN 0 AND 4294967295),
+                job TEXT NOT NULL UNIQUE REFERENCES judge_jobs(id),
+                PRIMARY KEY(board,ordinal), UNIQUE(board,seed));
+            CREATE TABLE daily_runs (
+                game TEXT PRIMARY KEY NOT NULL CHECK(length(game)=32 AND game NOT GLOB '*[^0-9a-f]*'),
+                board INTEGER NOT NULL REFERENCES daily_boards(id),
+                player INTEGER NOT NULL REFERENCES players(id), room TEXT NOT NULL,
+                started INTEGER NOT NULL CHECK(started>=0), ended INTEGER NOT NULL DEFAULT 0 CHECK(ended>=0),
+                state TEXT NOT NULL DEFAULT 'active' CHECK(state IN ('active','pending','checked','failed')),
+                score INTEGER NOT NULL DEFAULT 0 CHECK(score BETWEEN 0 AND 5500),
+                won INTEGER NOT NULL DEFAULT 0 CHECK(won IN (0,1)),
+                leaks INTEGER NOT NULL DEFAULT 0 CHECK(leaks>=0),
+                completed INTEGER NOT NULL DEFAULT 0 CHECK(completed BETWEEN 0 AND 15),
+                sudden INTEGER NOT NULL DEFAULT 0 CHECK(sudden IN (0,1)),
+                own INTEGER NOT NULL DEFAULT 2000 CHECK(own BETWEEN 0 AND 2000),
+                rival INTEGER NOT NULL DEFAULT 2000 CHECK(rival BETWEEN 0 AND 2000),
+                lamps TEXT NOT NULL DEFAULT '' CHECK((state!='checked' AND lamps='') OR (state='checked' AND length(lamps)=15 AND lamps NOT GLOB '*[^012]*')),
+                mismatch INTEGER NOT NULL DEFAULT 0 CHECK(mismatch IN (0,1)),
+                removed INTEGER NOT NULL DEFAULT 0 CHECK(removed IN (0,1)),
+                eligible INTEGER NOT NULL DEFAULT 0 CHECK(eligible IN (0,1)),
+                finished INTEGER NOT NULL DEFAULT 0 CHECK(finished IN (0,1)),
+                probing INTEGER NOT NULL DEFAULT 0 CHECK(probing IN (0,1)),
+                issued INTEGER NOT NULL DEFAULT 0 CHECK(issued IN (0,1)),
+                UNIQUE(board,player));
+            CREATE UNIQUE INDEX daily_active ON daily_runs(player) WHERE state='active' OR (state='pending' AND probing=1);
+            CREATE INDEX daily_by_player ON daily_runs(player,board);
+            CREATE INDEX daily_started ON daily_runs(started);
+            CREATE INDEX daily_unjudged ON daily_runs(board) WHERE state IN ('active','pending');
+            CREATE INDEX daily_rank ON daily_runs(board,score DESC,won DESC,leaks,player)
+                WHERE state='checked' AND eligible=1 AND removed=0;
+            CREATE TABLE card_opens (day INTEGER PRIMARY KEY CHECK(day>=0), opens INTEGER NOT NULL CHECK(opens>=0));
+            CREATE TABLE daily_revision (revision INTEGER NOT NULL);
+            INSERT INTO daily_revision VALUES(0);
+            CREATE TRIGGER daily_board_insert AFTER INSERT ON daily_boards WHEN NEW.opened>0 BEGIN UPDATE daily_revision SET revision=revision+1; END;
+            CREATE TRIGGER daily_board_update AFTER UPDATE ON daily_boards WHEN OLD.opened>0 OR NEW.opened>0 BEGIN UPDATE daily_revision SET revision=revision+1; END;
+            CREATE TRIGGER daily_board_delete AFTER DELETE ON daily_boards WHEN OLD.opened>0 BEGIN UPDATE daily_revision SET revision=revision+1; END;
+            CREATE TRIGGER daily_run_insert AFTER INSERT ON daily_runs BEGIN UPDATE daily_revision SET revision=revision+1; END;
+            CREATE TRIGGER daily_run_update AFTER UPDATE OF board,player,state,score,won,leaks,completed,sudden,own,rival,lamps,mismatch,removed,eligible,finished,probing ON daily_runs BEGIN UPDATE daily_revision SET revision=revision+1; END;
+            CREATE TRIGGER daily_run_delete AFTER DELETE ON daily_runs BEGIN UPDATE daily_revision SET revision=revision+1; END;
+            CREATE TRIGGER daily_identity AFTER UPDATE OF name,blocked,deleted_at ON players
+                WHEN (NEW.name IS NOT OLD.name OR NEW.blocked IS NOT OLD.blocked OR NEW.deleted_at IS NOT OLD.deleted_at)
+                     AND EXISTS(SELECT 1 FROM daily_runs WHERE player=NEW.id)
+                BEGIN UPDATE daily_revision SET revision=revision+1; END;" },
     ]
 }
 

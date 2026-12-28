@@ -1,8 +1,8 @@
 ---
 import Guide from '../../Guide.astro';
 ---
-<Guide title="Playing online" description="Set up a private Lampblack room, find ranked or unranked opponents, recover a guest account and understand ratings, disconnects and disputes.">
-  <p>Open <a href="https://play.lampblack.web.id/">Lampblack</a> and choose <b>Light the lamp</b>. This starts sound unless you’ve turned it off. Pick a people, then a mode.</p>
+<Guide title="Playing online" description="Play Lampblack’s Daily match, set up a private room, find ranked or unranked opponents, and understand ratings and account recovery.">
+  <p>Open <a href="https://play.lampblack.web.id/">Lampblack</a> and choose <b>Light the lamp</b>. This starts sound unless you’ve turned it off. First time? The tutorial teaches the basics.</p>
   <h2 id="friends">With friends</h2>
   <p>No account needed. Enter your room name, open a room and share the link or five-character code. Friends can enter the code under <b>With friends</b>. The host chooses Quick (15 waves) or Full (25). Two to four people can play. Computers take empty seats.</p>
   <h2 id="queue">Find a match</h2>
@@ -15,20 +15,27 @@ import Guide from '../../Guide.astro';
     <dt>Ranked</dt><dd>After 15 seconds alone, you can accept an unranked match with computers. Otherwise the ranked search continues.</dd>
   </dl>
   <p>You can hold one place in the queue per account. Reconnect within 30 seconds to keep it.</p>
+  <h2 id="daily">Daily match</h2>
+  <p>Choose <b>Daily match</b> for one Quick run, about 15–20 minutes. You and a computer ally face two computers. There’s no queue. Everyone gets the same people, ally, rivals, robots, landing places, elements and boss choices. The computers respond to your moves, so what happens after that is up to you.</p>
+  <p>A new match opens at 00:00 UTC (07:00 in Jakarta). The game shows times in your own time zone. Kiln Union, Vitrine, Night Shift and The Overdue take turns. If your run crosses midnight, it still counts for the day you started. If a rules update opens a new board during the day, you get a new run and the earlier board stays visible as <b>before the update</b>.</p>
+  <p>You need a guest or linked account. Starting uses your one run on that board. The match waits while you’re away, but after five minutes away in total it ends where you left off. Server downtime doesn’t count. No computer takes over your seat. Sign in from another tab or device to continue. Confirming Leave or reaching 50 minutes of match time ends the run.</p>
+  <p>The judge replays every run. A win earns 1,500 points plus damage dealt to the rivals’ lamp (2,000 minus its remaining health) plus what’s left of your own lamp. A sudden-death loss or a draw earns 1,500 plus that damage. If you lose earlier or don’t finish, you get 100 per wave you completed. Equal scores favor wins, then fewer leaks on your own roof. If those are equal too, you share a place.</p>
+  <p><b>Being checked</b> means the score is provisional. If the replay disagrees with your browser, the replay counts. A run the judge can’t check stays off the board. When available, your result shows what a computer scored in your seat. The board shows the top 100, how many started, your own place and yesterday’s standings. A guest can see where they’d place; <b>Link a sign-in</b> on the same UTC day to appear on the board. Your ranked rating doesn’t change.</p>
+  <p><b>Share</b> makes a 1080 × 1350 picture and a short text version. If your device doesn’t offer a share sheet, save the picture and copy the text. The card shows points, result and 15 lamps: bright for a wave where your lamp lost nothing, dim where it took damage, and dark for waves you didn’t reach. The card leaves out your name unless you opt in, and has no place until the run is checked. It doesn’t reveal the match setup or your moves.</p>
   <h2 id="ranked">Ratings and leaderboard</h2>
   <p>You start at 1,000 matchmaking rating (MMR). Search begins within 100 points of your rating. The range grows by 50 points every ten seconds. The server balances teams. A pair of opponents can meet in rated matches at most three times in 24 hours.</p>
   <p>Only human seats in ranked matches count. After ten rated matches, open <b>Leaderboard</b> to see your place and the top 100.</p>
   <h2 id="disconnects">Disconnects and leaving</h2>
-  <p>After a drop or reload, the game tries to reconnect to your seat. The match keeps running. There’s no pause or fast-forward. Pressing Leave or still being disconnected at the end counts as a loss even if your side wins.</p>
+  <p>In regular online matches, the match keeps running after a drop or reload and the game tries to reconnect to your seat. There’s no manual pause or fast-forward. In ranked, pressing Leave or still being disconnected at the end counts as a loss even if your side wins.</p>
   <p>A losing teammate who stays loses half the points. A side with no people left forfeits. A server restart doesn’t count as leaving.</p>
   <h2 id="disputes">Disputed results</h2>
   <p>After each wave, browsers compare a short summary of the match called a fingerprint. If reports disagree or a final report is missing at the deadline, your rating stays put while the judge replays the recorded moves with the rules you played under.</p>
   <p>A win or draw confirmed by the replay counts normally. If the recording is intact but play stopped too early to decide, the match is void and nobody gains or loses points. If the recording is damaged, missing or can’t be replayed with the original rules, the dispute stays open for review.</p>
-  <p>Three open disputes pause ranked play. Private and unranked games remain available. Replays stay private. An incorrect report doesn’t trigger an automatic ban. The judge only checks disputes, so it can’t catch players who all report the same false result.</p>
+  <p>Three open disputes pause ranked play. Private, unranked and daily matches remain available. Replays stay private. An incorrect report doesn’t trigger an automatic ban. For ranked matches, the judge only checks disputes, so it can’t catch players who all report the same false result.</p>
   <h2 id="recovery">Recover or delete an account</h2>
   <p><strong>Keep your recovery code private.</strong> Never give it to another player. Your browser stores a sign-in key, not the code. Clearing browser data can erase that key.</p>
   <p>If you can’t use a linked sign-in, choose <b>Have a recovery code?</b> and enter your code. Save the replacement immediately. Recovery signs out all previous devices and invalidates the old code. Without a browser key, linked sign-in or recovery code there’s no password reset.</p>
-  <p>Deleting an account removes its name, device keys, linked sign-ins, recovery code, rating and leaderboard place. Past results remain under <b>Deleted player</b>. If the sign-in service is unavailable, its records are deleted when it reconnects. Your Google, GitHub or X account is not deleted. See <a href="/privacy/#delete">deletion instructions</a> or <a href="/support/#contact">contact support privately</a>.</p>
+  <p>Deleting an account removes its name, device keys, linked sign-ins, recovery access, rating and entries from every board. Past regular match results remain under <b>Deleted player</b>. If the sign-in service is unavailable, its records are deleted when it reconnects. Your Google, GitHub or X account is not deleted. See <a href="/privacy/#delete">deletion instructions</a> or <a href="/support/#contact">contact support privately</a>.</p>
   <h2>Can I play alone?</h2>
-  <p>The <a href="/guide/">tutorial</a> runs in your browser without a match server or account. Regular matches are online. Older offline saves stay in your browser but can’t be resumed.</p>
+  <p><b>Daily match</b> lets you play against computers without waiting for other players, but still needs a connection and an account. The <a href="/guide/">tutorial</a> runs in your browser without a match server or account. Older offline saves stay in your browser but can’t be resumed.</p>
 </Guide>

@@ -19,12 +19,12 @@ const MAX_MISSES: u64 = 10u64
 enum Phase { Free, Hello, Open }
 
 struct Conn { rx: std.bytes.Bytes, tx: std.bytes.Bytes, off: u64 = 0, phase: Phase = Phase.Free, heard: u64 = 0, ws: WsPeer, want: bool = false, shut: bool = false, dead: bool = false, second: u64 = 0, count: u64 = 0, misses: u64 = 0,
-    addr: str = "", nonce: str = "", user: Identity = Identity {}, board_at: u64 = 0,
+    addr: str = "", nonce: str = "", user: Identity = Identity {}, board_at: u64 = 0, daily_at: u64 = 0,
     pending_subject: str = "", pending_until: u64 = 0, purge_subject: str = "" }
 
 struct Stats { bad: u64 = 0, ticks: u64 = 0, late_max: u64 = 0, moves: u64 = 0, splits: u64 = 0 }
 
-struct Net { fds: Vec<Option<std.os.Fd>>, conns: Vec<Conn>, free: Vec<u64>, poller: std.sys.Poller, limits: Limits = Limits { buckets: [] }, board: Board = Board {}, version: i64 = -1 }
+struct Net { fds: Vec<Option<std.os.Fd>>, conns: Vec<Conn>, free: Vec<u64>, poller: std.sys.Poller, limits: Limits = Limits { buckets: [] }, board: Board = Board {}, daily: DailyCache = DailyCache {}, version: i64 = -1 }
 
 priv fn soft(e: std.sys.IoError) -> bool {
     if e.kind is std.sys.IoKind.WouldBlock { return true }
@@ -92,6 +92,11 @@ priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats
         let id = w.rows[n].id.clone()
         let text = ""
         while n < w.rows.len() && w.rows[n].id == id { text.push(w.rows[n].text); text.push("\n"); n += 1 }
+        if text.starts_with("{\"k\":\"kept\"") && w.find(id) is .Some(r) && w.rooms[r].mode == "daily" {
+            std.sys.Fs.write_durable(log_path(dir, id), std.bytes.of_str(text), .Stable)?
+            let _ = sql"UPDATE daily_runs SET issued=1 WHERE game=${w.rooms[r].game}".exec()?
+            continue
+        }
         let file = std.sys.Fs.open(log_path(dir, id), std.sys.OpenHow.Append)?
         defer std.sys.Fs.close_quiet(move file)
         std.sys.Fs.write_all(file, std.bytes.of_str(text))?
@@ -99,7 +104,14 @@ priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats
     w.rows.clear()
     // Commit before retiring logs or sending done. A crash between these steps is safe:
     // startup checks the persisted match ID, not its reusable five-character code.
-    for outcome in w.results {
+    let outcomes = std.mem.replace<Vec<Outcome>>(mut w.results, [])
+    for outcome in outcomes {
+        if outcome.mode == "daily" {
+            let raw = bounded_text(log_path(dir, outcome.room), REPLAY_MAX_BYTES) catch { err => if err.kind is .NotFound || err.kind is .Invalid { "" } else { fail err } }
+            daily_archive(dir, raw, outcome)?
+            if outcome.status == "done" { daily_probe_finished(mut w, outcome.id, now)? }
+            continue
+        }
         save_result(outcome)?
         if outcome.mode == "ranked" {
             net.board.top = ""
@@ -109,7 +121,6 @@ priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats
             archive(dir, raw, outcome)?
         }
     }
-    w.results.clear()
     for id in w.drop { std.sys.Fs.remove(log_path(dir, id))? }
     w.drop.clear()
     for id in w.keep { st.splits += 1; std.sys.Fs.rename(log_path(dir, id), "$dir/$id-$now.split")? }
@@ -152,7 +163,7 @@ priv fn hello(mut net: Net, slot: u64, w: World, sites: str, st: Stats) needs { 
         let rooms = 0u64
         let live = 0u64
         let people = 0u64
-        for r in w.rooms { if r.live { rooms += 1; people += r.here(); if r.on { live += 1 } } }
+        for r in w.rooms { if r.live { rooms += 1; people += r.here(); if r.on && !r.probing { live += 1 } } }
         "{\"ok\":true,\"rooms\":$rooms,\"matches\":$live,\"players\":$people,\"moves\":${st.moves},\"splits\":${st.splits},\"bad\":${st.bad},\"ticks\":${st.ticks},\"late_max_us\":${st.late_max / 1000}}"
     } else { "" }
     let status = if ok { "200 OK" } else { "404 Not Found" }
@@ -207,7 +218,7 @@ priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st:
         let reply = if user.id == 0 || w.place(slot) is .Some(_) || msg.id != user.id || !account_hex(msg.publicKey, 32) || sha_text(msg.publicKey) != user.key_hash || !account_proof(msg, net.conns[slot].nonce) || !active(user)? {
             account_no(user, "invalid")
         } else {
-            link_subject(signin_token(msg.token, w.wall, JWT_PIN_1, JWT_PIN_2)?, user, w.wall)?
+            link_subject(signin_token(msg.token, w.wall, JWT_PIN_1, JWT_PIN_2)?, user, w.daily_wall)?
         }
         queue(mut net, slot, frame_text(reply.text).view_of())
         challenge(mut net, slot)?
@@ -232,7 +243,10 @@ priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st:
         }
         if reply.revoke {
             w.queue.remove(reply.who.id)
-            if msg.k == "delete" { forget_room_names(mut w, reply.who.id) }
+            if msg.k == "delete" {
+                daily_deleted(mut w, reply.who.id)
+                forget_room_names(mut w, reply.who.id)
+            }
             for i in 0..net.conns.len() {
                 if i != slot && net.conns[i].user.id == reply.who.id { invalidate(mut net, mut w, i, now) }
             }
@@ -245,6 +259,25 @@ priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st:
         return
     }
     let id = net.conns[slot].user.id
+    if msg.k == "cardOpen" {
+        let day = w.daily_wall / 86400
+        let _ = sql"INSERT INTO card_opens(day,opens) VALUES($day,1) ON CONFLICT(day) DO UPDATE SET opens=opens+1".exec()?
+        return
+    }
+    if msg.k == "daily" {
+        // Allow fast board switches; limit sustained reads to one every two seconds.
+        if net.conns[slot].daily_at > now + 8 * SECOND { no(mut w, slot, "limited"); return }
+        net.conns[slot].daily_at = std.num.max(net.conns[slot].daily_at, now) + 2 * SECOND
+        let board = daily_board(mut net.daily, id, msg.n, w.daily_wall)?
+        say(mut w, slot, board)
+        return
+    }
+    if msg.k == "dailyStart" || msg.k == "dailyResume" {
+        let user = net.conns[slot].user.clone()
+        if id == 0 || !active(user)? { no(mut w, slot, "invalid"); return }
+        daily_enter(mut w, slot, user, msg, now)?
+        return
+    }
     if msg.k == "leaderboard" {
         if id == 0 { no(mut w, slot, "invalid"); return }
         if now < net.conns[slot].board_at { no(mut w, slot, "limited"); return }
@@ -255,6 +288,8 @@ priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st:
         return
     }
     if msg.k == "back" && id != 0 && word(msg.game, 32) {
+        let board = sql"SELECT board FROM daily_runs WHERE game=${msg.game} AND player=$id AND state<>'active'".scalar_opt<u64>()?
+        if board is .Some(n) { say(mut w, slot, "{\"k\":\"checking\",\"game\":\"${msg.game}\",\"n\":$n}"); return }
         let reply = terminal(msg.game, id)?
         if reply != "" { say(mut w, slot, reply); return }
     }
@@ -312,6 +347,11 @@ priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs, sql.Db
         if upgraded != "" { std.sys.Fs.write_durable(path, std.bytes.of_str(upgraded), .Stable)? }
         if split { continue }
         if pending_result(raw) is .Some(outcome) {
+            if outcome.mode == "daily" {
+                daily_archive(dir, raw, outcome)?
+                std.sys.Fs.remove(path)?
+                continue
+            }
             save_result(outcome)?
             if outcome.mode == "ranked" { archive(dir, raw, outcome)? }
             if outcome.status == "split" { std.sys.Fs.rename(path, "$dir/${outcome.room}-$now.split")? }
@@ -319,6 +359,17 @@ priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs, sql.Db
             continue
         }
         if !w.restore(raw, now) { continue }
+        let restored = w.rooms.len() - 1
+        if w.rooms[restored].mode == "daily" {
+            let state = sql"SELECT state FROM daily_runs WHERE game=${w.rooms[restored].game} AND (state='active' OR (state='pending' AND probing=1))".scalar_opt<str>()?
+            let .Some(status) = move state else {
+                let _ = try w.rooms.pop()
+                std.sys.Fs.remove(path)?
+                continue
+            }
+            w.rooms[restored].probing = status == "pending"
+            let _ = sql"UPDATE daily_runs SET issued=1 WHERE issued=0 AND game=${w.rooms[restored].game}".exec()?
+        }
         if recorded(w.rooms[w.rooms.len() - 1].game)? {
             let _ = try w.rooms.pop()
             std.sys.Fs.remove(path)?
@@ -349,7 +400,13 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
     w.wall = std.sys.Clock.wall().ns.to_u64() / SECOND
     signin_prune(w.wall)?
     for folder in ["ranked", "judge", "runs"] { private_dir("$dir/$folder")? }
+    w.daily_version = RULES_VERSION
+    w.daily_wall = w.wall
+    daily_schedule(dir, w.daily_wall, w.daily_version)?
     restore_all(mut w, dir, std.sys.Clock.now())?
+    daily_recover(mut w, std.sys.Clock.now())?
+    daily_prune(dir, w.daily_wall)?
+    daily_probe_finished(mut w, "", std.sys.Clock.now())?
     ready_archives(dir)?
     prune(dir, w.wall)?
     let bind = if any { 0u32 } else { 0x7f00_0001u32 }
@@ -363,6 +420,7 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
     let events: Vec<std.sys.PollEvent> = []
     let texts: Vec<str> = []
     std.sys.Stdio.eprintln("ready port=$port matches=${w.rooms.len()}")
+    settle_out(mut net, mut w, dir, std.sys.Clock.now(), mut st)?
     let due = std.sys.Clock.now() + step
     let greet = std.sys.Clock.now() + HI_NS
     let sweep = greet + 55 * SECOND
@@ -373,6 +431,10 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
         let _ = std.sys.Poll.wait(mut net.poller, mut events, .Some(if due > before { due - before } else { 0 }))?
         let now = std.sys.Clock.now()
         w.wall = std.sys.Clock.wall().ns.to_u64() / SECOND
+        if w.daily_wall != w.wall {
+            w.daily_wall = w.wall
+            daily_schedule(dir, w.daily_wall, w.daily_version)?
+        }
         for e in events {
             let slot = e.token.raw
             if slot == LISTENER {
@@ -411,7 +473,7 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
                         if net.conns[slot].dead || net.conns[slot].shut { break }
                         take(mut net, mut w, slot, text, now, mut st)?
                         // Retire this log before a pipelined rematch can reuse its room code.
-                        if w.results.len() > 0 { settle_out(mut net, mut w, dir, now, mut st)? }
+                        if w.results.len() > 0 || (w.rows.len() > 0 && w.rows[0].text.starts_with("{\"k\":\"kept\"")) { settle_out(mut net, mut w, dir, now, mut st)? }
                     }
                     if net.conns[slot].ws.closing { net.conns[slot].shut = true }
                     settle_out(mut net, mut w, dir, now, mut st)?
@@ -429,17 +491,26 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
             due = if late > 1_000_000_000 { clock + step } else { due + step }
             w.tick(clock, grace)
         }
-        if clock >= judge_at {
+        // Start spool work just after a tick, never just before its deadline.
+        if ticking && clock >= judge_at {
             judge_at = clock + 100_000_000
             // Never let a broken spool or a busy admin connection take down live sockets.
-            pump_judge(dir, w.wall) catch {
+            let game = pump_judge(dir, w.wall, w.daily_wall) catch {
                 _ => {
                     std.sys.Stdio.eprintln("Judge handoff failed; check SQLite and private spool permissions")
                     judge_at = clock + 5 * SECOND
+                    daily_probe_finished(mut w, "", clock)?
+                    ""
                 },
             }
+            if game != "" { daily_probe_finished(mut w, game, clock)? }
         }
-        if clock >= expiry { expiry = clock + 3600 * SECOND; prune(dir, w.wall)? }
+        if clock >= expiry {
+            expiry = clock + 3600 * SECOND
+            prune(dir, w.wall)?
+            daily_prune(dir, w.daily_wall)?
+            daily_probe_finished(mut w, "", clock)?
+        }
         if clock >= sweep {
             sweep = clock + 60 * SECOND
             net.limits.expire(clock)
@@ -492,6 +563,11 @@ pub fn main() fails { std.sys.IoError, std.os.Errno, sql.Error } {
                 let action = arg(2, "")
                 let target = arg(3, "")
                 let now = std.sys.Clock.wall().ns.to_u64() / SECOND
+                if action == "counts" { daily_counts(now)?; return }
+                if action == "daily-remove" {
+                    if !daily_remove(target)? { std.sys.Stdio.eprintln("Expected a daily run: lampblack admin DIR daily-remove GAME_ID"); fail sql.Error.Usage }
+                    return
+                }
                 if action == "jobs" { job_status(target)?; return }
                 if action == "retry" {
                     if !retry_job(dir, target)? { std.sys.Stdio.eprintln("Expected failed job with evidence: lampblack admin DIR retry ID"); fail sql.Error.Usage }

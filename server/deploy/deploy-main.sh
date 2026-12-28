@@ -28,6 +28,10 @@ chmod -R a+rX "$work/site"
 version=$(sed -n 's/^const RULES_VERSION: str = "\([0-9a-z]\{1,64\}\)"$/\1/p' server/tables.blood)
 [[ $version =~ ^[0-9a-z]{1,64}$ ]] || { echo 'Missing or invalid rules version.' >&2; exit 1; }
 systemctl is-enabled --quiet lampblack-judge || { echo 'Install and enable lampblack-judge.service first.' >&2; exit 1; }
+# A resumed daily run must load the same browser rules as its registered judge.
+if [[ -d $web/rules ]]; then cp -a "$web/rules" "$work/site/"; fi
+install -d -m 755 "$work/site/rules/$version"
+install -m 644 js/{sim,ai,match}.js "$work/site/rules/$version/"
 judge="$app/judges/$version/judge"
 inputs=$(git ls-files -s -- server ':!server/deploy' ':!server/README.md' | sha256sum)
 rebuild=false

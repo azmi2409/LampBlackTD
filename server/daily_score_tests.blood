@@ -1,0 +1,90 @@
+namespace lampblack
+
+priv const DAILY_TEST_GAME: str = "0123456789abcdef0123456789abcdef"
+
+priv fn daily_test_archive(source_seed: u64) -> str {
+    let outcome = Outcome { id: DAILY_TEST_GAME, room: "TESTX", version: RULES_VERSION, mode: "daily", waves: 15,
+        winner: 9, status: "done", reason: "normal", start: 86400, end: 86500, tick: 6, seats: [] }
+    let seats = "[{\"name\":\"private-name\",\"on\":true,\"people\":\"kiln\"},{},{},{}]"
+    let kept = "{\"k\":\"kept\",\"id\":\"TESTX\",\"v\":\"$RULES_VERSION\",\"keys\":[\"private-key\"],\"game\":\"$DAILY_TEST_GAME\",\"mode\":\"daily\",\"n\":1,\"waves\":15,\"started\":86400,\"players\":[989898]}\n"
+    let start = "{\"k\":\"start\",\"seed\":42,\"seats\":$seats}\n"
+    let move_row = "{\"k\":\"cmd\",\"p\":0,\"t\":6,\"s\":\"{\\\"k\\\":\\\"mill\\\",\\\"name\\\":\\\"private-command\\\"}\"}\n"
+    let clock = "{\"k\":\"t\",\"t\":3}\n"
+    let end = "{\"k\":\"end\",\"p\":0,\"win\":0,\"h\":\"oldprobe\"}\n{\"k\":\"end\",\"p\":0,\"win\":0,\"h\":\"newprobe\"}\n"
+    daily_archive_text("$kept$start$clock$move_row$end", outcome, DailySource { board: 1, room: "TESTX", version: RULES_VERSION, seed: source_seed, people: "kiln", started: 86400 })
+}
+
+test "daily judge compacts anonymous evidence and rejects mixed boards" {
+    provide { std.sys.Host } {
+        let log = daily_test_archive(42)
+        assert !log.contains("private") && !log.contains("989898") && !log.contains("TESTX") && !log.contains("oldprobe")
+        assert log.contains("newprobe") && log.contains("{\"k\":\"t\",\"t\":6}") && !log.contains("{\"k\":\"t\",\"t\":3}")
+        let text = replay_test_text(log)?
+        let .Some(score) = daily_score(text, false) else { assert false; return }
+        assert score.score == 0 && !score.mismatch && !score.finished
+        assert daily_test_archive(43) == ""
+    }
+}
+
+priv fn daily_test_terminal(winner: i64, own: u64, rival: u64) -> str {
+    let wave_lamps = ""
+    for n in 2..17 {
+        let hp = if n < 4 { 2000u64 } else { 1998u64 }
+        wave_lamps.push("\"$n\":[$hp,2000],")
+    }
+    let checkpoints = wave_lamps[0..wave_lamps.len() - 1]
+    "{\"truncated\":false,\"recorded\":{\"status\":\"abandoned\",\"reason\":\"empty\",\"winner\":null},\"simulation\":{\"winner\":$winner,\"ended\":true,\"wave\":15,\"completed\":15,\"sudden\":true,\"phase\":\"over\",\"final\":{\"h\":\"verified\",\"win\":$winner},\"lamps\":[$own,$rival],\"players\":[{\"leaks\":4}],\"leaks\":[37,55],\"waveLamps\":{$checkpoints}},\"seats\":[{\"p\":0,\"end\":\"wrong\"}]}"
+}
+
+test "daily judge scores verified lamps, own roof leaks and draws" {
+    let text = daily_test_terminal(0, 1600, 700)
+    let .Some(win) = daily_score(text, false) else { assert false; return }
+    assert win.score == 4400 && win.finished && win.won && win.mismatch && win.leaks == 4
+    assert win.lamps == "221222222222222"
+    assert daily_candidate_score(text) == .Some(4400)
+    assert daily_candidate_score(daily_test_terminal(1, 0, 700)) == .Some(2800)
+    assert daily_candidate_score(daily_test_terminal(-1, 0, 0)) == .Some(3500)
+}
+
+test "daily judge prioritizes disputes and rejects a premature finish without reusing an attempt" {
+    provide { std.sys.Host, sql.sqlite.Memory } {
+        migrate()?
+        let player = account_registered("Tester", 0)?.who.id
+        let version = RULES_VERSION
+        let game = DAILY_TEST_GAME
+        let _ = sql"INSERT INTO daily_boards(id,day,version,people,seed,opened) VALUES(1,1,$version,'kiln',42,86400)".exec()?
+        let _ = sql"INSERT INTO daily_runs(game,board,player,room,started,ended,state,probing)
+            VALUES($game,1,$player,'TESTX',86400,86500,'pending',1)".exec()?
+        let _ = sql"INSERT INTO judge_jobs(id,kind,game,rules_version,path,queued_at,ready) VALUES
+            ('candidateTest','candidate','candidateTest',$version,'',1,1),($game,'daily',$game,$version,'',3,1),
+            ('disputeTest','dispute','disputeTest',$version,'',4,1)".exec()?
+        let .Some(first) = claim_job(86500)? else { assert false; return }
+        assert first.kind == "dispute"
+        let _ = sql"UPDATE judge_jobs SET state='done' WHERE id='disputeTest'".exec()?
+        let .Some(daily) = claim_job(86500)? else { assert false; return }
+        assert daily.id == game
+        let text = replay_test_text(daily_test_archive(42))?
+        assert judge_answer(daily, text, 86500, 86500)? == ""
+        assert sql"SELECT state FROM daily_runs WHERE game=$game".scalar<str>()? == "active"
+        assert sql"SELECT ended FROM daily_runs WHERE game=$game".scalar<u64>()? == 0
+        let _ = sql"UPDATE daily_runs SET state='pending',probing=1,ended=86501 WHERE game=$game".exec()?
+        let _ = sql"UPDATE judge_jobs SET state='queued',attempts=0 WHERE id=$game".exec()?
+        let .Some(next) = claim_job(86501)? else { assert false; return }
+        assert next.id == game && next.attempt == daily.attempt + 1
+        assert judge_answer(daily, text, 86501, 86501)? == ""
+        assert sql"SELECT state FROM daily_runs WHERE game=$game".scalar<str>()? == "pending"
+        job_error(next, "child-failed", 86501)?
+        for now in 86502u64..86504u64 {
+            let .Some(job) = claim_job(now)? else { assert false; return }
+            assert job.id == game
+            job_error(job, "child-failed", now)?
+        }
+        assert sql"SELECT state FROM daily_runs WHERE game=$game".scalar<str>()? == "failed"
+        assert sql"SELECT probing FROM daily_runs WHERE game=$game".scalar<u64>()? == 0
+        let .Some(last) = claim_job(86504)? else { assert false; return }
+        assert last.kind == "candidate"
+        let _ = sql"INSERT INTO daily_candidates(board,ordinal,seed,job) VALUES(1,0,42,${last.id})".exec()?
+        job_error(last, "child-failed", 86504)?
+        assert sql"SELECT state FROM judge_jobs WHERE id=${last.id}".scalar<str>()? == "failed"
+    }
+}

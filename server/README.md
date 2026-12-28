@@ -1,14 +1,14 @@
 # Lampblack match server
 
-Written in [Blood](https://github.com/anomalyco/blood) 0.0.23. It opens rooms, seats people, orders their moves, and hands a dropped player's seat to a computer player after 30 seconds. Browsers run live matches. A separate native judge replays disputed matches off the socket loop.
+Written in [Blood](https://github.com/anomalyco/blood) 0.0.23. It opens rooms, seats people and orders their moves. Outside daily play, it hands a dropped player's seat to a computer player after 30 seconds. Browsers run live matches. A separate native judge replays ranked disputes and daily runs off the socket loop.
 
 - `rooms.blood` rooms, seats, moves and restarts, without sockets or files, so the tests can reach all of it.
 - `ws.blood` the server side of one WebSocket connection, which Blood doesn't have yet.
 - `main.blood` the loop that owns every socket, and the logs.
 
-Private rooms need no account. Both Quick queues need a guest or linked account. Keep the data folder private. `lampblack.db` uses Blood's `sql.sqlite` adapter over `bsqlite`, WAL and `synchronous=FULL`. `sql.migrate` records numbered, checksummed migrations. `players` holds case-folded unique names and recovery verifiers. Migration 6 moves existing key hashes into `devices`, one row per device, without changing browser keys. `auth_links` assigns each Better Auth subject to at most one player. `matches` holds one outcome per random match ID, not per reusable room code. `match_players` records sides, seats, players, computer seats and departures. `match_history` joins seats with current names and shows **Deleted player** after deletion.
+Private rooms need no account. Both Quick queues and daily matches need a guest or linked account. Keep the data folder private. `lampblack.db` uses Blood's `sql.sqlite` adapter over `bsqlite`, WAL and `synchronous=FULL`. `sql.migrate` records numbered, checksummed migrations. `players` holds case-folded unique names and recovery verifiers. Migration 6 moves existing key hashes into `devices`, one row per device, without changing browser keys. `auth_links` assigns each Better Auth subject to at most one player. `matches` holds one outcome per random match ID, not per reusable room code. `match_players` records sides, seats, players, computer seats and departures. `match_history` joins seats with current names and shows **Deleted player** after deletion.
 
-A running match has a log with seat verifiers, account IDs or private guest names, and ordered moves. On restart the server upgrades old seat keys in place, resumes active matches and retries any terminal result interrupted before commit. Replaying a committed result cannot replace or duplicate it. It commits a match and all four seat rows together before retiring the log and sending `done`. Outside ranked play, a disagreement stops the match and keeps the log as `*.split`. A draw is `-1`; `NULL` means no agreed winner.
+A running match has a private recovery journal with seat verifiers, account IDs or private guest names, and ordered moves. On restart the server upgrades old seat keys in place, resumes active matches and retries any terminal result interrupted before commit. Replaying a committed result cannot replace or duplicate it. For regular matches it commits a match and all four seat rows together before retiring the journal and sending `done`. A disagreement in a private or unranked match stops the match and keeps the log as `*.split`. A draw is `-1`; `NULL` means no agreed winner.
 
 ### Ranked matches
 
@@ -21,6 +21,20 @@ A player who presses Leave or is disconnected at the end takes a loss regardless
 Keep `DIR/ranked` private (0700). Completed ranked logs there retain the rules version, anonymous start, moves, clock, seat reports and outcome, not credentials or names. Startup and hourly cleanup remove logs older than 90 days unless the dispute is still open. Keep the matching rules revision for review. From the project root run `node tests/replay.js /private/path/ENDED-MATCH_ID.jsonl`. Compare the simulated absolute winner and each seat's wrong, missing or unverifiable reports with the recorded outcome. A forfeit is not a simulated win. The script rejects other rules versions. Never publish logs.
 
 Migration 7 queues each open dispute in `judge_jobs`. One worker checks the archived bytes, launches the matching native judge and returns its answer to the server. Only the server writes SQLite. It settles a proven win or draw through the normal rating rules, including leaver penalties. An intact match that ended before the outcome could be proved is void. Missing, corrupt or mismatched evidence leaves the dispute open. `wrong_reports` records the match and seat for proven wrong reports; join `match_players` to identify the player. Missing and unverifiable reports are not wrong reports. No automatic bans.
+
+### Daily matches
+
+Migration 8 adds boards, runs and anonymous result-card open totals. A board is keyed to a UTC day and rules version. Starting a run commits its account and board to SQLite before sending the match. The database admits one run per account per board and one active daily run per account. A restart can restore the run even if it stopped before the start reply. Midnight changes the current board without moving existing runs. A rule change during the day creates a fresh board, seed and attempt. The prior board appears as **before the update**. Existing runs need both the original browser rules and the matching native judge.
+
+From 23:00 UTC the server draws five random seeds for the next day's Quick match. The judge plays each with a computer in seat 0. The server freezes the seed whose score is closest to 3,500, breaking ties by draw order. If the five trials aren't ready at opening, it uses the first seed without a benchmark. Keep all seeds and candidate evidence private; the chosen seed goes only to a player whose run has started. A completed run can show the benchmark. A day opens even when judging is unavailable.
+
+The disconnected match clock stands still. A cumulative five minutes away ends the run; server downtime doesn't count. The player can authenticate from another tab or device to take back the seat, which never goes to a computer. Leave with confirmation and a 50-minute match clock also terminate play. Daily moves use ranked normalization. Unlike ranked disputes, every daily run is judged. A browser result is provisional, not evidence of the score. The judge's replay wins on a fingerprint mismatch; the mismatch is recorded and shown to the player. Failed jobs stay visible to administrators and off the board. Repeating a judgment does not add a result twice.
+
+Scores use the judge's lamps and completed waves: 1,500 + (2,000 − rival lamp) + own lamp on a win; 1,500 + (2,000 − rival lamp) on a sudden-death loss or a draw; otherwise 100 per completed wave. The board sorts by score, then win, then fewer leaks on the player's own roof. Exact ties share a place. The board closes to new starts at midnight (or supersession) and is final once all its runs have been adjudicated. Only checked, eligible runs appear on it. Guests can link on the same UTC day to take their place. Blocked or deleted accounts are excluded from all daily boards. Daily scores do not affect MMR.
+
+Keep `DIR/runs` private (0700). Daily replay files hold an anonymous start, moves, reports and the final clock for judgment, not names, account IDs or device or seat credentials. Replay logs expire after 30 days. Scores stay with account records. A result card is made on the device; no image is stored on the server. Only a daily total is kept for opens from its link, without account IDs.
+
+**Limits:** The judge proves that a run followed the rules, not who made the moves. It cannot prevent a program from playing or advising, practice on a second account or with a local copy of the game, or friends telling each other what's coming.
 
 ### Changing the rules
 
@@ -52,7 +66,7 @@ install -D -m 755 judge "data/judges/$version/judge"
 nice -n 15 ./worker "$PWD/data" "$PWD/data/judges"
 ```
 
-Without the worker, disputes stay pending. Use the separate systemd service below in production for hard resource limits.
+Without the worker, disputes and daily scores wait for checking and seed picking falls back to the first draw. Use the separate systemd service below in production for hard resource limits.
 
 In another terminal, run `python3 serve.py` in the game's folder and open http://localhost:8000 in two tabs. Never serve the whole checkout: it can contain credentials and player data.
 
@@ -79,6 +93,9 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 | `cleanup`, `ack` | worker only: `publicKey`, `proof`; `ack` also signs and sends the delivered `subject` on the same socket |
 | `queue`, `cancel`, `acceptBots`, `wait` | queue with `v`, `people`, `mode` (`queue` by default or `ranked`), leave, accept a ranked search's computer offer or keep waiting |
 | `leaderboard` | authenticated; at most once every two seconds per connection |
+| `daily` | current board if `n` is omitted or 0, otherwise board `n`; authenticated requests include personal results |
+| `dailyStart`, `dailyResume` | authenticated; include `v` and, for a start, current board `n`; starts are rate-limited |
+| `cardOpen` | count an anonymous visit from a result-card link |
 | `back` | send `room`, `v`, `n` and a challenge proof to receive missed lines; queue seats also authenticate the account; ranked seats include `game` to recover committed results |
 | `sit`, `kin`, `len`, `go`, `out` | change seat, people or length, start, leave |
 | `cmd` | a move; ranked rooms relay only recognized command fields |
@@ -101,10 +118,12 @@ Text in JSON, at most 4,096 bytes and 40 a second for each connection.
 | `done`, `split`, `no` | the match ended, the browsers disagreed, or the answer is no and why |
 | ranked `done` | `match`, `win`, `before`, `after`, `delta`, `played`, `reason` from the committed ledger |
 | `disputed` | `match` and `reason` (`missing` or `mismatch`); no immediate rating change |
+| `daily` | board, date, rules, people, top 100, and personal place or active run when authenticated; no seed |
+| `checking` | daily run `game` on board `n` awaits judgment; poll `daily` no more than once every two seconds |
 
 Sign `lampblack:ACTION:NONCE` as UTF-8 with Ed25519. Public keys and signatures use lowercase hex. The account seed is 256 random bits. The recovery seed is SHA-256 of `lampblack:recovery:` and 20 uppercase Crockford Base32 characters without separators (100 random bits). Only hashes of the hex public keys enter SQLite. A successful recovery invalidates both old credentials and sessions. Seat proofs use HMAC-SHA256 of `lampblack:back:NONCE` keyed by SHA-256 of the original seat token. Legacy running rooms accept old clients during upgrade. Do not log frames or publish the data folder.
 
-The queue groups by rules version. Four connected clients start immediately, otherwise the first pair duels after three seconds. A disconnected queue place waits 30 seconds but cannot be matched. A second tab takes over the same place. In-memory per-address limits per minute: 10 guest registrations, 10 name submissions, 30 private rooms, five recovery attempts and five combined sign-in or link attempts. Only loopback may supply `X-Real-IP`; Caddy replaces it with the peer address. No IPs go into SQLite.
+The queue groups by rules version. Four connected clients start immediately, otherwise the first pair duels after three seconds. A disconnected queue place waits 30 seconds but cannot be matched. A second tab takes over the same place. In-memory per-address limits per minute: 10 guest registrations, 10 name submissions, 30 private rooms, 30 daily starts, 30 card opens, five recovery attempts and five combined sign-in or link attempts. Only loopback may supply `X-Real-IP`; Caddy replaces it with the peer address. No IPs go into SQLite.
 
 ## Tests
 
@@ -139,6 +158,20 @@ node tests/judge-bench.js "$PWD/server/lampblack" "$PWD/server/worker" "$PWD/ser
 
 The benchmark needs GNU `time`. It compares Quick with Node, selects the completed log with the most ticks, then processes 200 Quick disputes while a live ranked room exchanges moves. Check `lateMaxUS`, elapsed time, worker CPU and peak RSS. Use the lower of serial throughput and 540 divided by measured CPU-seconds per job as an hourly ceiling, not a guarantee. Replaying all ranked matches would add `(ranked matches - disputes) × CPU-seconds per job`. The deployment does not do this.
 
+For daily tests use a private directory, the current worker and judge, and the `old` judge above. `daily-build.js` copies the server and builds a **test-only binary** with a file-controlled daily clock, version, absence budget, match limit and interrupted-start pause, a throwaway sign-in key and a higher daily-start allowance for loopback load. Never deploy this binary. The backlog test uses normal 50 ms ticks; let it finish a full Quick match.
+
+```sh
+tmp=$(mktemp -d)
+pin=$(node tests/daily.js keygen "$tmp/signin.pem")
+node tests/daily-build.js "$tmp" "$pin"
+node tests/daily-browser.js
+node tests/daily.js cases "$tmp/daily-test" "$PWD/server/worker" "$PWD/server/judge" "$old/judge" "$tmp/signin.pem"
+node tests/daily.js matrix "$tmp/daily-test" "$PWD/server/worker" "$PWD/server/judge" 300 16
+node tests/daily.js backlog "$tmp/daily-test" "$PWD/server/worker" "$PWD/server/judge" 100
+```
+
+Run `node tests/daily-picks.js /absolute/path/to/judge` off the deployment host to measure seed picking with the current rules. It runs five synthetic Quick trials for each of 100 days per people, with at most two native judges in flight. The fixed experiment stream is only for reproducibility; production draws are private random seeds. The output compares the nearest-to-3,500 pick against the first draw and all candidates, with win rates, sudden deaths, draws, score range, median and mean distance from 3,500. This measures computer play in seat 0, not expected player win rates.
+
 `tests/signin.js` builds a private server copy with throwaway public keys. It copies a disposable Stage 3 database, checks migration, device login, signed tokens, conflicts, recovery and cleanup after restart. For screenshots, with `python3 serve.py`, the local auth server (three test providers enabled), landing fonts installed and a disposable game server on port 8123, run `node tests/browser-signin.js /tmp/lampblack-signin`. It stops before sending any request to Google.
 
 The Linux durability test starts its own isolated server, checks confirmed accounts and results after SIGKILL, and scans logs, SQLite files and non-issuance frames. `interrupted.js` holds the SQLite writer lock during 50 account updates and 50 result saves, kills the process and checks replay, seat counts and integrity after restart. For real browser testing, install Playwright, Google Chrome, Playwright Firefox and `three@0.149.0` locally. Run `node tests/browser-queue.js ws://127.0.0.1:8123/ws` with a separate local server. Screenshots go to a private temporary folder.
@@ -150,6 +183,8 @@ The Linux durability test starts its own isolated server, checks confirmed accou
 Use `lampblack admin DIR ranked-block ID` or `ranked-unblock ID` to change ranked access only. Use `lampblack admin DIR jobs [ID]` to see pending judgments and failures. The service tries a failed job up to three times, then leaves it open. `missing-judge` means the exact rules binary is absent. `invalid-evidence`, `missing-evidence` and `bad-output` require checking the evidence or judge; none changes ratings. For `timeout`, `child-failed`, `worker-crash` or `worker-io`, check `journalctl -u lampblack-judge` and the unit limits before retrying. After fixing the cause, run `lampblack admin DIR retry ID`.
 
 To decide an open dispute yourself, run `lampblack admin DIR settle MATCH_ID 0` for seats 0–1, `1` for seats 2–3, `draw` for a rated draw, or `void` for no rating change. Use the match ID, not the room code. A second settlement is rejected. Settlement changes the database, not the original evidence.
+
+Use `lampblack admin DIR daily-remove GAME_ID` to take one run off its board without erasing the attempt. Inspect daily and candidate jobs with `jobs` above. `lampblack admin DIR counts` prints 30 UTC start dates of distinct accounts, first-time accounts and how many of those return on the next day or within seven days; daily starts, finishes and board entries; ranked, unranked-with-people and unranked-with-computers match counts; and an anonymous daily total of result-card opens. A daily finish means the judge found a completed match; a daily start still counts if the run is unfinished or off the board. Counts exclude private rooms, tutorials and people who only look. Recent cohorts may not have had seven days to return yet.
 
 To score a standalone replay, use `judge PATH` from `/opt/lampblack/judges/VERSION/`. It prints one JSON answer and does not open SQLite. To queue it instead, place the sanitized log in `DIR/runs/ID.jsonl`, owned by the service user (mode 0600), and run `lampblack admin DIR enqueue KIND ID GAME VERSION` with the metadata from the log and a non-dispute kind. `jobs ID` returns the completed answer as JSON text in `answer`; only dispute jobs can change ratings. The worker takes one job at a time, with disputes first among waiting jobs.
 
@@ -172,6 +207,29 @@ Use `rename 42 NewName`, `block 42` or `unblock 42` in place of `jobs` for accou
 Push to `main` or run **Deploy Lampblack** from GitHub Actions on `main`. The workflow runs the Node tests first. The production host fetches that exact revision from GitHub, builds and tests changed Blood sources in isolation, backs up SQLite before replacing the binaries, and checks `/ok`. Web-only changes do not restart the match server. The workflow verifies the public site and `/revision.txt`.
 
 The `production` environment allows only `main`. `LAMPBLACK_DEPLOY_KEY` is a dedicated SSH secret, and `LAMPBLACK_KNOWN_HOSTS` pins the host key. The SSH account can only request deployment of current `main`; it cannot upload files or run shell commands. The root-owned `/opt/lampblack/deploy-main` is installed separately from `server/deploy/deploy-main.sh`. Review and install hook, service, proxy and toolchain changes manually. The workflow does not reinstall the host or change its firewall.
+
+### One-time daily-match deployment on an existing judge host
+
+From a reviewed copy of the approved release, replace the host hook **before** deploying the daily match. Keep a copy of the old hook and take a SQLite snapshot first:
+
+```sh
+sudo /opt/lampblack/sqlite-backup.sh backup
+sudo cp -p /opt/lampblack/deploy-main /opt/lampblack/deploy-main.pre-daily
+sudo install -o root -g root -m 0755 server/deploy/deploy-main.sh /opt/lampblack/deploy-main.next
+sudo mv -T /opt/lampblack/deploy-main.next /opt/lampblack/deploy-main
+```
+
+No Caddy or service change is needed on a working judge host. The new hook publishes `sim.js`, `ai.js` and `match.js` under `/rules/VERSION/` and carries forward the old version directories. Fresh installs through `setup.sh` publish the same paths. Keep these files alongside the native [judge registry](#retain-old-judges). After the approved deployment, verify both services are up and that all three files are served under the deployed rules version:
+
+```sh
+sudo systemctl is-active lampblack.service lampblack-judge.service
+version=$(sed -n 's/^const RULES_VERSION: str = "\([0-9a-z]\{1,64\}\)"$/\1/p' server/tables.blood)
+for file in sim ai match; do
+  curl -fsS "https://play.lampblack.web.id/rules/$version/$file.js" -o /dev/null || exit 1
+done
+```
+
+Run these from the deployed release checkout. If rolling back or moving the site, preserve previously published `/rules/` directories as well as the private judge registry: an in-progress run may still need them.
 
 ### One-time judge cutover on an existing host
 
@@ -222,7 +280,7 @@ The `production` environment allows only `main`. `LAMPBLACK_DEPLOY_KEY` is a ded
 
 ### Retain old judges
 
-The deploy hook installs each release judge once as root-owned `/opt/lampblack/judges/VERSION/judge` and never prunes this registry. Rolling back the match binary does not roll back the registry. Keep each version while any active match, retained evidence, open job, or saved replay still needs it; a deployment date alone is not enough. Ranked logs expire after 90 days except while their dispute is open. Back up the registry separately from the SQLite snapshots. To recover a missing version, build `blood build lampblack.judge.main --release -o judge` from the exact reviewed rules revision in `server/`. Verify `./judge --version` equals the required version, then install and retry:
+The deploy hook installs each release judge once as root-owned `/opt/lampblack/judges/VERSION/judge` and never prunes this registry. Rolling back the match binary does not roll back the registry. Keep each version while any active match, retained evidence, open job, or saved replay still needs it; a deployment date alone is not enough. Ranked logs expire after 90 days except while their dispute is open. Daily logs expire after 30 days. Back up the registry separately from the SQLite snapshots. To recover a missing version, build `blood build lampblack.judge.main --release -o judge` from the exact reviewed rules revision in `server/`. Verify `./judge --version` equals the required version, then install and retry:
 
 ```sh
 sudo install -o root -g root -d -m 0755 "/opt/lampblack/judges/$VERSION"

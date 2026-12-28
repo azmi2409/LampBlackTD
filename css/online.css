@@ -65,3 +65,40 @@
 #online .bot-offer .plain { width: 100%; margin-top: 4px; }
 @media (max-width: 420px) { #online { max-height: calc(100% - 20px - var(--st)); padding-inline: 16px; } #online h2 { margin-top: 4px; } #online .rule { font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { #online button { transition: none; } }
+
+/* Daily board and score use the same soot panels, brass and lamplight as the match. */
+#online:has(#dailyTitle) { padding-left: max(18px, var(--sl)); padding-right: max(18px, var(--sr)); }
+#dailyLive:empty, #dailyShareSay:empty { margin: 0; }
+.daily-intro { margin: 8px 0 14px; } .daily-intro b { color: var(--lit); }
+#dailyStartB, #dailyResumeB, #dailyAccountB { width: 100%; }
+#dailyShareB { margin-bottom: 8px; }
+.daily-result { padding: 12px 14px; border-radius: 6px; box-shadow: var(--rim); background: var(--card); margin-block: 14px; }
+.daily-score { display: flex; gap: 12px; align-items: center; color: var(--lit); }
+.daily-score strong { font: 400 clamp(44px, 12vw, 64px)/1 'Saira Stencil One', Impact, sans-serif; }
+.daily-score span { text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.daily-result dl { margin: 8px 0 12px; }
+.daily-result dl div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-block-end: 1px solid var(--line); }
+.daily-result dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.daily-lamps { display: grid; grid-template-columns: repeat(15, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.daily-lamps li { min-width: 0; height: 19px; border: 1px solid #7f5947; border-radius: 7px 7px 2px 2px; background: var(--tray); }
+.daily-lamps .bright { background: #ffc067; } .daily-lamps .dim { background: #a65430; }
+.daily-status { padding: 10px 12px; border-inline-start: 3px solid var(--lit); background: var(--tray); }
+#online .daily-status #linkB { width: auto; margin: 3px 0; }
+#dailyMainB { margin-bottom: 8px; }
+.daily-select { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-block: 12px; }
+.daily-select select { flex: 1; min-height: 44px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--cream2); color: var(--ink); font: inherit; }
+.daily-select select:focus-visible, .daily-share textarea:focus-visible, #dailyName:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.daily-board { border-block-start: 1px solid var(--line); margin-bottom: 8px; }
+.daily-board h3 { margin: 12px 0 4px; } .daily-board p { margin: 4px 0 8px; }
+.daily-board table :is(th, td):nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+.daily-board tbody th { font-size: inherit; color: var(--ink); }
+.daily-share { padding: 12px; background: var(--tray); border: 1px solid var(--line); border-radius: 6px; margin-block: 10px; }
+.daily-share h3 { margin: 0 0 10px; }
+#dailyImage { display: block; width: min(100%, 245px); height: auto; margin-inline: auto; }
+#online .daily-share label { display: flex; align-items: center; min-height: 44px; gap: 8px; cursor: pointer; }
+#online #dailyName { width: 20px; min-height: 0; height: 20px; margin: 0; accent-color: var(--gold); }
+.daily-share-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px; }
+.daily-share-buttons button { flex: 1; }
+.daily-share textarea { display: block; resize: vertical; width: 100%; border: 1px solid var(--line); border-radius: 4px; padding: 8px; background: var(--cream2); color: var(--ink); font: inherit; user-select: text; -webkit-user-select: text; }
+@media (min-width: 900px) and (min-height: 620px) { #online:has(#dailyTitle) { width: 500px; padding-inline: 26px; } }
+@media (max-width: 420px) { .daily-board :is(th, td) { padding-inline: 4px; } }

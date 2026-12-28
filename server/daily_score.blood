@@ -1,0 +1,86 @@
+namespace lampblack
+
+priv const DAILY_CORE: u64 = 2000
+priv const DAILY_WAVES: u64 = 15
+
+priv struct DailyScore {
+    score: u64, won: bool, leaks: u64, completed: u64, sudden: bool,
+    own: u64, rival: u64, lamps: str, mismatch: bool, finished: bool,
+}
+
+// Native Quick checkpoints describe the previous wave, including wave 15 at key 16.
+priv fn daily_lamp(pair: std.json.DocNode, team: u64) -> u64 {
+    if !pair.is_array() || pair.len() != 2 { return DAILY_CORE + 1 }
+    let .Some(hp) = pair.at(team) else { return DAILY_CORE + 1 }
+    replay_uint(hp, DAILY_CORE, DAILY_CORE + 1)
+}
+
+priv fn daily_score(text: str, candidate: bool) -> Option<DailyScore> {
+    let doc = std.json.Doc.parse(text) catch { std.json.Bad { .. } => return .None }
+    let root = doc.root()
+    let .Some(truncated) = root.get("truncated") else { return .None }
+    if truncated.as_bool() != .Some(false) { return .None }
+    let .Some(recorded) = root.get("recorded") else { return .None }
+    let status = replay_word(recorded, "status")
+    let reason = replay_word(recorded, "reason")
+    let .Some(claimed) = recorded.get("winner") else { return .None }
+    if !claimed.is_null() || !((status == "abandoned" && reason == "empty") || (!candidate && status == "done" && reason == "normal")) { return .None }
+
+    let .Some(sim) = root.get("simulation") else { return .None }
+    let .Some(ended) = sim.get("ended") else { return .None }
+    let .Some(finished) = ended.as_bool() else { return .None }
+    let .Some(sd) = sim.get("sudden") else { return .None }
+    let .Some(sudden) = sd.as_bool() else { return .None }
+    let .Some(result) = sim.get("winner") else { return .None }
+    let .Some(final) = sim.get("final") else { return .None }
+    let winner = replay_winner(sim, "winner")
+    if finished {
+        if winner > 1 || winner != replay_winner(final, "win") || !replay_hash_ok(replay_word(final, "h")) { return .None }
+    } else if candidate || !result.is_null() || !final.is_null() { return .None }
+    let won = finished && winner == 0
+    let completed = replay_num(sim, "completed", DAILY_WAVES, DAILY_WAVES + 1)
+    let wave = replay_num(sim, "wave", DAILY_WAVES, 0)
+    if completed > DAILY_WAVES || wave == 0 || completed != wave - (if sudden { 0 } else { 1 }) { return .None }
+    if sudden && wave != DAILY_WAVES { return .None }
+    let .Some(pair) = sim.get("lamps") else { return .None }
+    let own = daily_lamp(pair, 0)
+    let rival = daily_lamp(pair, 1)
+    if own > DAILY_CORE || rival > DAILY_CORE || (won && own < rival) { return .None }
+    let .Some(players) = sim.get("players") else { return .None }
+    let .Some(player) = players.at(0) else { return .None }
+    let leaks = replay_num(player, "leaks", REPLAY_MAX_INT, REPLAY_MAX_INT + 1)
+    if leaks > REPLAY_MAX_INT { return .None }
+    let .Some(checkpoints) = sim.get("waveLamps") else { return .None }
+    if !checkpoints.is_object() || checkpoints.len() != completed { return .None }
+    let previous = DAILY_CORE
+    let lamps = ""
+    let phase = replay_word(sim, "phase")
+    for n in 1..DAILY_WAVES + 1 {
+        if n > completed {
+            // Only a running battle (or an early loss in it) reached this wave.
+            lamps.push(if n == wave && (phase == "battle" || finished) { if own < previous { "1" } else { "2" } } else { "0" })
+        } else {
+            let .Some(hp) = checkpoints.get("${n + 1}") else { return .None }
+            let next = daily_lamp(hp, 0)
+            if next > previous { return .None }
+            lamps.push(if next == previous { "2" } else { "1" })
+            previous = next
+        }
+    }
+    let .Some(seats) = root.get("seats") else { return .None }
+    if !seats.is_array() || seats.len() != 1 { return .None }
+    let .Some(seat) = seats.at(0) else { return .None }
+    if replay_num(seat, "p", 0, 1) != 0 { return .None }
+    let end = replay_word(seat, "end")
+    if finished {
+        if end != "ok" && end != "wrong" && end != "missing" { return .None }
+    } else if end != "not-reached" && end != "unverified" { return .None }
+    let score = if won { 1500 + DAILY_CORE - rival + own }
+        else if finished && (sudden || winner == -1) { 1500 + DAILY_CORE - rival }
+        else { 100 * completed }
+    .Some(DailyScore { score, won, leaks, completed, sudden, own, rival, lamps: move lamps, mismatch: end == "wrong", finished })
+}
+
+priv fn daily_candidate_score(text: str) -> Option<u64> {
+    if daily_score(text, true) is .Some(result) { .Some(result.score) } else { .None }
+}
