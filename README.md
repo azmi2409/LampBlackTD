@@ -107,7 +107,8 @@ Then open http://localhost:8000. Serve only the game files, not the entire check
 - `js/info.js` unit descriptions. Every number comes from `sim.js`, so change it there and the text follows.
 - `js/ai.js` computer players. They send the same commands as a person.
 - `js/robots.js` the robots: the parts they are built from, their joints and how they walk.
-- `js/figures.js` how the living are made: soft shapes melted into bodies, two bones for every point, and the skeleton that moves them. `js/fighters.js` holds the four peoples, their 24 jobs and the three hired creatures.
+- `sculpt/` the bodies of the living, written in Blood: soft shapes melted together, with folds, cuts and paint. `sculpt/build.sh` turns them into `js/sculpt.js`.
+- `js/figures.js` how the living are put together: those bodies, two bones for every point, and the skeleton that moves them. `js/fighters.js` holds the four peoples, their 24 jobs and the three hired creatures.
 - `js/models.js` (the oil pump), `js/world.js`, `js/view.js` drawing. They read the state and never change it.
 - `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
 - `js/wet.js` the weather: shallow water, rain, splashes, oil and blood. It reads the match and never changes it.
@@ -132,7 +133,7 @@ One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion dark
 - **Planar reflection:** the scene is drawn once more from below the roofs (`Mirror`), and the puddles, the pools and the canal look into it. The smoke high up is torn so there is something to see in them from above.
 - **Caustics:** two drifting copies of a net of light, bright where they agree, on the canal floor and in the deeper puddles.
 - **Robots:** bevelled plates, pistons, hoses and lenses, made of chipped paint, bare steel, polished rods or rubber (`robot` in `surface.js`). Legs bend at real knees and are driven by the ground covered, so feet stay where they are put down (`RIG` in `robots.js`).
-- **Fighters:** each body is modelled from soft shapes that melt together, then cut into a mesh when the game starts (`Clay` in `figures.js`), with shade baked into its folds. The arms are placed so both hands hold the tool, and stay on it through every blow. Skin, cloth, leather, metal, glass, wax and wood each take light their own way (`living` in `surface.js`).
+- **Fighters:** each body is modelled in `sculpt/` from soft shapes that melt together. [Bloodshot](https://github.com/anomalyco/bloodshot)'s mesher cuts the surface ahead of time, shade and wear are baked into its folds, and points are thinned out where it is calm. After a change there, run `sculpt/build.sh` (it needs Clang 16 or newer and fetches Blood and Bloodshot itself) and commit `js/sculpt.js`. The arms are placed so both hands hold the tool, and stay on it through every blow. Skin, cloth, leather, metal, glass, wax and wood each take light their own way (`living` in `surface.js`).
 - **Ground:** each people has its own tiles, road and litter (`GROUND` in `world.js`): brick, mossy pavers, steel plates or old flagstones.
 - **Shallow water:** a stream crosses every road and a few pools lie between the tiles (`POOLS` in `wet.js`). One small depth map tells the shader where the water is and the feet when to splash. It is only for looks: nobody walks slower.
 - **Rain and spills:** the graphics chip moves every raindrop. Robots leak oil, fighters bleed in their people's color, and the rain washes the stains away after the fight.
@@ -153,9 +154,11 @@ The music of a match is in a third file, `sounds/lampblack-music-calm-and-battle
 
 ### Boss scenes
 
-Each boss has a short scene made from the game's own figures, camera and light (`js/reel.js`), about 7 seconds in three shots. Watch them from the start page: **See their fighters**, then **Robots**, then a boss. A tap, Skip, Esc, Space or Enter ends one. They don't play during a match, because a match can't wait for one player.
+Each boss has two short scenes made from the game's own figures, camera and light (`js/reel.js`): one as it arrives (`SCENES`), and one as it falls (`FALLS`). A falling robot breaks into the real parts it was built from (`wreck` in `robots.js`).
 
-Their sound is one file, `sounds/lampblack-boss-scenes.mp3`, made with ElevenLabs and mixed to fit the pictures. `FILMS` in `audio.js` says where each scene starts. If the file isn't there, the scenes use sounds from the match.
+In a match the first plays as the boss wave opens: about 7 seconds the first time you meet a boss, 3 seconds after that. The second plays as the next build starts, 5 to 6 seconds, if you beat the boss on your roof. The match goes on underneath, with the build clock in view, and a tap, Skip, Esc, Space or Enter ends the scene at once. The help sheet has a switch for them, and the tutorial has none. From the start page, open **See their fighters**, then **Robots**, then a boss to watch either one. With reduced motion, a still picture takes their place.
+
+The arrivals' sound is one file, `sounds/lampblack-boss-scenes.mp3`, made with ElevenLabs and mixed to fit the pictures. `FILMS` in `audio.js` says where each scene starts. If the file isn't there, they use sounds from the match, as the falls do.
 
 Sound is on by default. Browsers keep a page silent until someone presses something, so the loading screen ends on one button, and that press starts the sound. The screen shows how much has really arrived. Once the game is ready it waits at most six seconds for the sounds, and a missing file never holds it back.
 
@@ -199,6 +202,7 @@ node tests/balance.js 8 normal normal
 
 - `tests/rules.js` the rules, exact replay, and packing a match's state.
 - `tests/info.js` measures reach, damage, timing, skills and aggro in real fights and compares them with the descriptions.
+- `tests/sculpt.js` checks that every sculpted body is there and closed.
 - `tests/sounds.js` plays every effect through a stand-in for the browser's audio, with and without the sound files.
 - `tests/app.js` checks that the icons and the manifest are there and the right size, and plays the service worker through new versions, lost connections and half-finished downloads.
 - `tests/aggro.js` checks that melee fighters hold their ground without standing idle.

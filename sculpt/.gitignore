@@ -1,0 +1,5 @@
+.sculpt
+.bloodshot/
+.blood/
+src/bloodshot/
+*.lock

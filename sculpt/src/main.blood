@@ -1,0 +1,22 @@
+/// Bakes every body into js/sculpt.js. Run through build.sh.
+namespace bloodshot
+
+pub fn main() fails { std.sys.IoError, std.Malformed, Error } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let groups: Vec<Vec<Clay>> = [
+            kiln(), kiln_arms(), kiln_hands(), glass(), glass_arms(), glass_hands(), night(), night_arms(), night_hands()
+            due(), due_arms(), due_hands(), bat(), hog(), rat()
+        ]
+        let out = "/* Made by sculpt/build.sh, do not edit. Each body: points, triangles, packed data (see unpack in figures.js). */\nglobalThis.Sculpted = {"
+        for g in 0..groups.len() {
+            for i in 0..groups[g].len() {
+                let c = cast(groups[g], i)?
+                std.sys.Stdio.eprintln("${c.name}: ${c.points} points, ${c.tris} triangles")
+                out.push("\n\"${c.name}\": [${c.points}, ${c.tris}, \"${base64(c.data)?}\"],")
+            }
+        }
+        out.push("\n};\n")
+        std.sys.write_text(args[0], out)?
+    }
+}

@@ -1,7 +1,7 @@
 // Plays a whole match and draws it: every number the graphics card gets must be a real one, and every kind of robot, raider and fighter must show its body, not only its shadow.
 // node seen.js W H people [last wave to draw]
 const ROOT=require('path').join(__dirname,'../..');
-const {make}=require('./shot.js');const G=ROOT+'/js/';require(G+'sim.js');require(G+'ai.js');for(const f of['surface','light','models','robots','figures','fighters','world','wet','reel','view'])require(G+f+'.js');
+const {make}=require('./shot.js');const G=ROOT+'/js/';require(G+'sim.js');require(G+'ai.js');for(const f of['surface','light','models','robots','sculpt','figures','fighters','world','wet','reel','view'])require(G+f+'.js');
 const [W,H,who]=[+process.argv[2]||390,+process.argv[3]||780,process.argv[4]||'kiln'],upto=+process.argv[5]||25;
 const o=make(W,H),v=new View(o.canvas,{context:o.gl});v.resize(W,H,{x:0,y:62,w:W,h:H*.62},1);v.focus('mine',true);
 const S=Sim.solo(42,'easy',who);v.world.dress(S.players.map(p=>p.people));for(const p of S.players)p.ai='hard';

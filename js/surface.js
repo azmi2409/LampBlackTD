@@ -195,7 +195,7 @@
             mat3 im = mat3(instanceMatrix); ex = im * ex; ey = im * ey;
           #endif
           vRx = normalMatrix * ex; vRy = normalMatrix * ey; vGl.w = abs((modelMatrix * instanceMatrix * vec4(rigP, 1.)).z + 26.) - 15.; // how far out of the tollgate`)
-        .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec4(aK.w, iAnim.w, aMt.x, 0.);');
+        .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec4(aK.w * (1. + .94 * min(0., iAnim.w)), max(0., iAnim.w), aMt.x, 0.); vColor.rgb *= 1. + .8 * aK.w * min(0., iAnim.w);'); // below 0 its lights go out
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGl; varying vec3 vRx, vRy; float sM;' + PARS + PBR)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal), no = vec3(dot(n0, rx), dot(n0, ry), dot(n0, rz)); vec2 q = facet(no);
@@ -216,7 +216,7 @@
           outgoingLight = mix(outgoingLight, dG * (1.15 + hot * 1.1), vGl.x); outgoingLight = mix(outgoingLight * (1. + vGl.y * .3), vec3(1.,.97,.9), vGl.y * .07); // a hit lights the metal up without hiding it
           outgoingLight = mix(vec3(.09,.02,.02), outgoingLight, smoothstep(-.7, .5, vGl.w)); // they come out of the dark behind the tollgate\n#include <output_fragment>`);
     };
-    return m;
+    m.customProgramCacheKey = () => 'robot' + rigKey(RIG); return m;
   }
 
   // The living: skin that light sinks into, woven cloth, leather, worn metal, glass, wax and wood, one class for each point (aM.x, plus .4 on cut edges).
@@ -236,7 +236,7 @@
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal), no = normalize(vNo); vec2 q = facet(no); float near = smoothstep(1.7, .9, vViewPosition.z);
           float kind = floor(vM.x + .05), cut = step(.2, vM.x - kind), skin = step(kind, .5), cloth = step(abs(kind - 1.), .5), hide = step(abs(kind - 2.), .5), metal = step(abs(kind - 3.), .5), glass = step(abs(kind - 4.), .5), wax = step(abs(kind - 5.), .5), wood = step(5.5, kind);
-          vec4 h = texture2D(tHide, q * 2.6), g = texture2D(tGrit, q * 1.7), fine = texture2D(tGrit, q * 5.3 + .13), st = texture2D(tStreak, mix(q.yx, q, wood) * vec2(3.1, 1.5)); vec2 th = q * 330.;
+          vec4 h = texture2D(tHide, q * 4.6), g = texture2D(tGrit, q * 1.7), fine = texture2D(tGrit, q * 5.3 + .13), st = texture2D(tStreak, mix(q.yx, q, wood) * vec2(3.1, 1.5)); vec2 th = q * 330.;
           float weave = (sin(th.x) * sin(th.y)) * near * cloth, low = smoothstep(.34, .0, vPo.y), dirt = clamp(low * smoothstep(.75, .3, g.a) * .6 + smoothstep(.5, .3, g.a) * .22 * (cloth + hide + wood), 0., .8) * (1. - glass) * (1. - vM.y);
           float chip = metal * smoothstep(0., .04, g.a * .45 + fine.a * .55 - mix(.78, .56, cut));
           diffuseColor.rgb *= mix(1., .95 + (h.a - .5) * (skin * .22 + hide * .7 + cloth * .10 + wax * .2 + wood * .3) + (g.a - .5) * .34 * cloth + (st.a - .5) * (metal * .35 + wood * .9) + (fine.a - .5) * .16 + weave * .07, 1. - vM.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.60,.58,.56), chip * .7);

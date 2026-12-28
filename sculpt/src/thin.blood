@@ -1,0 +1,174 @@
+/// Takes points away where the surface is calm, so that folds, faces and painted edges keep theirs.
+namespace bloodshot
+
+/// The squared distance to a set of planes, as Garland and Heckbert add them up.
+@derive(Copy)
+priv struct Planes {
+    xx: f32 = 0.0, xy: f32 = 0.0, xz: f32 = 0.0, yy: f32 = 0.0, yz: f32 = 0.0, zz: f32 = 0.0
+    x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0, w: f32 = 0.0
+}
+
+priv fn Planes.add(a: Planes, b: Planes) -> Planes {
+    Planes {
+        xx: a.xx + b.xx, xy: a.xy + b.xy, xz: a.xz + b.xz, yy: a.yy + b.yy, yz: a.yz + b.yz, zz: a.zz + b.zz
+        x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w
+    }
+}
+priv fn Planes.off(q: Planes, p: V3) -> f32 {
+    q.xx * p.x * p.x + 2.0 * q.xy * p.x * p.y + 2.0 * q.xz * p.x * p.z + q.yy * p.y * p.y + 2.0 * q.yz * p.y * p.z
+        + q.zz * p.z * p.z + 2.0 * (q.x * p.x + q.y * p.y + q.z * p.z) + q.w
+}
+
+priv fn normal(a: V3, b: V3, c: V3) -> V3 { b.sub(a).cross(c.sub(a)) }
+
+priv struct Around { start: Vec<u32>, tris: Vec<u32> }
+
+priv fn around(n: u64, idx: [u32]) -> Around {
+    let start = Vec.filled<u32>(n + 1, 0u32)
+    for i in 0..idx.len() { start[idx[i].to_u64() + 1] = start[idx[i].to_u64() + 1] + 1u32 }
+    for i in 0..n { start[i + 1] = start[i + 1] + start[i] }
+    let fill = start.clone()
+    let tris = Vec.filled<u32>(idx.len(), 0u32)
+    for i in 0..idx.len() {
+        let v = idx[i].to_u64()
+        tris[fill[v].to_u64()] = (i / 3).to_u32()
+        fill[v] = fill[v] + 1u32
+    }
+    Around { start: move start, tris: move tris }
+}
+
+/// Folds points into a neighbor until `goal` triangles are left. `color` says where a painted edge must stay.
+pub fn thin(pos: [V3], color: [V3], idx: Vec<u32>, goal: u64) -> Vec<u32> {
+    let n = pos.len()
+    let left = idx.clone()
+    let sums = Vec.filled<Planes>(n, Planes {})
+    for t in 0..(left.len() / 3) {
+        let p = pos[left[t * 3].to_u64()]
+        let m = normal(p, pos[left[t * 3 + 1].to_u64()], pos[left[t * 3 + 2].to_u64()]).unit()
+        let d = 0.0 - m.dot(p)
+        let q = Planes {
+            xx: m.x * m.x, xy: m.x * m.y, xz: m.x * m.z, yy: m.y * m.y, yz: m.y * m.z, zz: m.z * m.z
+            x: m.x * d, y: m.y * d, z: m.z * d, w: d * d
+        }
+        for k in 0..3 {
+            let v = left[t * 3 + k].to_u64()
+            sums[v] = sums[v].add(q)
+        }
+    }
+    let limit: f32 = 0.00000002
+    for _pass in 0..60 {
+        if left.len() / 3 <= goal { break }
+        let ring = around(n, left)
+        let busy = Vec.filled<bool>(n, false)
+        let into = Vec.filled<u32>(n, 0u32)
+        for i in 0..n { into[i] = i.to_u32() }
+        let gone: u64 = 0
+        for u in 0..n {
+            let from = ring.start[u].to_u64()
+            let to = ring.start[u + 1].to_u64()
+            if busy[u] || from == to { continue }
+            let best = limit
+            let pick = u
+            for i in from..to {
+                let t = ring.tris[i].to_u64() * 3
+                for k in 0..3 {
+                    let v = left[t + k].to_u64()
+                    if v == u || busy[v] { continue }
+                    let far = pos[u].distance_sq(pos[v])
+                    let cost = sums[u].off(pos[v]) + far * (0.4 * color[u].distance_sq(color[v]) + 0.0006 * far)
+                    if cost < best && fits(pos, left, ring, u, v) {
+                        best = cost
+                        pick = v
+                    }
+                }
+            }
+            if pick != u {
+                into[u] = pick.to_u32()
+                sums[pick] = sums[pick].add(sums[u])
+                for i in from..to {
+                    let t = ring.tris[i].to_u64() * 3
+                    for k in 0..3 { busy[left[t + k].to_u64()] = true }
+                }
+                gone += 2
+                if left.len() / 3 - gone <= goal { break }
+            }
+        }
+        let next = Vec.with_capacity<u32>(left.len())
+        for t in 0..(left.len() / 3) {
+            let a = into[left[t * 3].to_u64()]
+            let b = into[left[t * 3 + 1].to_u64()]
+            let c = into[left[t * 3 + 2].to_u64()]
+            if a != b && b != c && a != c {
+                next.push(a)
+                next.push(b)
+                next.push(c)
+            }
+        }
+        left = move next
+        if gone * 40 < left.len() / 3 { limit = limit * 1.7 }
+    }
+    left
+}
+
+/// Whether `u` can move onto `v` without a triangle turning over or two parts of the surface being pinched together.
+priv fn fits(pos: [V3], idx: [u32], ring: Around, u: u64, v: u64) -> bool {
+    let shared: u64 = 0
+    let from = ring.start[u].to_u64()
+    let to = ring.start[u + 1].to_u64()
+    for i in from..to {
+        let t = ring.tris[i].to_u64() * 3
+        let p: [u64; 3] = [idx[t].to_u64(), idx[t + 1].to_u64(), idx[t + 2].to_u64()]
+        if p[0] == v || p[1] == v || p[2] == v {
+            shared += 1
+            continue
+        }
+        let old = normal(pos[p[0]], pos[p[1]], pos[p[2]])
+        let new = normal(pos[if p[0] == u { v } else { p[0] }], pos[if p[1] == u { v } else { p[1] }], pos[if p[2] == u { v } else { p[2] }])
+        if old.dot(new) < 0.35 * old.length() * new.length() || new.length() < 0.000001 { return false }
+    }
+    if shared != 2 { return false }
+    // Neighbors that both know, besides the two across the shared edge, would be pinched.
+    let common: u64 = 0
+    for i in from..to {
+        let t = ring.tris[i].to_u64() * 3
+        for k in 0..3 {
+            if idx[t + k].to_u64() == u {
+                let w = idx[t + (k + 1) % 3].to_u64()
+                if w != v && touches(idx, ring, w, v) { common += 1 }
+            }
+        }
+    }
+    common == 2
+}
+
+priv fn touches(idx: [u32], ring: Around, a: u64, b: u64) -> bool {
+    for i in ring.start[a].to_u64()..ring.start[a + 1].to_u64() {
+        let t = ring.tris[i].to_u64() * 3
+        if idx[t].to_u64() == b || idx[t + 1].to_u64() == b || idx[t + 2].to_u64() == b { return true }
+    }
+    false
+}
+
+test "thin keeps a ball closed and round" {
+    let c = clay("ball", 0.03, 0.03)
+    c.orb(v3(0.0, 0.0, 0.0), 0.3)
+    let grid = SdfGrid { min: v3(-0.36, -0.36, -0.36), max: v3(0.36, 0.36, 0.36), nx: 24u32, ny: 24u32, nz: 24u32, lipschitz: 3.0, mesher: .SurfaceNets }
+    let m = sdf_mesh_field(c, grid)?.mesh
+    let plain = Vec.filled<V3>(m.positions.len(), v3(0.5, 0.5, 0.5))
+    let goal = m.indices.len() / 12
+    let few = thin(m.positions, plain, m.indices.clone(), goal)
+    assert few.len() / 3 <= goal + 2
+    let ring = around(m.positions.len(), few)
+    for t in 0..(few.len() / 3) {
+        for k in 0..3 {
+            let a = few[t * 3 + k].to_u64()
+            let b = few[t * 3 + (k + 1) % 3].to_u64()
+            let both: u64 = 0
+            for i in ring.start[a].to_u64()..ring.start[a + 1].to_u64() {
+                let q = ring.tris[i].to_u64() * 3
+                if few[q].to_u64() == b || few[q + 1].to_u64() == b || few[q + 2].to_u64() == b { both += 1 }
+            }
+            assert both == 2
+        }
+    }
+}
