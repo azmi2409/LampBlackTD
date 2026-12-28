@@ -45,11 +45,24 @@ for (const path of [1, 2]) {
 }
 for (const path of [1, 2]) {
   const { S, f, foe } = lab('night', 'burst', path), t = foe(); step(S, 30);
-  assert.equal(t.hp, t.max, 'Siren never attacks'); assert.equal(S.shots.length, 0);
+  assert(t.hp < t.max, 'Siren Crank hits'); assert(f.fy < 0, 'Siren Crank faces its target');
 }
 for (const path of [1, 2]) {
   const { S, f, foe } = lab('night', 'breaker', path), t = foe(); t.plate = 1e5; step(S);
   assert(Math.abs(t.max - t.hp - f.dmg) < 1e-6, 'Drill Hand ignores plate');
   if (path === 1) assert(t.plate < 1e5, 'stripping path lowers plate for allies');
+}
+// Every fighter of every people hurts a robot beside it, and answers one that shoots it from farther away than its own reach.
+for (const people of Object.keys(Sim.PEOPLES)) for (const type of Object.keys(Sim.FIGHTERS)) for (const path of Sim.PEOPLES[people].jobs.includes(type) ? [0, 1, 2] : [0]) {
+  const who = `${Sim.PEOPLES[people].units[type]}${path ? ' path ' + path : ''}`;
+  { const { S, f, foe } = lab(people, type, path), t = foe(); step(S, 60); assert(t.hp < t.max, who + ' never hits'); }
+  if (!Sim.FIGHTERS[type].shot) continue;
+  const { S, f, foe } = lab(people, type, path), t = foe(f.x, f.y - Sim.reach(f) - f.r - 1.5); f.call = t.id; f.callT = S.battleT + 9; step(S, 120);
+  assert(t.hp < t.max, who + ' does not answer a robot that outranges it');
+}
+{ // Reach and strength: a Siren Crank hits flyers and whole clusters, for its own share of a Burster's damage.
+  const { S, f, foe } = lab('night', 'burst'), t = foe(), beside = foe(f.x + 1), flyer = foe(f.x, f.y - 1.3, 'eye'); f.cdT = 0; step(S, 6);
+  assert(Math.abs(t.max - t.hp - Sim.fighterStats('burst', 'night', 1).dmg) < 1e-6, 'one full hit'); assert(beside.hp < beside.max && flyer.hp < flyer.max, 'Siren ring hits the cluster and flyers');
+  assert(Math.abs(f.dmg - Sim.FIGHTERS.burst.dmg * Sim.PEOPLES.night.dmg * Sim.PEOPLES.night.aura.hit) < 1e-6, 'share of Burster damage');
 }
 console.log('precision and formation ok');

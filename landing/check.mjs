@@ -34,7 +34,7 @@ for (const [id, people] of Object.entries(sim.PEOPLES)) {
     assert(article.includes(name));
     assert.equal(article.match(/<th scope="row">/g).length, sim.CFG.LEVEL.length);
     for (const path of sim.PATHS[id]?.[job] ?? []) assert(article.includes(path.name));
-    if (people.aura && job === 'burst') assert(!article.includes('<th>Hit</th>'));
+    if (people.aura && job === 'burst') assert(article.includes('<th>Hit</th>'));
   }
 }
 for (const [i, wave] of sim.WAVES.entries()) {

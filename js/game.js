@@ -181,7 +181,7 @@ window.startLampblack = ready => {
     if (f && tab === 'fight') {
       const up = Sim.upCost(f), L = f.lvl;
       const v = Info.fighter(f.type, p.people, L, f.path), nx = L < CFG.LEVEL.length && Info.fighter(f.type, p.people, L + 1, f.path), paths = Sim.PATHS[p.people]?.[f.type], needsPath = paths && !f.path && L >= 2;
-      const stat = (k, now, then) => `<div><dt>${k}</dt><dd>${now}${then && then !== now ? ` <ins>${then}</ins>` : ''}</dd></div>`, power = q => q.shield ? ['Shields', q.shield] : q.heal ? ['Heals', q.heal] : [q.kind === 'Support' ? 'Pulse' : 'Damage', q.dmg];
+      const stat = (k, now, then) => `<div><dt>${k}</dt><dd>${now}${then && then !== now ? ` <ins>${then}</ins>` : ''}</dd></div>`, power = q => q.shield ? ['Shields', q.shield] : q.heal ? ['Heals', q.heal] : ['Damage', q.dmg];
       const stats = `<dl class="stats">${stat('Health', v.hp, nx && nx.hp)}${stat(power(v)[0], power(v)[1], nx && power(nx)[1])}${stat('Every', v.every)}${stat(`${v.kind}, reach`, v.reach.replace(/ tiles?/, ''))}</dl>`;
       box.className = 'pick'; box.innerHTML = `<div class="one">${pic(p.people + '_' + f.type, 168)}<div><h2>${PEOPLES[p.people].units[f.type]} <span class="pips" role="img" aria-label="level ${L} of ${CFG.LEVEL.length}">${CFG.LEVEL.map((_, i) => `<i class="${i < L ? 'on' : ''}"></i>`).join('')}</span></h2><p class="who">${d_(f.type)}${f.path ? ', ' + paths[f.path - 1].name : ''} ${[].concat(f.element || []).map(badge).join(' ')}</p>${stats}</div></div>
         <p class="skill">${L === 1 ? `Level 3 adds a skill. ${v.skill}` : L === 2 ? `Next: ${v.skill}` : v.skill}</p>
@@ -211,7 +211,7 @@ window.startLampblack = ready => {
     paintAll(box); refresh(); steady(box);
   }
   const d_ = k => FIGHTERS[k].job;
-  const numbers = v => v.kind === 'Support' ? `${v.hp} health. Crew aura; never attacks.` : `${v.hp} health, ${v.shield ? `shields ${v.shield}` : v.heal ? `heals ${v.heal}` : `${v.dmg} damage`} every ${v.every}.${v.hits === 'Ground only' ? ' No flyers.' : ''}`;
+  const numbers = v => `${v.hp} health, ${v.shield ? `shields ${v.shield}` : v.heal ? `heals ${v.heal}` : `${v.dmg} damage`} every ${v.every}.${v.hits === 'Ground only' ? ' No flyers.' : ''}`;
   const hint = () => { const v = Info.fighter(type, S.players[ME].people, 1); return `<b>${v.kind}</b>, reach ${v.reach}. ${numbers(v)}`; };
   const brief = v => `<b>${v.kind}</b>, reach ${v.reach}, aggro ${v.aggro}. <br>${numbers(v)}`;
   let sentLast = 'bat';
@@ -359,7 +359,7 @@ window.startLampblack = ready => {
       <li><b>Front to back:</b> ${unit('guard')} near the gate, ${unit('blade')} and ${unit('breaker')} behind, then ${unit('gun')}, ${unit('burst')} and ${unit('mender')}.</li>
       <li><b>Paths:</b> special fighters choose one permanent path at level 3, included in the upgrade price.</li>
       <li><b>Holding ground:</b> melee fighters notice robots within ${Info.fighter('guard', S.players[ME].people, 1).aggro} of their tile, the wide ring on the board. The small ring is how far they can hit.</li>
-      <li><b>Flyers:</b> ${Info.cantFly(S.players[ME].people)} can't reach them. Siren Cranks support allies instead of attacking.</li>
+      <li><b>Flyers:</b> ${Info.cantFly(S.players[ME].people)} can't reach them.</li>
       <li><b>Plate:</b> it takes the same amount off every hit, so a few heavy hits beat many small ones.</li>
       <li><b>Neighbors:</b> fighters side by side attack ${Info.pct(CFG.MESH * (PEOPLES[S.players[ME].people].crew || 1))} faster for each ${PEOPLES[S.players[ME].people].crew ? 'living neighbor' : 'neighbor at wave start'}.</li>
       <li><b>Selling:</b> full price in the wave you bought it, ${Info.pct(CFG.SELL)} later.</li>

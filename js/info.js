@@ -19,7 +19,7 @@
     if (w.rage) out.push(`Heavy fighters gain ${pct(w.rage)} damage per hit taken, up to ${pct(w.rageMax)} each wave. Ground fire, hammer slams and shields. Only ${pct(w.flyers)} damage to flyers.`);
     if (w.helper) out.push('Swarm the roof with cheap fighters. Toll Ringers raise temporary helpers; Wax Nurses trade health for revivals. Beware boss sweeps.');
     if (w.precision) out.push(`Full-health fighters deal ${pct(w.precision)} more damage. Ranged fighters reach ${tiles(w.reach)} farther. Fragile when the front breaks.`);
-    if (w.crew) out.push(`Neighbor speed bonus is multiplied by ${w.crew}, and falls as neighbors die. Siren Cranks speed nearby crew; Drill Hands ignore plate. Ordinary alone.`);
+    if (w.crew) out.push(`Neighbor speed bonus is multiplied by ${w.crew}, and falls as neighbors die. Siren Cranks attack and speed up nearby crew; Drill Hands ignore plate. Ordinary alone.`);
     out.push(`${w.home}: ${w.jobs.map(k => w.units[k]).join(' and ')}.`);
     return out.join(' ');
   }
@@ -52,11 +52,11 @@
     if (nurse && d.heal) how += ` Spends ${pct(nurse.cost)} of her max health to revive a nearby ally at ${pct(nurse.hp)} health once per ally per wave. In sudden death she only heals living allies.`;
     if (who.beam && d.second) { how = `A precision beam hits every robot in its line, within ${tiles(who.beam.width)} of the beam. Beyond the first target it deals ${pct(who.beam.secondary)} damage.`; }
     if (who.reflect && d.lure) how += ` Returns ${pct(choice?.reflect || who.reflect)} of each hit to its attacker.`;
-    if (who.aura && d.splash) { how = `Never attacks. Speeds attacks of allies within ${tiles(choice?.rad || who.aura.rad)} by ${pct(choice?.haste || who.aura.haste)}. Offensive elements pulse onto a nearby foe; Leaf also heals crew and Rock wards crew. Leaf regenerates itself and Rock reduces its incoming damage.`; skill = 'Keeps its crew aura instead of the normal attack skill.'; }
+    if (who.aura && d.splash) how += ` Hits for ${pct(who.aura.hit)} of the usual Burster damage, but speeds up the attacks of every ally within ${tiles(choice?.rad || who.aura.rad)} by ${pct(choice?.haste || who.aura.haste)}. Leaf also heals that crew and Rock wards it.`;
     if (who.pierce && d.stun) how += ' Ignores plate.';
     if (path && Sim.PATHS[people]?.[type]) how += ` ${Sim.PATHS[people][type][path - 1].name}: ${Sim.PATHS[people][type][path - 1].desc}`;
     return {
-      name: `${PEOPLES[people].units[type]} (${d.job})`, job: d.job, kind: who.aura && d.splash ? 'Support' : d.shot ? 'Ranged' : 'Melee', reach: tiles(Sim.reach({ type, people, lvl, path })), aggro: tiles(who.aura && d.splash ? Sim.reach({ type, people, path }) : Math.max(Sim.aggroOf(d, true), d.shot ? Sim.reach({ type, people, path }) + d.r : 0)), stands: !d.shot, hits: d.air ? 'Ground and flyers' : 'Ground only',
+      name: `${PEOPLES[people].units[type]} (${d.job})`, job: d.job, kind: d.shot ? 'Ranged' : 'Melee', reach: tiles(Sim.reach({ type, people, lvl, path })), aggro: tiles(Math.max(Sim.aggroOf(d, true), d.shot ? Sim.reach({ type, people, path }) + d.r : 0)), stands: !d.shot, hits: d.air ? 'Ground and flyers' : 'Ground only',
       hp: v.hp, dmg: n0(v.dmg), heal: d.heal && !who.shield ? n0(v.heal) : null, shield: d.heal && who.shield ? n0(v.heal * who.shield) : null, every: sec(d.cd / v.haste), plate: n1(v.plate), how, skill, hasSkill: lvl >= 3
     };
   }

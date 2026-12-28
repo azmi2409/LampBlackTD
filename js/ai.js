@@ -59,7 +59,7 @@
       if (path?.bossDamage && bosses) force *= 1 + (path.bossDamage - 1) * Math.min(1, bosses * 0.4);
       if (f.people && d.role === 'back') force *= Math.sqrt(Sim.reach(f) / d.range);
       const match = force * Sim.matchup(elements, opponent);
-      const hit = who.aura && f.type === 'burst' ? 0 : Math.max(d.dmg * (who.dmg || 1) * m * 0.25, d.dmg * (who.dmg || 1) * m - plate) / d.cd * match;
+      const dmg = d.dmg * (who.dmg || 1) * m * (who.aura && f.type === 'burst' ? who.aura.hit : 1), hit = Math.max(dmg * 0.25, dmg - plate) / d.cd * match;
       hp += staying * d.hp * (f.type === 'guard' && who.guardHp || who.hp || 1) * m * (d.role === 'back' ? 0.45 : 1) * (1 + d.plate * 0.04) / (d.role === 'front' ? 1 + Math.max(0, tanks++ - 3) * 0.16 : 1);
       const out = hit * (d.splash ? group : 1) * (d.air ? 1 - air * (1 - (who.flyers || 1)) : 1 - air);
       if (d.role === 'back') far += out; else near += out / (1 + Math.max(0, melee++ - 4) * 0.13); // the front line gets crowded
