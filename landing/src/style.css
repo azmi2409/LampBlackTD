@@ -59,8 +59,12 @@ li { display: flex; align-items: center; gap: 9px; }
 li::before { content: ''; width: 6px; height: 6px; flex: none; background: var(--us); transform: rotate(45deg); }
 .guide-link { display: inline-flex; align-items: center; font-weight: 700; color: var(--lit); min-height: 44px; margin-top: 12px; text-decoration: underline; text-underline-offset: .24em; }
 .guide-link:hover { color: var(--ink); }
-.handbook { position: absolute; top: 20px; right: 24px; margin: 0; color: var(--ink); font-size: 16px; text-decoration: none; padding: 0 18px; background: var(--panel); box-shadow: var(--edge); border-radius: 7px; }
-.handbook:hover { color: var(--lit); }
+.handbook { display: flex; position: absolute; top: 20px; right: 24px; background: var(--night); font-size: 16px; font-weight: 700; }
+.handbook a { display: grid; align-items: center; min-height: 44px; padding: 0 clamp(9px, 1.5vw, 18px); }
+.handbook a:hover, .policies a { color: var(--lit); }
+@media (min-width: 761px) { body > footer { padding-right: max(90px, 6vw); } }
+.policies a { display: inline-block; font-size: 16px; text-decoration: underline; text-underline-offset: .2em; }
+.policies a:hover { color: var(--ink); }
 .chapter.right { justify-items: end; }
 .sheet { width: min(43vw, 540px); border-radius: 8px; padding: clamp(26px, 3.2vw, 50px); background: var(--panel); box-shadow: var(--edge); font-size: clamp(18px, 1.4vw, 21px); }
 .sheet h2 { font-size: clamp(44px, 4.8vw, 78px); max-width: none; }

@@ -19,7 +19,9 @@ for (const [, url] of read('/sitemap.xml').matchAll(/<loc>(.*?)<\/loc>/g)) {
 }
 for (const [path, html] of pages) {
   for (const [, href] of html.matchAll(/<a\s[^>]*?href="([^"]+)"/g)) {
-    if (href === play) continue;
+    if ([play, 'https://azmi.web.id/', 'mailto:azmimuwahid@gmail.com', 'https://policies.google.com/privacy', 'https://myaccount.google.com/connections'].includes(href)) continue;
+    if (/^https:\/\/github\.com\/azmi2409\/LampBlackTD(?:\/issues(?:\/new)?)?$/.test(href)) continue;
+    if (href === '/game/three-license.txt' || href === '/react-bits-license.txt') { assert(read(href).includes('Copyright')); continue; }
     const { pathname, hash, origin } = new URL(href, site + path);
     assert.equal(origin, site);
     assert(pages.has(pathname), `${path} links to missing page ${href}`);

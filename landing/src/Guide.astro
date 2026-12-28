@@ -1,5 +1,6 @@
 ---
 import Head from './Head.astro';
+import Footer from './Footer.astro';
 import '@fontsource/barlow/latin-500.css';
 import '@fontsource/barlow/latin-700.css';
 import '@fontsource/saira-stencil-one/latin-400.css';
@@ -17,6 +18,6 @@ const chapters = [ ['Basics', '/guide/'], ['Fighters', '/guide/fighters/'], ['El
     </header>
     <nav aria-label="Game guide">{chapters.map(([name, path]) => <a href={path} aria-current={Astro.url.pathname === path ? 'page' : undefined}>{name}</a>)}</nav>
     <main><h1>{title}</h1><slot /></main>
-    <footer><a href="#top">Back to top</a><a href="/">Lampblack home</a></footer>
+    <Footer />
   </body>
 </html>

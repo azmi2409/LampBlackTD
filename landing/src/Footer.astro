@@ -1,0 +1,21 @@
+---
+const links = [
+  ['Game guide', '/guide/'], ['About', '/about/'], ['Support', '/support/'],
+  ['Privacy', '/privacy/'], ['Terms', '/terms/'], ['GitHub', 'https://github.com/azmi2409/LampBlackTD'],
+];
+---
+<footer>
+  <a class="home" href="/" aria-label="Lampblack home"><img src="/game/lantern.svg" alt="" width="28" height="33" />Lampblack</a>
+  <div role="navigation" aria-label="Project and policies">
+    {links.map(([name, url]) => <a href={url} aria-current={Astro.url.pathname === url ? 'page' : undefined}>{name}</a>)}
+  </div>
+  <a href="#top">Back to top</a>
+</footer>
+<style>
+  footer, footer div, footer a { display: flex; align-items: center; flex-wrap: wrap; gap: 0 1.1rem; }
+  footer { position: relative; justify-content: space-between; background: var(--night); padding: 2rem clamp(1rem, 4vw, 4rem); font: 700 1rem/1.4 Barlow, sans-serif; }
+  footer a { min-height: 44px; color: var(--lit); text-decoration: none; }
+  footer a:is(:hover, [aria-current]) { text-decoration: underline; text-underline-offset: .25em; color: var(--ink); }
+  .home { gap: .5rem; color: var(--ink); font: 400 1.5rem 'Saira Stencil One', sans-serif; }
+  @media (max-width: 860px) { footer div { order: 1; width: 100%; margin-top: .75rem; } }
+</style>
