@@ -24,6 +24,10 @@ const files = ['js/sim.js', 'css/style.css', 'sounds/a.mp3'].map(f => base + f).
   const s = w.stores.get('lampblack-' + A); ok('keeps the page, the files, the library and the fonts, and nothing from elsewhere', s && [base, ...files.slice(0, 5), 'https://fonts.gstatic.com/one.woff2'].every(f => s.has(f)) && !s.has(files[5]));
   w.asked.length = 0; ok('same version: the page and its files come from the device', await w.get('/', 'p2', true) === base + ' a' && await w.get('/js/sim.js', 'p2') === base + 'js/sim.js a' && w.asked.length === 1);
   w.up = false; ok('offline: also with a room link', await w.get('/?room=ABCDE', 'p3', true) === base + ' a' && await w.get('/js/sim.js', 'p3') === base + 'js/sim.js a' && await w.get('/revision.txt?page', 'p3') === A);
+  const auth = 'https://auth.lampblack.web.id/providers';
+  ok('offline cache never answers OAuth returns or auth requests', await w.get('/?signin=return', 'auth', true) === undefined && await w.get('/index.html?signin=error', 'auth', true) === undefined && await w.get(auth, 'auth') === undefined);
+  w.up = true; await w.keep(A, [auth, base + '?signin=return']);
+  ok('sign-in stays outside the offline download', !w.asked.includes(auth) && !w.asked.includes(base + '?signin=return'));
   w.up = true; w.rev = B; ok('a new version: page and files come from the server', await w.get('/', 'p4', true) === base + ' b' && await w.get('/js/sim.js', 'p4') === base + 'js/sim.js b');
   w.up = false; ok('and it never falls back to an old file', await w.get('/js/sim.js', 'p4').then(() => false, () => true)); w.up = true;
   w.broken = base + 'js/sim.js'; await w.keep(B, files); ok('a half-finished download is dropped, the old version stays', w.names() === 'lampblack-' + A);

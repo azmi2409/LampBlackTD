@@ -49,6 +49,12 @@
 #over .ranked-acts button:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
 #online #recoveryCode { display: block; padding: 18px 12px; border: 2px solid var(--lit); border-radius: 6px; background: var(--tray); font: 700 clamp(15px, 4vw, 20px)/1.5 ui-monospace, monospace; text-align: center; letter-spacing: .02em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 #recoverForm { margin-top: 20px; }
+#online .services { display: grid; gap: 8px; margin: 16px 0; }
+#online .services button { min-height: 50px; font-size: 17px; background: var(--card); box-shadow: var(--rim); }
+#online .services button:enabled:hover { box-shadow: var(--ring); }
+#online :is(#guestB, #linkB, #deleteB, #accountB.link) { width: 100%; }
+#online #accountB.link { min-height: 44px; margin-top: 6px; }
+#online #deleteB { color: var(--blue); background: none; }
 #recoverCode { font-size: 15px !important; font-family: ui-monospace, monospace !important; }
 #online .danger { background: var(--cream2); color: #ff8a78; width: 100%; }
 #online .waiting-clock { display: flex; align-items: baseline; gap: 14px; border-block: 1px solid var(--line); padding: 20px 0; margin: 16px 0; }

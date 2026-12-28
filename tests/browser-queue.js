@@ -82,13 +82,13 @@ async function main() {
       // Prevent accidental external requests instead of relying on page content to stay local.
       await context.route('**/*', route => {
         const u = new URL(route.request().url());
-        if (u.pathname.endsWith('/three@0.149.0/build/three.min.js')) return route.fulfill({ path: path.join(ROOT, 'node_modules/three/build/three.min.js'), contentType: 'text/javascript' });
+        if (u.pathname.endsWith('/three@0.149.0/build/three.min.js')) return route.fulfill({ path: path.join(path.dirname(require.resolve('three')), 'three.min.js'), contentType: 'text/javascript' });
         return ['127.0.0.1', 'localhost'].includes(u.hostname) ? route.continue() : route.abort();
       });
       await page.goto(origin); await page.locator('#enter').waitFor();
       if (await page.locator('#fail').isVisible()) throw Error(`${q.tag}: ${await page.locator('#fail').innerText()}`);
       await page.locator('#enter').click(); await page.locator('#load').waitFor({ state: 'hidden' });
-      await page.locator('#play').click(); await screen(q, 'register', ['#myName', '#registerB']);
+      await page.locator('#play').click(); await page.locator('#guestB').click(); await screen(q, 'register', ['#myName', '#registerB']);
       if (registration) await Q.wait(Math.max(0, registration + 6500 - Date.now())); registration = Date.now();
       await page.locator('#myName').fill(`B${process.pid.toString(36)}${crew.length}`); await page.locator('#registerB').click();
       await page.locator('#credentialsDoneB').waitFor(); assert(q.recovery, 'One-time recovery must be issued');
@@ -159,7 +159,7 @@ async function main() {
       await page.locator('#recoverCode').fill(original); await page.locator('#recoverB').click();
       await page.locator('#credentialsDoneB').waitFor(); assert(q.recovery !== original, 'Recovery must rotate credentials');
       await page.locator('#credentialsDoneB').click(); await page.locator('#accountB').click(); await page.locator('#deleteB').click();
-      await screen(q, 'delete', ['#deleteConfirmB']); await page.locator('#deleteConfirmB').click(); await page.locator('#registerB').waitFor();
+      await screen(q, 'delete', ['#deleteConfirmB']); await page.locator('#deleteConfirmB').click(); await page.locator('#guestB').waitFor();
       assert(await page.evaluate(() => !localStorage.getItem('lampblack-account')), 'Deletion must clear local credentials');
     }
     assert.equal(errors.length, 0, errors[0]);

@@ -100,7 +100,8 @@ async function changedClients(server, secrets, wires) {
       assert(rival.net.send({ k: 'build', type: 'gun', c: 2, r: 2 }).ok, 'Rival still playing after forged end');
       await R.until(() => {
         const m = rival.net.match;
-        while (m.behind > 0 && !m.S.players[m.seat].stats.built) m.step();
+        while (m.behind > 0 && m.S.phase !== 'over' && !m.S.players[m.seat].stats.built) m.step();
+        assert(m.S.players[m.seat].stats.built || m.S.phase !== 'over', 'Match ended before the honest build arrived');
         return m.S.players[m.seat].stats.built;
       }, 'Early end stopped the honest rival from playing');
       dispute = 'missing';
@@ -110,7 +111,8 @@ async function changedClients(server, secrets, wires) {
       await R.until(() => {
         for (const p of clients) {
           const m = p.net.match;
-          while (m.behind > 0 && !p.prints.size) m.step();
+          while (m.behind > 0 && m.S.phase !== 'over' && !p.prints.size) m.step();
+          assert(p.prints.size || m.S.phase !== 'over', 'Match ended without a wave fingerprint');
           if (m.S.phase === 'build' && !p.prints.size && !m.S.players[m.seat].ready && m.pending.length === 0) assert(p.net.send({ k: 'ready' }).ok);
         }
         return q.prints.size && honest.prints.size;

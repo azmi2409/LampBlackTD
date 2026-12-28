@@ -77,6 +77,26 @@ test "a move gets a time ahead, and everyone gets the same line" {
     assert line.t == 10 + LEAD && line.p == 2 && line.k == "cmd"
 }
 
+test "deletion scrubs room cards and replayed starts without touching moves" {
+    let w = World.new()
+    assert w.handle(1, In { name: "OldName", ..ask("new") }, S, dice(1).view_of(), Identity { id: 42, name: "OldName" }, "")
+    let room = w.rooms[0].id.clone()
+    assert w.hear(2, In { room: room.clone(), ..ask("join") }, S, dice(2).view_of())
+    assert w.hear(1, ask("go"), S, dice(3).view_of())
+    assert w.hear(2, In { s: "{}", ..ask("cmd") }, S, dice(4).view_of())
+    let command = w.rooms[0].lines[1].clone()
+    let hash = w.rooms[0].seats[2].key.clone()
+    w.lost(2, 2 * S)
+    w.out.clear()
+    forget_room_names(mut w, 42)
+    let card = std.json.decode<Card>(w.out[0].text)?
+    assert card.on && card.seats[0].name == "Deleted player" && card.seats[2].name == "Dina"
+    w.out.clear()
+    rejoin(mut w, 3, room, hash, 0, 3 * S)
+    let frames = text_for(w, 3)
+    assert !frames.contains("OldName") && frames.contains("Deleted player") && frames.contains(command)
+}
+
 test "after half a minute a computer player sits in, and the player gets the seat back with what was missed" {
     let w = playing()
     let id = w.rooms[0].id.clone()

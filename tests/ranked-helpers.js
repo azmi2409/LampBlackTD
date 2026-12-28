@@ -12,7 +12,8 @@ function seedAccounts(server, count, secrets) {
   const db = new DatabaseSync(dbFile(server));
   try {
     assert.equal(db.prepare('SELECT count(*) AS n FROM players').get().n, 0, 'Seed only into an empty local server');
-    const add = db.prepare('INSERT INTO players(name,name_folded,key_hash,created_at,last_seen) VALUES(?,?,?,?,?) RETURNING id');
+    const add = db.prepare('INSERT INTO players(name,name_folded,created_at,last_seen) VALUES(?,?,?,?) RETURNING id');
+    const device = db.prepare('INSERT INTO devices(player_id,key_hash) VALUES(?,?)');
     const now = Math.floor(Date.now() / 1000), accounts = [];
     db.exec('BEGIN IMMEDIATE');
     for (let i = 0; i < count; i++) {
@@ -20,7 +21,8 @@ function seedAccounts(server, count, secrets) {
       const key = privateKey.export({ format: 'der', type: 'pkcs8' }).subarray(-32).toString('hex');
       const pub = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
       const hash = createHash('sha256').update(pub).digest('hex'), name = `Rank${i.toString(36).padStart(5, '0')}`;
-      const { id } = add.get(name, name.toLowerCase(), hash, now, now);
+      const { id } = add.get(name, name.toLowerCase(), now, now);
+      device.run(id, hash);
       secrets.add(key); accounts.push({ id, key, name });
     }
     db.exec('COMMIT'); return accounts;

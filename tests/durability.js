@@ -17,7 +17,7 @@ async function main() {
   const checkAccounts = () => dbRead(db => {
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok', 'SQLite integrity after SIGKILL');
     for (const account of accounts) {
-      const row = db.prepare('SELECT id,name,blocked,deleted_at,key_hash,recovery_hash FROM players WHERE id=?').get(account.id);
+      const row = db.prepare('SELECT id,name,blocked,deleted_at,devices.key_hash,recovery_hash FROM players JOIN devices ON player_id=id WHERE id=?').get(account.id);
       assert(row, 'Acknowledged account missing after crash'); assert.equal(row.name, account.name); assert.equal(row.blocked, 0); assert.equal(row.deleted_at, null);
       assert(row.key_hash && row.recovery_hash, 'Credential verifiers missing after crash');
     }

@@ -2,14 +2,14 @@ namespace lampblack
 
 @derive(sql.Row)
 pub struct Identity { pub id: u64 = 0, pub name: str = "", pub key_hash: str = "" }
-pub struct AccountReply { pub who: Identity, pub text: str, pub revoke: bool = false }
+pub struct AccountReply { pub who: Identity, pub text: str, pub revoke: bool = false, retry_name: bool = false }
 
 @derive(sql.Row)
 priv struct AccountRow { id: u64, blocked: bool }
 priv struct AccountKeys { key: str, recovery: str, key_hash: str, recovery_hash: str }
 
-priv fn account_no(current: Identity, why: str) -> AccountReply {
-    AccountReply { who: Identity { id: current.id, name: current.name.clone(), key_hash: current.key_hash.clone() }, text: "{\"k\":\"no\",\"why\":\"$why\"}" }
+priv fn account_no(current: Identity, why: str, retry_name: bool = false) -> AccountReply {
+    AccountReply { who: current.clone(), text: "{\"k\":\"no\",\"why\":\"$why\"}", retry_name }
 }
 
 // Names have 3–16 Unicode letters/numbers, underscores or hyphens. Store native simple
@@ -47,12 +47,14 @@ priv fn account_proof(msg: In, nonce: str) -> bool {
     if !account_hex(nonce, 32) || !account_hex(msg.publicKey, 32) || !account_hex(msg.proof, 64) { return false }
     let signature: [u8; 64] = [0u8; 64]
     for i in 0u64..64u64 { signature[i] = account_nibble(msg.proof.byte(i * 2)) * 16 + account_nibble(msg.proof.byte(i * 2 + 1)) }
-    let message = "lampblack:${msg.k}:$nonce"
+    let message = if msg.k == "ack" { "lampblack:ack:$nonce:${msg.subject}" } else { "lampblack:${msg.k}:$nonce" }
     std.crypto.ed25519_verify_bytes(account_seed(msg.publicKey), std.bytes.of_str(message), signature) is .Valid
+}
+priv fn device_hash(seed: [u8]) -> str requires seed.len() == 32 {
+    sha_text(hex_bytes(std.crypto.ed25519_public_slice(seed)))
 }
 priv fn account_keys(dice: [u8]) -> AccountKeys requires dice.len() == 52 {
     let key = hex_bytes(dice[0..32])
-    let public_key = std.crypto.ed25519_public_slice(dice[0..32])
     let recovery = ""
     let normalized = ""
     let alphabet = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -64,21 +66,30 @@ priv fn account_keys(dice: [u8]) -> AccountKeys requires dice.len() == 52 {
     }
     let recovery_seed = sha_text("lampblack:recovery:$normalized")
     let recovery_public = std.crypto.ed25519_public(account_seed(recovery_seed))
-    AccountKeys { key: move key, recovery: move recovery, key_hash: sha_text(hex_bytes(public_key)), recovery_hash: sha_text(hex_bytes(recovery_public)) }
+    AccountKeys { key: move key, recovery: move recovery, key_hash: device_hash(dice[0..32]), recovery_hash: sha_text(hex_bytes(recovery_public)) }
 }
-priv fn account_credentials(who: Identity, keys: AccountKeys, revoke: bool) -> AccountReply {
-    AccountReply { who: Identity { id: who.id, name: who.name.clone(), key_hash: who.key_hash.clone() }, text: "{\"k\":\"credentials\",\"id\":${who.id},\"name\":\"${who.name}\",\"key\":\"${keys.key}\",\"recovery\":\"${keys.recovery}\"}", revoke }
+priv fn account_credentials(who: Identity, key: str, recovery: str, revoke: bool) -> AccountReply {
+    let extra = if recovery == "" { "" } else { ",\"recovery\":\"$recovery\"" }
+    AccountReply { who: who.clone(), text: "{\"k\":\"credentials\",\"id\":${who.id},\"name\":\"${who.name}\",\"key\":\"$key\"$extra}", revoke }
+}
+
+priv fn account_create(name: str, subject: str, current: Identity, dice: [u8], at: u64) -> AccountReply needs { sql.Db } fails { sql.Error } {
+    let .Some(folded) = account_name(name) else { return account_no(current, "name", subject != "") }
+    if dice.len() != 52 { return account_no(current, "invalid") }
+    let keys = account_keys(dice)
+    let who = sql.tx_write(|mut tx: sql.Tx| -> Option<Identity> {
+        if tx.scalar<i64>(sql"SELECT count(*) FROM devices WHERE key_hash=${keys.key_hash}")? != 0 { return .None }
+        let .Some(identity) = tx.returning_opt<Identity>(sql"INSERT INTO players(name,name_folded,recovery_hash,created_at,last_seen) VALUES($name,$folded,${keys.recovery_hash},$at,$at) ON CONFLICT DO NOTHING RETURNING id,name,${keys.key_hash} AS key_hash")? else { return .None }
+        let _ = tx.exec(sql"INSERT INTO devices VALUES(${keys.key_hash},${identity.id})")?
+        if subject != "" { let _ = tx.exec(sql"INSERT INTO auth_links VALUES($subject,${identity.id})")? }
+        .Some(move identity)
+    })?
+    let .Some(identity) = move who else { return account_no(current, "taken", subject != "") }
+    account_credentials(identity, keys.key, keys.recovery, false)
 }
 
 pub fn account(msg: In, nonce: str, current: Identity, dice: [u8], at: u64) -> AccountReply needs { sql.Db } fails { sql.Error } {
-    if msg.k == "register" {
-        let .Some(folded) = account_name(msg.name) else { return account_no(current, "name") }
-        if dice.len() != 52 { return account_no(current, "invalid") }
-        let keys = account_keys(dice)
-        let who = sql"INSERT INTO players(name,name_folded,key_hash,recovery_hash,created_at,last_seen) VALUES(${msg.name},$folded,${keys.key_hash},${keys.recovery_hash},$at,$at) ON CONFLICT DO NOTHING RETURNING id,name,key_hash".returning_opt<Identity>()?
-        let .Some(identity) = move who else { return account_no(current, "taken") }
-        return account_credentials(identity, keys, false)
-    }
+    if msg.k == "register" { return account_create(msg.name, "", current, dice, at)? }
     if msg.k != "auth" && msg.k != "recover" && msg.k != "delete" { return account_no(current, "invalid") }
     if msg.k != "recover" && (msg.id == 0 || msg.id > 9_007_199_254_740_991u64) { return account_no(current, "invalid") }
     if msg.k == "delete" && current.id != msg.id { return account_no(current, "invalid") }
@@ -90,21 +101,27 @@ pub fn account(msg: In, nonce: str, current: Identity, dice: [u8], at: u64) -> A
         if row.blocked { return account_no(current, "blocked") }
         if dice.len() != 52 { return account_no(current, "invalid") }
         let keys = account_keys(dice)
-        // Guard with the old recovery hash: only one caller can consume these credentials.
-        let changed = sql"UPDATE OR IGNORE players SET key_hash=${keys.key_hash},recovery_hash=${keys.recovery_hash},last_seen=$at WHERE id=${row.id} AND recovery_hash=$hash AND key_hash<>${keys.key_hash} AND recovery_hash<>${keys.recovery_hash} AND blocked=0 AND deleted_at IS NULL RETURNING id,name,key_hash".returning_opt<Identity>()?
+        let changed = sql.tx_write(|mut tx: sql.Tx| -> Option<Identity> {
+            // Only one caller can consume the old recovery hash. Keep social links, revoke every device.
+            let .Some(identity) = tx.returning_opt<Identity>(sql"UPDATE OR IGNORE players SET recovery_hash=${keys.recovery_hash},last_seen=$at WHERE id=${row.id} AND recovery_hash=$hash AND recovery_hash<>${keys.recovery_hash} AND blocked=0 AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM devices WHERE key_hash=${keys.key_hash}) RETURNING id,name,${keys.key_hash} AS key_hash")? else { return .None }
+            let _ = tx.exec(sql"DELETE FROM devices WHERE player_id=${row.id}")?
+            let _ = tx.exec(sql"INSERT INTO devices VALUES(${keys.key_hash},${row.id})")?
+            .Some(move identity)
+        })?
         let .Some(who) = move changed else { return account_no(current, "invalid") }
-        return account_credentials(who, keys, true)
+        return account_credentials(who, keys.key, keys.recovery, true)
     }
     if msg.k == "delete" && current.key_hash != hash { return account_no(current, "invalid") }
-    let found = sql"SELECT id,blocked FROM players WHERE id=${msg.id} AND key_hash=$hash AND deleted_at IS NULL".query_opt<AccountRow>()?
+    let found = sql"SELECT p.id,p.blocked FROM players p JOIN devices d ON d.player_id=p.id WHERE p.id=${msg.id} AND d.key_hash=$hash AND p.deleted_at IS NULL".query_opt<AccountRow>()?
     let .Some(row) = move found else { return account_no(current, "invalid") }
     if row.blocked { return account_no(current, "blocked") }
     if msg.k == "delete" {
-        let changed = sql"UPDATE players SET name=NULL,name_folded=NULL,key_hash=NULL,recovery_hash=NULL,deleted_at=$at WHERE id=${msg.id} AND key_hash=$hash AND blocked=0 AND deleted_at IS NULL".exec()?
+        // Migration 6's trigger forgets devices and links and queues their subjects in this statement.
+        let changed = sql"UPDATE players SET name=NULL,name_folded=NULL,recovery_hash=NULL,deleted_at=$at WHERE id=${msg.id} AND blocked=0 AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM devices WHERE player_id=players.id AND key_hash=$hash)".exec()?
         if changed != 1 { return account_no(current, "invalid") }
-        return AccountReply { who: Identity { id: current.id, name: current.name.clone(), key_hash: current.key_hash.clone() }, text: "{\"k\":\"deleted\"}", revoke: true }
+        return AccountReply { who: current.clone(), text: "{\"k\":\"deleted\"}", revoke: true }
     }
-    let changed = sql"UPDATE players SET last_seen=$at WHERE id=${msg.id} AND key_hash=$hash AND blocked=0 AND deleted_at IS NULL RETURNING id,name,key_hash".returning_opt<Identity>()?
+    let changed = sql"UPDATE players SET last_seen=$at WHERE id=${msg.id} AND blocked=0 AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM devices WHERE player_id=players.id AND key_hash=$hash) RETURNING id,name,$hash AS key_hash".returning_opt<Identity>()?
     let .Some(who) = move changed else { return account_no(current, "invalid") }
     AccountReply { text: "{\"k\":\"account\",\"id\":${who.id},\"name\":\"${who.name}\"}", who: move who }
 }
