@@ -76,7 +76,7 @@ First lamp out loses. If both go out together, fewer sudden-death leaks wins, th
 | --- | --- | --- |
 | **Kiln Union**, orcs | Foundry workers with furnaces on their backs | **Strength up close.** Guards, Blades and Breakers hit 25% harder, everyone has 36% more health, and rage adds to it. They cost 26% more and are weak against flyers. Quick matches pay them 9% more per wave. |
 | **Vitrine**, elves | Glassmakers dressed in what is left of the windows | **Speed.** They move and attack 25% faster, hit 14% harder and dodge every fifth hit. 18% less health (Guards 5%), and they cost 12% more. Piercing beams, reflected hits. |
-| **Night Shift**, humans | Tram crews and medics nobody has paid in years | **Gunpowder and machines.** Pumps cost 25% less, and shots reach one tile farther. 18% less health. Double neighbor speed bonus, lost as neighbors fall. Siren Cranks attack and speed up nearby allies. Drills ignore plate. |
+| **Night Shift**, humans | Tram crews and medics nobody has paid in years | **Gunpowder and machines.** Pumps cost 20% less, and shots reach one tile farther. 20% less health. Double neighbor speed bonus, lost as neighbors fall. Siren Cranks attack and speed up nearby allies. Drills ignore plate. |
 | **The Overdue**, undead | The dead who still owed money, and quit | **They get up again.** Each fighter rises once per regular wave at 20% health, and costs 23% less. 25% less health, and nobody rises in sudden death. Quick matches pay them 4% more per wave. Nearby kills raise helpers; Nurses spend health to revive allies. |
 
 Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.

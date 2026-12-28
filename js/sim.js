@@ -79,7 +79,7 @@
     glass: { name: 'Vitrine', kin: 'Elves', jobs: ['gun', 'guard'], hp: 0.82, guardHp: 0.95, swift: 1.25, dodge: 5, cost: 1.12, dmg: 1.14,
       kit: { guard: 'Water', blade: 'Air', gun: 'Leaf', burst: 'Fire', mender: 'Thunder', breaker: 'Rock' }, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
       units: { guard: 'Pane Bearer', blade: 'Shard Dancer', gun: 'Lens Shot', burst: 'Bowl Singer', mender: 'Stem Grafter', breaker: 'Long Cutter' } },
-    night: { name: 'Night Shift', kin: 'Humans', jobs: ['burst', 'breaker'], hp: 0.82, reach: 1.3, mill: 0.75, crew: 2,
+    night: { name: 'Night Shift', kin: 'Humans', jobs: ['burst', 'breaker'], hp: 0.8, reach: 1.3, mill: 0.8, crew: 2,
       kit: { guard: 'Leaf', blade: 'Air', gun: 'Fire', burst: 'Thunder', mender: 'Water', breaker: 'Rock' }, aura: { rad: 4.9, haste: 0.40, hit: 0.7 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
       units: { guard: 'Door Warden', blade: 'Track Runner', gun: 'Flare Gunner', burst: 'Siren Crank', mender: 'Shift Medic', breaker: 'Drill Hand' } },
     due: { name: 'The Overdue', kin: 'Undead', jobs: ['burst', 'mender'], cost: 0.77, hp: 0.75, dmg: 1.02, quick: 1.04,
