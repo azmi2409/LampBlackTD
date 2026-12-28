@@ -1,0 +1,72 @@
+---
+import Head from './Head.astro';
+import Footer from './Footer.astro';
+import '@fontsource/barlow/latin-500.css';
+import '@fontsource/barlow/latin-700.css';
+import '@fontsource/saira-stencil-one/latin-400.css';
+interface Props { title: string; description: string; scene: 'lamp' | 'roofs' | 'city' | 'fight'; updated?: string }
+const { title, description, scene, updated } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head><Head title={`${title} | Lampblack`} description={description} /></head>
+  <body id="top">
+    <header>
+      <a class="brand" href="/"><img src="/game/lantern.svg" width="30" height="35" alt="" />Lampblack</a>
+      <a href="/guide/">Guide</a>
+      <a class="play" href="https://play.lampblack.web.id/">Play now</a>
+    </header>
+    <main>
+      <picture>
+        <source media="(max-width: 850px)" srcset={`/images/${scene}.webp`} />
+        <img src={`/images/${scene}-tall.webp`} alt="" />
+      </picture>
+      <article>
+        <h1>{title}</h1>
+        {updated && <p class="date">Last updated <time datetime={updated}>{new Date(updated).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' })}</time></p>}
+        <slot />
+      </article>
+    </main>
+    <Footer />
+  </body>
+</html>
+<style>
+  * { box-sizing: border-box; }
+  html { background: var(--night); scroll-padding-top: 2rem; }
+  body { margin: 0; font: 500 18px/1.55 Barlow, sans-serif; color: var(--ink); }
+  header, .brand { display: flex; align-items: center; gap: clamp(.75rem, 3vw, 2rem); }
+  header { padding: 1rem clamp(1rem, 4vw, 4rem); }
+  header a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+  .brand, h1, article :global(h2) { font: 400 clamp(2.6rem, 4.5vw, 4.5rem)/1.02 'Saira Stencil One', sans-serif; letter-spacing: -.03em; text-wrap: balance; }
+  .brand { gap: .45rem; color: var(--ink); font-size: clamp(1.25rem, 3vw, 2rem); margin-right: auto; }
+  .play { background: var(--lit); color: var(--night); padding: .5rem 1rem; }
+  .play:hover { background: var(--ink); color: var(--night); }
+  a, article :global(a) { color: var(--lit); text-underline-offset: .2em; font-weight: 700; }
+  a:hover, article :global(a:hover) { color: var(--ink); }
+  body :global(:focus-visible) { outline: 3px solid var(--us); outline-offset: 4px; }
+  main { display: grid; grid-template-columns: 43% 1fr; background: var(--cream); }
+  picture { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+  picture img { width: 100%; height: 100%; object-fit: cover; }
+  article { padding: clamp(2rem, 5vw, 6rem); max-width: 72ch; overflow-wrap: anywhere; }
+  h1 { margin: 0 0 1.4rem; }
+  article :global(h2) { font-size: clamp(1.8rem, 2.4vw, 2.5rem); margin: 1.6em 0 .5em; }
+  article :global(p) { margin: .75em 0; }
+  article :global(ol) { padding-left: 1.3em; }
+  article :global(li) { margin-block: .5em; }
+  .date { color: var(--soft); font-size: 1rem; }
+  @media (max-width: 850px) {
+    main { display: block; }
+    picture { display: block; position: static; height: min(32svh, 43vw); }
+    article { padding: 2.25rem 5vw; margin: auto; }
+    header { font-size: 1rem; }
+    .play { padding-inline: .75rem; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    picture img { animation: arrive 1s ease-out both; }
+    article > :global(*) { animation: rise .45s ease-out both; }
+    article > :global(:nth-child(n+2)) { animation-delay: 70ms; }
+    article > :global(:nth-child(n+3)) { animation-delay: 140ms; }
+    @keyframes arrive { from { opacity: .55; transform: scale(1.035); } }
+    @keyframes rise { from { opacity: 0; transform: translateY(16px); } }
+  }
+</style>

@@ -2,6 +2,7 @@
 import Play from '../Play';
 import Peoples from '../Peoples';
 import Head from '../Head.astro';
+import Footer from '../Footer.astro';
 import DecryptedText from '../bits/DecryptedText';
 import FadeContent from '../bits/FadeContent';
 import Clip from '../Clip.astro';
@@ -18,7 +19,7 @@ import '../style.css';
     <main>
       <section id="top" aria-labelledby="title">
         <Still scene="city" />
-        <a class="guide-link handbook" href="/guide/">Game guide</a>
+        <nav class="handbook" aria-label="Lampblack"><a href="/guide/">Game guide</a><a href="/about/">About</a><a href="/support/">Support</a></nav>
         <div class="opening">
           <img class="lantern" src="/game/lantern.svg" width="78" height="91" alt="" />
           <h1 id="title">Lampblack</h1>
@@ -63,6 +64,7 @@ import '../style.css';
           <p>Alone in an unranked search? Computer players join after 15 seconds.</p>
           <p>New here? The tutorial takes about three minutes. No account needed.</p>
           <a class="guide-link" href="/guide/online/">Rooms, ranks and accounts</a>
+          <p class="policies"><a href="/privacy/">Privacy Policy</a> · <a href="/terms/">Terms and Conditions</a></p>
         </FadeContent>
       </section>
       <section id="last" aria-labelledby="last-title">
@@ -73,6 +75,7 @@ import '../style.css';
         </div>
       </section>
     </main>
+    <Footer />
     <button hidden id="motion" aria-label="Pause city animation" title="Pause city animation">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="currentColor">
         <path d="M3 2h4v14H3zm8 0h4v14h-4z"/><path d="M3 1v16l13-8Z"/>

@@ -2,6 +2,8 @@
 
 **[Play Lampblack in your browser](https://play.lampblack.web.id/)**
 
+[Official site](https://www.lampblack.web.id/) · [Game guide](https://www.lampblack.web.id/guide/) · [About](https://www.lampblack.web.id/about/) · [Support](https://www.lampblack.web.id/support/) · [Privacy](https://www.lampblack.web.id/privacy/) · [Terms](https://www.lampblack.web.id/terms/)
+
 [![The Lampblack title screen: four peoples to choose from, and rooftops with tollgates under a red sky](docs/title.jpg)](https://play.lampblack.web.id/)
 
 An original 3D lane defense game, built with Three.js. The Tally, the network that ran the city, woke up and switched off the sun. Now orcs, elves, humans and undead are at war with its robots, which come through the tollgates for the last lamps.
@@ -9,6 +11,10 @@ An original 3D lane defense game, built with Three.js. The Tally, the network th
 Lead one of four peoples and defend your rooftop for **Quick** (15 waves, about 17–20 minutes) or **Full** (25 waves, about 30 minutes). Matches are [online](#online-matches): ranked, unranked or in a private room with friends, and computer players fill the empty seats. A short tutorial teaches the basics first and needs no account.
 
 The world, names, figures, voices, sounds and music were all made for this game.
+
+## Help and feedback
+
+[Report a bug](https://github.com/azmi2409/LampBlackTD/issues) with your browser, device and steps to reproduce it. Issues are public. For account, privacy or security concerns, [contact the developer privately](https://www.lampblack.web.id/support/#contact). Never post recovery codes, device keys or private room links.
 
 ## Play
 

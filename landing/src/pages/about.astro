@@ -1,0 +1,32 @@
+---
+import Project from '../Project.astro';
+import { peoples } from '../game.mjs';
+---
+<Project title="About Lampblack" scene="city" description="Meet the maker of Lampblack, a browser game where two rooftops share one lamp. Explore the game, its source code and credits.">
+  <p>Lampblack is a browser game by <a href="https://azmi.web.id/">Azmi Muwahid</a>. Two teammates defend separate rooftops, but every machine that slips past either crew hurts the same lamp.</p>
+  <h2>One lamp, two roofs</h2>
+  <p>The Tally once kept the city running. Then it turned off the sun. Now the people who worked its kilns, cut its glass and ran its trams fight beside the dead to keep the last lamps burning.</p>
+  <p>You have enough oil for a new fighter. Do you spend it on a Guard, build a pump for later, or send a raider across the city? Your teammate has a vote in practice: a broken line on their roof can cost you both the match.</p>
+  <p>Try the three-minute tutorial without signing in. For a full match, invite friends or find opponents online. <a href="/guide/">Read the game guide</a>.</p>
+  <h2>Meet the crews</h2>
+  <p>Choose a crew to see its six fighters, their oil costs and the choices each one faces at level three.</p>
+  <div class="crews">
+    {Object.entries(peoples).map(([id, people]) => <a href={`/guide/fighters/#${id}`}>
+      <img src={`/images/${id}-crew.webp`} alt="" width="780" height="562" loading="lazy" />
+      {people.name}
+    </a>)}
+  </div>
+  <h2>Inside the game</h2>
+  <p>Each browser runs the same combat rules. A server written in Blood orders the moves, and players’ browsers compare results after every wave. You can <a href="https://github.com/azmi2409/LampBlackTD">browse the GitHub repository</a>, read the rules or <a href="/support/#bugs">report a bug</a>.</p>
+  <h2>Credits</h2>
+  <p>The characters, sets, voices, music and sound effects were made for Lampblack. The game renders its rooftops with <a href="/game/three-license.txt">Three.js</a>. This site uses <a href="/react-bits-license.txt">React Bits</a>, Barlow and Saira Stencil One.</p>
+  <p>For questions about the game, accounts or use of its artwork, <a href="/support/">contact the developer</a>.</p>
+</Project>
+<style>
+  .crews { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.25rem 1rem; }
+  .crews img { display: block; width: 100%; height: auto; margin-bottom: .4rem; }
+  @media (prefers-reduced-motion: no-preference) {
+    .crews img { transition: transform .2s; }
+    .crews a:is(:hover, :focus-visible) img { transform: translateY(-4px); }
+  }
+</style>

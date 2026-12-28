@@ -5,6 +5,14 @@
 - [Play Lampblack](https://play.lampblack.web.id/): The game and its three-minute tutorial. No account needed for the tutorial or private rooms.
 - [Official site](https://www.lampblack.web.id/): The Tally, four peoples and match overview.
 
+## Project and policies
+
+- [About Lampblack](https://www.lampblack.web.id/about/): Developer, game and credits.
+- [Player support](https://www.lampblack.web.id/support/): Recovery, bug reports and private contact.
+- [Privacy Policy](https://www.lampblack.web.id/privacy/): Google sign-in, retention and account deletion.
+- [Terms and Conditions](https://www.lampblack.web.id/terms/): Player responsibilities and fair play.
+- [GitHub repository](https://github.com/azmi2409/LampBlackTD): Source and issue tracker.
+
 ## Player guide
 
 - [How to play](https://www.lampblack.web.id/guide/): Controls, oil, pumps, placement and sudden death.

@@ -1,0 +1,33 @@
+---
+import Project from '../Project.astro';
+---
+<Project title="Privacy Policy" scene="lamp" updated="2026-12-28" description="What Lampblack stores on your device and servers, how Google sign-in works, who sees match data and how to delete your player account.">
+  <p>Azmi Muwahid operates Lampblack. You can play the tutorial and join private rooms without an account. For matchmaking, you can create a guest account or sign in with Google.</p>
+  <p><a href="#google">Google sign-in</a> · <a href="#delete">Delete your account</a> · <a href="#requests">Privacy requests</a></p>
+  <h2>On your device</h2>
+  <p>Your browser saves preferences, game files and information needed to rejoin matches. If you create an account, it also saves a device key so you can return without signing in again. The game doesn’t save your recovery code for you.</p>
+  <p>Clearing site data can remove your key. It does not delete your account on the server. Before clearing it, save your recovery code or link a sign-in.</p>
+  <h2>What other players see</h2>
+  <p>Players in your room see your chosen name and game actions. Treat a room link like an invitation: anyone with the code may be able to join. Ranked names, ratings and games played can appear on the leaderboard. Don’t use your email or real name as a player name.</p>
+  <h2 id="google">Google sign-in</h2>
+  <p>If you choose Google, Google authenticates you. Lampblack requests the OpenID scope and uses your Google account identifier to recognize you on another device. The sign-in service stores the provider and account ID linked to an internal ID. The game uses that internal ID, not your Google profile, to find your player.</p>
+  <p>Lampblack doesn’t ask for your Google password, request access to your contacts or files, or save your Google name, photo, email address or provider tokens. Google sign-in data is used for account access and linking, not advertising.</p>
+  <p>A temporary security cookie and a one-time value in your browser tab tie the return from Google to the sign-in you started. The game receives a one-use proof that expires after 60 seconds.</p>
+  <h2>Records and retention</h2>
+  <p>The match server keeps your player ID, name, credential verifiers, sign-in links, rating and results to authenticate devices, find matches and maintain standings. It keeps your account until deletion. Guest accounts also have server records.</p>
+  <p>Private ranked replay logs contain moves, timing, seat reports and outcomes, not player names or credentials. They help investigate disputed results. The server removes logs older than 90 days during cleanup. Daily game database backups rotate after seven days.</p>
+  <h2>Service providers</h2>
+  <p>Hosting and network services process connection details such as IP addresses and request times to deliver the site, limit abuse and diagnose faults. Vercel serves this website. Neon hosts the sign-in service and its database in Singapore. The game may load fonts from Google and code from jsDelivr or unpkg. These requests can cross borders.</p>
+  <p>Google processes sign-ins under its <a href="https://policies.google.com/privacy">Privacy Policy</a>. GitHub issues are public. If you email support, the developer uses your address and message to respond. Keep sensitive details out of public reports.</p>
+  <h2 id="delete">Delete your account</h2>
+  <ol>
+    <li>Open <a href="https://play.lampblack.web.id/">Lampblack</a> on a signed-in device and choose <b>Play online</b>.</li>
+    <li>Open <b>Account</b>, then select <b>Delete account</b>.</li>
+    <li>Choose <b>Delete permanently</b>. You can’t undo this.</li>
+  </ol>
+  <p>The game removes your name, keys, recovery access, sign-in links and leaderboard entry. Past results remain under “Deleted player”. A background job removes linked sign-in records and retries if the service is offline. Older backups may still contain records until they rotate.</p>
+  <p>This does not delete your Google account. You can also <a href="https://myaccount.google.com/connections">remove Lampblack’s Google connection</a>. Revoking Google access alone does not delete your player.</p>
+  <h2 id="requests">Privacy requests</h2>
+  <p>To ask about your data, request access, correction or deletion, or report a child’s information, <a href="/support/#contact">contact Azmi privately</a>. You may need to verify ownership. Never send a password, device key or recovery code.</p>
+  <p>Changes to this policy will appear here with a revised date.</p>
+</Project>

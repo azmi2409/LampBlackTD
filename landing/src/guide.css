@@ -1,9 +1,9 @@
 * { box-sizing: border-box; }
 html { background: #171315; scroll-padding-top: 1rem; }
 body { margin: 0 auto; width: min(92%, 890px); font: 500 18px/1.55 Barlow, sans-serif; color: var(--ink); }
-header, nav, footer, .links, .brand { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; }
-header, footer { justify-content: space-between; padding-block: 26px; }
-footer { margin: 42px 0; }
+header, nav, .links, .brand { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 20px; }
+header { justify-content: space-between; padding-block: 26px; }
+footer { margin-top: 42px; }
 h1, h2, .brand { font: 400 clamp(42px, 7vw, 84px)/1 'Saira Stencil One', sans-serif; letter-spacing: -.03em; }
 h1 { margin: 52px 0 22px; }
 h2 { font-size: clamp(32px, 5vw, 48px); margin: 1.4em 0 .4em; }
@@ -18,7 +18,7 @@ a:hover, summary:hover { color: var(--ink); }
 .play { padding: 11px 22px 14px; background: var(--press); color: var(--night); box-shadow: var(--under); border-radius: 7px; text-decoration: none; }
 .play:hover { color: var(--night); filter: brightness(1.1); }
 nav { background: var(--panel); border-radius: 8px; padding: 8px; box-shadow: var(--edge); gap: 4px; }
-nav a, .links a, footer a { padding: 10px 14px; }
+nav a, .links a { padding: 10px 14px; }
 nav a[aria-current] { background: var(--picked); box-shadow: var(--ring); text-decoration: none; border-radius: 6px; }
 .links { gap: 4px; margin-left: -14px; }
 article, details { background: var(--panel); border-radius: 8px; box-shadow: var(--edge); margin: 16px 0; padding: 14px clamp(16px,3vw,28px); }
