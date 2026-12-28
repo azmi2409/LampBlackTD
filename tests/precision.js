@@ -15,17 +15,14 @@ function lab(people, type, path = 0) {
 const step = (S, n = 1) => { for (let i = 0; i < n; i++) Sim.step(S); };
 {
   const { S, f, foe } = lab('glass', 'blade'), t = foe(); step(S);
-  assert(Math.abs(t.max - t.hp - f.dmg * (1 + Sim.PEOPLES.glass.precision)) < 1e-6, 'full health grants precision damage');
-  f.hp--; f.cdT = 0; const hp = t.hp; step(S);
-  assert(Math.abs(hp - t.hp - f.dmg) < 1e-6, 'precision lost immediately when wounded');
-  assert.equal(f.haste, 1, 'old Vitrine haste removed');
-  for (const people of ['kiln', 'due', 'night']) assert(f.max < Sim.fighterStats('blade', people, 1).hp, 'Vitrine lowest health');
+  assert(Math.abs(t.max - t.hp - f.dmg) < 1e-6, 'a whole hit, wounded or not');
+  assert.equal(f.haste, Sim.PEOPLES.glass.swift, 'Vitrine speed');
 }
 for (const path of [1, 2]) {
   const { S, f, foe } = lab('glass', 'gun', path), front = foe(f.x, f.y - 2), back = foe(f.x, f.y - 4);
   step(S, 12);
   assert(front.hp < front.max && back.hp < back.max, 'Lens beam pierces aligned machines');
-  assert(Sim.reach(f) > Sim.FIGHTERS.gun.range, 'Vitrine ranged reach increased');
+  assert.equal(Sim.reach(f), Sim.FIGHTERS.gun.range + (path === 1 ? 3.9 : 0));
 }
 for (const path of [1, 2]) {
   const { S, f, foe } = lab('glass', 'guard', path), t = foe(); f.cdT = 100; t.stun = t.cdT = 0; t.dmg = 100;
@@ -63,6 +60,6 @@ for (const people of Object.keys(Sim.PEOPLES)) for (const type of Object.keys(Si
 { // Reach and strength: a Siren Crank hits flyers and whole clusters, for its own share of a Burster's damage.
   const { S, f, foe } = lab('night', 'burst'), t = foe(), beside = foe(f.x + 1), flyer = foe(f.x, f.y - 1.3, 'eye'); f.cdT = 0; step(S, 6);
   assert(Math.abs(t.max - t.hp - Sim.fighterStats('burst', 'night', 1).dmg) < 1e-6, 'one full hit'); assert(beside.hp < beside.max && flyer.hp < flyer.max, 'Siren ring hits the cluster and flyers');
-  assert(Math.abs(f.dmg - Sim.FIGHTERS.burst.dmg * Sim.PEOPLES.night.dmg * Sim.PEOPLES.night.aura.hit) < 1e-6, 'share of Burster damage');
+  assert(Math.abs(f.dmg - Sim.FIGHTERS.burst.dmg * (Sim.PEOPLES.night.dmg || 1) * Sim.PEOPLES.night.aura.hit) < 1e-6, 'share of Burster damage');
 }
 console.log('precision and formation ok');

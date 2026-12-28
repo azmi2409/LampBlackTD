@@ -596,7 +596,7 @@
       const kind = !u.f && awake(S, d.crate) && u.count % d.crate.every === 0 ? 'crate' : d.shot;
       const fire = (tt, m) => S.shots.push({ id: S.nextId++, lane: u.lane, f: u.f, kind, x: u.x, y: u.y, px: u.x, py: u.y, tid: tt.id, tx: tt.x, ty: tt.y, dmg: dmg * m, lvl: u.lvl || 1, src: u.id, element: u.element, sp: d.shot === 'gun' ? 15 : 10 });
       fire(t, 1);
-      if (u.type === 'gun' && u.lvl >= 3) { const o = nearest(S, u, d, d.range + d.second.far, t.id); if (o) fire(o, d.second.mult); }
+      if (u.type === 'gun' && u.lvl >= 3) { const o = nearest(S, u, d, reach(u) + d.second.far, t.id); if (o) fire(o, d.second.mult); }
       return;
     }
     if (u.type === 'blade' && u.lvl >= 3 && u.count % d.crit.every === 0) { dmg *= d.crit.mult; emit(S, { e: 'crit', lane: u.lane, x: t.x, y: t.y }); }

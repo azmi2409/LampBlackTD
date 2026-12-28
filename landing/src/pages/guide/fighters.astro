@@ -4,7 +4,7 @@ import { sim, info } from '../../game.mjs';
 const ids = Object.keys(sim.PEOPLES);
 const levels = Object.keys(sim.CFG.LEVEL).map(Number);
 ---
-<Guide title="Fighters and paths" description="Compare all 24 Lampblack fighters, prices, stats at each level, skills, home elements and both upgrade paths for every special fighter.">
+<Guide title="Fighters and paths" description="Compare all 24 Lampblack fighters, prices, stats at each level, skills, elements and both upgrade paths for every special fighter.">
   <p>Each people has six jobs. A <a href="/guide/elements/">shard</a> affects everyone doing that job. A level-three path affects only the fighter you upgrade. Pick once, at no extra cost. A cyan diamond marks the first path and amber pennants mark the second.</p>
   <div class="links">{ids.map(id => <a href={`#${id}`}>{sim.PEOPLES[id].name}</a>)}</div>
   <p>{info.plateSays} Stats below exclude temporary buffs, neighbors and shard effects. The upgrade price buys one level, not the whole fighter.</p>
@@ -15,7 +15,7 @@ const levels = Object.keys(sim.CFG.LEVEL).map(Number);
       <p><strong>{people.kin}.</strong> {people.story}</p>
       <img class="illustration" width="780" height="562" loading="lazy" src={`/images/${id}-crew.webp`} alt={`${people.name} fighters`} />
       <p>{info.edge(id)}</p>
-      {id === 'glass' && <p>Pane Bearers are the exception: 90% of standard Guard health.</p>}
+      {id === 'glass' && <p>Pane Bearers are the exception: {info.pct(people.guardHp)} of standard Guard health.</p>}
       {id === 'night' && <p>Overlapping Siren Cranks use the strongest speed bonus.</p>}
       {Object.keys(people.units).map(type => {
         const f = info.fighter(type, id, 1);
@@ -23,7 +23,7 @@ const levels = Object.keys(sim.CFG.LEVEL).map(Number);
         const support = f.shield;
         return <article id={`${id}-${type}`}>
           <h3>{f.name}</h3>
-          <p><strong>{sim.cost(type,id)} oil</strong> · {f.kind}{!support && ` · ${f.hits}`}{people.jobs.includes(type) && ` · ${people.home}`}</p>
+          <p><strong>{sim.cost(type,id)} oil</strong> · {f.kind}{!support && ` · ${f.hits}`}{` · ${people.kit[type]}`}</p>
           <p>{f.how}</p>
           <p><b>Level 3:</b> {f.skill}</p>
           {special && <dl>{[0,1].map(i => <><dt>{special[i].name}</dt><dd>{special[i].desc}</dd></>)}</dl>}

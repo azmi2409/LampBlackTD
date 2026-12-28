@@ -39,15 +39,18 @@ for (const waves of [15, 25]) { const a = play(start(waves), 1e5), b = play(star
   const half = play(start(waves), 6000), c = play(JSON.parse(JSON.stringify(half)), 1e5); assert.equal(JSON.stringify(c), JSON.stringify(a), 'a saved match carries on the same'); }
 { const S = Sim.solo(3, 'normal'); S.players.forEach(p => { p.ai = null; }); let n = 0; while (S.phase !== 'over' && n++ < 1e5) Sim.step(S); assert.equal(S.phase, 'over', 'an idle match still ends'); assert(S.units.every(u => isFinite(u.x) && isFinite(u.y))); }
 const { CFG, ELEMENTS, matchup } = Sim;
-for (const [a, b] of Object.entries({ Fire: 'Leaf', Leaf: 'Air', Air: 'Rock', Rock: 'Thunder', Thunder: 'Water', Water: 'Fire' })) {
-  assert.equal(matchup(a, b), 1.35); assert.equal(matchup(b, a), 0.75);
-  assert.equal(ELEMENTS.filter(e => matchup(e, a) === 1).length, 4);
-  assert.equal(matchup(null, a), 1); assert.equal(matchup(a, null), 1);
+const beats = { Forge: 'Wild', Wild: 'Tide', Tide: 'Forge' }; // a triangle: two elements on each side
+for (const a of ELEMENTS) for (const b of ELEMENTS) {
+  const x = Sim.side(a), y = Sim.side(b);
+  assert.equal(matchup(a, b), x === y ? 1 : beats[x] === y ? CFG.STRONG : CFG.WEAK, a + ' against ' + b);
+  assert.equal(beats[Sim.counter(a)], x); assert.equal(matchup(null, a), 1); assert.equal(matchup(a, null), 1);
 }
+for (const [k, side] of Object.entries({ Fire: 'Forge', Rock: 'Forge', Leaf: 'Wild', Thunder: 'Wild', Air: 'Tide', Water: 'Tide' })) assert.equal(Sim.side(k), side);
 assert.equal(Sim.WAVES.length, 25);
 Sim.WAVES.forEach((w, i) => assert.equal(w.u.reduce((n, [k, count]) => n + (Sim.FOES[k].boss ? count : 0), 0),
   (i + 1) % 5 ? 0 : i >= 19 ? 2 : 1));
 require('./shards.js');
+require('./skills.js');
 require('./peoples.js');
 require('./paths.js');
 require('./precision.js');

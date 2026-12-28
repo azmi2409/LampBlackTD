@@ -21,7 +21,7 @@ const c = sim.CFG;
   <p>Send <a href="/guide/waves/#raiders">raiders</a> against a rival or save oil for your own roof. Every fifth wave, choose a boss element and fight for a <a href="/guide/elements/">sun shard</a>.</p>
   <h2 id="sudden-death">If both lamps survive</h2>
   <Clip scene="lamp" alt="The Bailiff and two small machines march out of the tollgate." />
-  <p>Each lamp starts with {c.CORE.toLocaleString('en-US')} health. Machines that cross the bridge take a bite out of it. The first lamp to go dark loses. If both survive the <a href="/guide/waves/">last wave</a>, use one last build to spend oil and bind shards. Both lamps refill, even if one was ahead.</p>
+  <p>Each lamp starts with {c.CORE.toLocaleString('en-US')} health. Machines that cross the bridge take a bite out of it. The first lamp to go dark loses. If both survive the <a href="/guide/waves/">last wave</a>, use one last build to spend oil and bind shards. The lamps go on as they are, so every machine you let through on the way there still counts.</p>
   <p>Sudden death starts with {c.SWARM_SIZE} machines per roof. Every {c.INTERVAL} seconds, another swarm arrives with one more machine and {Math.round((c.SWARM_GROW - 1) * 100)}% more health and damage. Each roof keeps its last boss element.</p>
   <p>No more building, pump income or revivals. Fighters keep their injuries. Menders can still heal, Tea Boilers can shield and Toll Ringers can raise helpers. Raiders arrive immediately.</p>
   <p>After {c.LIMIT / 60} minutes, the healthier lamp wins. If health is tied or both go out together, fewer sudden-death leaks wins. Then compare total kills, then total oil earned. If everything matches, it’s a draw.</p>

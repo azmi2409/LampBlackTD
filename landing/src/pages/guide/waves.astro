@@ -7,6 +7,7 @@ const waves = Object.keys(sim.WAVES).map(i => Number(i)+1);
   <p>Quick ends at wave 15. Full continues through wave 25. If both lamps survive, <a href="/guide/#sudden-death">sudden death</a> starts. Counts below are per roof, before enemy raids.</p>
   <div class="links"><a href="#machines">Machine stats</a><a href="#raiders">Raider prices</a><a href="#wave-16">Full only</a></div>
   <h2>Wave order</h2>
+  <p>From wave six on, the machines’ <a href="#machines">skills</a> wake up one kind after another. Bosses mark the ground before they strike.</p>
   <p>Pick a <a href="/guide/elements/">boss element</a> every fifth wave. Waves 20 and 25 each have two bosses. Stop both to earn the shard.</p>
   {waves.map(n => {
     const wave = sim.WAVES[n-1];
@@ -24,6 +25,7 @@ const waves = Object.keys(sim.WAVES).map(i => Number(i)+1);
       <h3>{m.name}</h3>
       <p><strong>{m.boss ? 'Boss' : m.fly ? 'Flying' : 'Ground'}</strong> · {m.kind} · Speed {m.walk}</p>
       <p>{m.how} Reach: {m.reach}. Detects targets within {m.aggro}. {m.every && `Attacks every ${m.every}.`}</p>
+      {m.skill && <p><b>{m.skill.name}{m.skill.from ? `, from wave ${m.skill.from}` : ''}:</b> {m.skill.says}</p>}
       <details><summary>Stats by wave</summary>
         <table><thead><tr><th>Wave</th><th>HP</th><th>Plate</th><th>Hit</th><th>Lamp</th></tr></thead>
           <tbody>{m.waves.map((n: number) => {

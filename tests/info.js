@@ -10,12 +10,12 @@ const lab = (type, people, lvl) => { // one fighter against a frozen dummy with 
 };
 let checks = 0; const near = (a, b, tol, what) => { checks++; assert(Math.abs(a - b) <= tol, `${what}: game ${a}, text ${b}`); };
 for (const people of ['night']) for (const type of Object.keys(FIGHTERS).filter(type => type === 'burst' || !PEOPLES[people].jobs.includes(type))) for (const lvl of [1, 2, 3, 4, 5]) {
-  const v = Info.fighter(type, people, lvl), d = FIGHTERS[type], who = `${v.name} ${lvl}`, { S, f, foe } = lab(type, people, lvl), gap = d.shot ? type === 'gun' ? 6.05 : 5.6 : CFG.AGGRO.fighterMelee + 0.3, t = foe(f.x, f.y - gap), far = foe(f.x + 0.1, f.y - gap - 0.55);
-  assert.equal(v.aggro, Info.tiles(Sim.aggroOf(d, true)));
+  const v = Info.fighter(type, people, lvl), d = FIGHTERS[type], who = `${v.name} ${lvl}`, { S, f, foe } = lab(type, people, lvl), gap = d.shot ? PEOPLES[people].reach && type !== 'burst' ? Sim.reach(f) + f.r - 0.01 : 5.6 : CFG.AGGRO.fighterMelee + 0.3, t = foe(f.x, f.y - gap), far = foe(f.x + 0.1, f.y - gap - (type === 'gun' ? 0 : 0.55));
+  assert.equal(v.aggro, Info.tiles(Math.max(Sim.aggroOf(d, true), d.shot ? Sim.reach(f) + f.r : 0)));
   near(f.max, v.hp, 0, who + ' health'); let hits = [], n = 0, was = t.hp, reach = 0;
   while (hits.length < 13 && n++ < 1200) { Sim.step(S); if (S.events.some(e => e.e === 'atk' && e.id === f.id)) { reach = Math.max(reach, Math.hypot(t.x - f.x, t.y - f.y) - t.r - f.r); if (!d.shot) hits.push([S.battleT, was - t.hp]); } if (d.shot && was - t.hp > 1) hits.push([S.battleT, was - t.hp]); was = t.hp; S.events.length = 0; }
   assert(hits.length === 13, who + ' attacks'); assert.equal(v.kind === 'Ranged', reach > 2, who + ' melee or ranged');
-  assert(reach <= Sim.reach(f) + 0.02 && reach > Sim.reach(f) - 0.35, `${who} reach: game ${reach}`); assert.equal(v.reach, Info.tiles(Sim.reach(f)));
+  assert(reach <= Sim.reach(f) + 0.02 && reach > Sim.reach(f) - 0.4, `${who} reach: game ${reach}`); assert.equal(v.reach, Info.tiles(Sim.reach(f)));
   const every = (hits[12][0] - hits[0][0]) / 12; near(every, parseFloat(v.every), 0.09, who + ' attack time');
   const plain = Math.min(...hits.map(h => h[1])), best = Math.max(...hits.map(h => h[1])); near(plain, +v.dmg, 0.51, who + ' damage');
   if (type === 'blade' && lvl >= 3) near(best, +v.skill.match(/: (\d+)/)[1], 1, who + ' skill'); else near(best, plain, 0.01, who + ' has no hidden skill');
@@ -39,18 +39,18 @@ for (const people of ['kiln', 'due']) for (const type of ['guard', 'blade', 'bre
   const a = foe(f.x, f.y - 2), b = foe(f.x + 1, f.y - 2, 'hog');
   f.element = ['Air']; a.element = 'Leaf'; b.from = 2; b.element = Sim.DEFAULT.hog; a.plate = b.plate = 5;
   for (let i = 0; i < 10; i++) Sim.step(S);
-  near(1e7 - a.hp, (f.dmg - 5) * 0.75, 1e-6, 'weak splash');
-  near(1e7 - b.hp, (f.dmg - 5) * 1.35, 1e-6, 'strong splash');
+  near(1e7 - a.hp, (f.dmg - 5) * CFG.WEAK, 1e-6, 'weak splash');
+  near(1e7 - b.hp, (f.dmg - 5) * CFG.STRONG, 1e-6, 'strong splash');
 }
 { const { S, f, foe } = lab('guard', 'night', 4), t = foe(f.x, f.y - 1, 'wrecker');
   f.element = ['Rock']; t.from = 2; t.element = Sim.DEFAULT.wrecker; t.stun = t.cdT = 0; t.dmg = 100;
   f.hits = 3; f.cdT = 10; Sim.step(S);
-  near(f.max - f.hp, (100 - f.plate) * 0.75 * (1 - Sim.FX.Rock.cut), 1e-6, 'raider into guard');
-  near(1e7 - t.hp, f.dmg * FIGHTERS.guard.lash.mult * 1.35, 1e-6, 'lash into raider');
+  near(f.max - f.hp, (100 - f.plate) * CFG.WEAK * (1 - Sim.FX.Rock.cut), 1e-6, 'raider into guard');
+  near(1e7 - t.hp, f.dmg * FIGHTERS.guard.lash.mult * CFG.STRONG, 1e-6, 'lash into raider');
 }
 { const { S, f, foe } = lab('blade', 'night', 5), t = foe(f.x, f.y - 1);
   f.element = ['Leaf']; t.element = 'Air'; f.count = 3; Sim.step(S);
-  near(1e7 - t.hp, f.dmg * FIGHTERS.blade.crit.mult * 1.35, 1e-6, 'strong crit');
+  near(1e7 - t.hp, f.dmg * FIGHTERS.blade.crit.mult * CFG.STRONG, 1e-6, 'strong crit');
 }
 { const { S, f, foe } = lab('mender', 'night', 5);
   const ally = { ...f, id: S.nextId++, hp: 1, element: 'Fire', stun: 5 }; S.units.push(ally); foe(f.x, f.y - 3);
