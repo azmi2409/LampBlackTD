@@ -52,6 +52,7 @@
     mill: () => { noise(0.35, 420, 0.22, 2); tone(392, { d: 0.3, v: 0.12, w: 'triangle' }); },
     raid: () => { tone(220, { to: 440, d: 0.25, v: 0.14, w: 'sawtooth' }); },
     wave: () => { tone(98, { to: 147, d: 1.1, v: 0.22, w: 'sawtooth' }); tone(104, { to: 139, d: 1.1, v: 0.14, w: 'sawtooth' }); noise(0.5, 180, 0.3, 0.7); },
+    wind: () => { tone(98, { to: 392, d: 1.3, v: 0.2, w: 'sawtooth' }); noise(1.2, 500, 0.08, 1.2); },
     boss: () => { for (let i = 0; i < 6; i++) { tone(i % 2 ? 392 : 277, { at: ctx.currentTime + i * 0.11, d: 0.1, v: 0.16, w: 'square' }); } tone(73, { d: 1.4, v: 0.3, w: 'sawtooth' }); },
     gun: () => tone(420, { to: 160, d: 0.07, v: 0.1, w: 'triangle' }),
     chime: () => { tone(523, { d: 0.4, v: 0.07 }); tone(1413, { d: 0.25, v: 0.03 }); },

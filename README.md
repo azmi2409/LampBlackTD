@@ -41,11 +41,17 @@ Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you'v
 
 ## Elements and upgrades
 
-**Fire beats Leaf, Leaf beats Air, Air beats Rock, Rock beats Thunder, Thunder beats Water, Water beats Fire.** An up arrow means 35% more damage; a down arrow means 25% less. This works in both directions after plate, including on raiders. Healing is unchanged.
+The six elements stand on three sides, and the sides beat each other in a circle:
 
-Waves 1–3 are neutral. From wave 4, ordinary waves use a shuffled element schedule. Every fifth wave, choose one of three elements for your roof. The first is the default. Stop every boss on your roof before it leaks to earn one shard. Each shard earned adds 25% health to later bosses of that element on your roof, even if the shard is still unspent.
+**Forge (Fire, Rock) beats Wild (Leaf, Thunder). Wild beats Tide (Air, Water). Tide beats Forge.**
 
-Bind a shard during any build, including the final one. Each job has two permanent slots shared by current and future fighters. Home elements fill one slot on two jobs. Mixed pairs use both effects and the better matchup for attacking and defending. Matching pairs double the effect. Support actions can trigger offensive effects on a nearby enemy without a normal attack; Rock and Leaf protect the Mender itself.
+An up arrow means 50% more damage; a down arrow means 35% less. Two elements of the same side are even. This works in both directions after plate, including on raiders. Healing is unchanged.
+
+Every fighter has an element from the start, and every people has fighters on all three sides. The waves up to each boss share one side, and the next five always bring another. The line above your roof names the side of the coming wave and which of your fighters beat it, so you can build the answer before it arrives.
+
+Every fifth wave, choose which boss comes to your roof: one from each side is on offer. The first is the default. Stop every boss on your roof before it leaks to earn one shard. Each shard earned adds 25% health to later bosses of that element on your roof, even if the shard is still unspent.
+
+Bind a shard during any build, including the final one. Each job has two permanent slots shared by current and future fighters. Each fighter's own element fills the first slot. Mixed pairs use both effects and the better matchup for attacking and defending. Matching pairs double the effect. Support actions can trigger offensive effects on a nearby enemy without a normal attack; Rock and Leaf protect the Mender itself.
 
 | Element | Effect | Raider with that element |
 | --- | --- | --- |
@@ -60,7 +66,7 @@ Skills unlock at level 3 and stay active at levels 4 and 5. Level 5 doubles leve
 
 ## Sudden death
 
-After one last build, both lamps refill. Swarms keep your last boss element (wave 15 or 25) and arrive every 15 seconds, each one robot larger per roof and 10% stronger. No building, pump income, free healing or revivals, even for the Overdue. Wax Nurses still heal living allies, Tea Boilers still shield, and Toll Ringers still raise temporary helpers. Spend oil on raiders: they arrive immediately during the fight.
+After one last build the lamps go on as they are, so every robot you let through on the way there still counts. Swarms keep your last boss element (wave 15 or 25) and arrive every 15 seconds, each one robot larger per roof and 10% stronger. No building, pump income, free healing or revivals, even for the Overdue. Wax Nurses still heal living allies, Tea Boilers still shield, and Toll Ringers still raise temporary helpers. Spend oil on raiders: they arrive immediately during the fight.
 
 First lamp out loses. If both go out together, fewer sudden-death leaks wins, then more kills over the match, then more oil earned. An exact tie is a draw. If neither goes out in five minutes of swarms, the brighter lamp wins, with the same tie-breaks.
 
@@ -68,12 +74,32 @@ First lamp out loses. If both go out together, fewer sudden-death leaks wins, th
 
 | People | Who they are | Their edge |
 | --- | --- | --- |
-| **Kiln Union**, orcs | Foundry workers with furnaces on their backs | Fire Gunner and Breaker. Cost 28% more, 36% more health. Quick matches pay them 18% more per wave. Rage, burning ground, slams and shields; weak against flyers. |
-| **Vitrine**, elves | Glassmakers dressed in what is left of the windows | Leaf Gunner and Guard. Longer ranged reach. Full health gives 20% more damage. Everyone but the guards is fragile; piercing beams, reflected hits. |
-| **Night Shift**, humans | Tram crews and medics nobody has paid in years | Thunder Burster and Breaker. Double neighbor speed bonus, lost as neighbors fall. Siren Cranks attack and speed up nearby allies. Drills ignore plate. |
-| **The Overdue**, undead | The dead who still owed money, and quit | Rock Burster and Mender. Cheap, fragile fighters rise once per regular wave at 12% health. Nearby kills raise helpers; Nurses spend health to revive allies. |
+| **Kiln Union**, orcs | Foundry workers with furnaces on their backs | **Strength up close.** Guards, Blades and Breakers hit 25% harder, everyone has 36% more health, and rage adds to it. They cost 26% more and are weak against flyers. Quick matches pay them 9% more per wave. |
+| **Vitrine**, elves | Glassmakers dressed in what is left of the windows | **Speed.** They move and attack 25% faster, hit 14% harder and dodge every fifth hit. 18% less health (Guards 5%), and they cost 12% more. Piercing beams, reflected hits. |
+| **Night Shift**, humans | Tram crews and medics nobody has paid in years | **Gunpowder and machines.** Pumps cost 20% less, and shots reach one tile farther. 20% less health. Double neighbor speed bonus, lost as neighbors fall. Siren Cranks attack and speed up nearby allies. Drills ignore plate. |
+| **The Overdue**, undead | The dead who still owed money, and quit | **They get up again.** Each fighter rises once per regular wave at 20% health, and costs 23% less. 25% less health, and nobody rises in sudden death. Quick matches pay them 4% more per wave. Nearby kills raise helpers; Nurses spend health to revive allies. |
 
 Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.
+
+## The robots and their skills
+
+Each kind of robot has a skill that wakes partway through a match. The line above your roof names it before the wave starts, and the help sheet explains it.
+
+| Robot | Skill | From wave | What answers it |
+| --- | --- | --- | --- |
+| Tallytick | **Huddle:** with two others close by, single hits do half | 6 | Bursters hit all of them in full |
+| Writ Runner | **Vault:** jumps over the first fighter it meets | 6 | A second row |
+| Stamp Gun | **Bursting crate:** every third shot hits everyone around its target | 7 | Gaps between your shooters |
+| Watch Eye | **Spotlight:** whoever it hits takes 40% more from everything for two seconds | 9 | Shoot it first |
+| Shutterback | **Closed shell:** shots do 60% less | 9 | A Breaker's first blow opens it for good |
+
+Each boss has a move. It marks the ground, holds still for 1.4 seconds, then strikes whoever still stands there. A Breaker's stun, from level 3, breaks it off.
+
+| Boss | Move | What answers it |
+| --- | --- | --- |
+| The Bailiff | **Final notice:** strikes everyone on a long line | Don't line up behind your Guard |
+| The Eviction | **Clear the roof:** throws everyone near it back | Guards hold their ground |
+| The Last Auditor | **Audit alarm:** stuns everyone near it and repairs itself for each | Spread out |
 
 ## Level 3 paths
 

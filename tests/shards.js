@@ -39,9 +39,9 @@ const advance = (S, n) => { for (let i = 0; i < n && S.phase !== 'over'; i++) { 
   battle(S); assert(!command(S, { k: 'shard', type: 'gun', element: 'Water' }).ok);
 }
 {
-  assert.equal(Sim.matchup(['Fire', 'Fire'], 'Leaf'), 1.35);
-  assert.equal(Sim.matchup(['Fire', 'Water'], 'Leaf'), 1.35);
-  assert.equal(Sim.matchup('Leaf', ['Fire', 'Water']), .75);
+  assert.equal(Sim.matchup(['Fire', 'Fire'], 'Leaf'), Sim.CFG.STRONG);
+  assert.equal(Sim.matchup(['Fire', 'Water'], 'Leaf'), Sim.CFG.STRONG);
+  assert.equal(Sim.matchup('Leaf', ['Fire', 'Water']), Sim.CFG.WEAK);
   assert.equal(Sim.matchup([], 'Leaf'), 1);
 }
 for (const wave of [5, 20, 25]) for (const lost of [0, 1]) {
@@ -94,7 +94,7 @@ for (const version of [2, 3, 4]) {
 }
 for (const people of ['kiln', 'due']) {
   const S = fresh(people), f = build(S), d = Sim.FIGHTERS.blade, who = Sim.PEOPLES[people];
-  assert.equal(f.max, Math.round(d.hp * who.hp)); assert.equal(f.dmg, d.dmg * (who.dmg || 1));
+  assert.equal(f.max, Math.round(d.hp * who.hp)); assert.equal(f.dmg, d.dmg * (who.dmg || 1) * (who.melee || 1));
   assert.equal(Sim.cost('blade', people), Math.round(d.cost * who.cost));
 }
 for (const elements of [['Fire', 'Fire'], ['Fire', 'Water']]) {

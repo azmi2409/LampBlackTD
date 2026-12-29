@@ -32,6 +32,26 @@ priv fn effects(mut s: Game, src: u64, i: u64, hit: f64, base: f64) {
     if other != NONE { hurt(mut s, other, base, src, "jump") }
 }
 
+// A robot's skill wakes in its `from` wave. Zero means it has none.
+priv fn awake(s: Game, from: f64) -> bool { from != 0.0 && s.wave.to_f64() >= from }
+priv fn huddled(s: Game, i: u64) -> bool {
+    let t = s.units[i]
+    let n: f64 = 0.0
+    for j in 0..s.units.len() {
+        let o = s.units[j]
+        if j == i || o.id == 0 || o.f || o.dead || o.run != 0.0 || o.type != t.type || o.lane != t.lane { continue }
+        if away(o.x - t.x, o.y - t.y) <= t.d.huddle_rad {
+            n += 1.0
+            if n >= t.d.huddle_need { return true }
+        }
+    }
+    false
+}
+priv fn hits_wide(by: str) -> bool {
+    by == "ring" || by == "slam" || by == "steam" || by == "blast" || by == "beam" || by == "jump" || by == "reflect"
+}
+priv fn is_shot(by: str) -> bool { by == "gun" || by == "glow" || by == "ring" || by == "beam" }
+
 priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
     if s.units[i].dead { return }
     let fighter = s.units[i].f
@@ -40,8 +60,18 @@ priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
     let pierce = attacker_fighter && s.units[src].type == "breaker" && s.units[src].kin.pierce
     let d = if pierce { dmg } else { std.num.max(dmg * G_PLATE_MIN, dmg - s.units[i].plate) }
     if s.units[i].guard > 0.0 { d *= 1.0 - G_WARD_CUT }
+    if s.units[i].lit > 0.0 { d *= 1.0 + def("eye").light_more }
+    if attacker_fighter && !fighter && s.units[i].from < 0 {
+        if awake(s, s.units[i].d.huddle_from) && !hits_wide(by) && huddled(s, i) { d *= 1.0 - s.units[i].d.huddle_cut }
+        if awake(s, s.units[i].d.shell_from) && !s.units[i].used && is_shot(by) { d *= 1.0 - s.units[i].d.shell_cut }
+    }
     d *= matchup(s.units[src].element, s.units[i].element)
     if fighter {
+        let dodge = s.units[i].kin.dodge
+        if dodge != 0.0 {
+            s.units[i].dodged += 1
+            if s.units[i].dodged % dodge.to_u64() == 0 { return }
+        }
         let rage = s.units[i].kin.rage
         if rage != 0.0 { s.units[i].rage = std.num.min(s.units[i].kin.rageMax, s.units[i].rage + rage) }
         d *= 1.0 - power(s.units[i], "Rock") * E_Rock_cut
@@ -187,7 +217,8 @@ priv fn kill(mut s: Game, i: u64, credit: bool) {
 
 priv fn fire_shot(mut s: Game, i: u64, t: u64, dmg: f64) {
     let u = s.units[i]
-    let q = Shot { id: s.nextId, lane: u.lane, f: u.f, kind: u.d.shot.clone(), x: u.x, y: u.y, px: u.x, py: u.y,
+    let crate = !u.f && awake(s, u.d.crate_from) && u.count % u.d.crate_every.to_u64() == 0
+    let q = Shot { id: s.nextId, lane: u.lane, f: u.f, kind: if crate { "crate" } else { u.d.shot.clone() }, x: u.x, y: u.y, px: u.x, py: u.y,
         tid: s.units[t].id, tx: s.units[t].x, ty: s.units[t].y, dmg, lvl: u.lvl, src: u.id, element: u.element.clone(),
         sp: if u.d.shot == "gun" { 15.0 } else { 10.0 } }
     s.nextId += 1
@@ -198,8 +229,7 @@ priv fn strike(mut s: Game, i: u64, t: u64) {
     let fighter = s.units[i].f
     let lane = s.units[i].lane
     let lvl = s.units[i].lvl
-    let precision = s.units[i].kin.precision
-    let dmg = s.units[i].dmg * (1.0 + s.units[i].rage) * (if precision != 0.0 && s.units[i].hp >= s.units[i].max { 1.0 + precision } else { 1.0 })
+    let dmg = s.units[i].dmg * (1.0 + s.units[i].rage)
     let breaker = s.units[i].type == "breaker"
     if fighter && breaker && s.units[i].kin.pierce {
         if s.units[t].d.boss { dmg *= or_one(s.units[i].skill.bossDamage) }
@@ -207,6 +237,8 @@ priv fn strike(mut s: Game, i: u64, t: u64) {
         if strip != 0.0 { s.units[t].plate = std.num.max(0.0, s.units[t].plate - strip) }
     }
     s.units[i].count += 1
+    if !fighter && s.units[i].from < 0 && awake(s, s.units[i].d.light_from) { s.units[t].lit = s.units[i].d.light_time }
+    if breaker && !s.units[t].f && s.units[t].from < 0 && s.units[t].d.shell_from != 0.0 { s.units[t].used = true }
     let x = s.units[i].x
     let y = s.units[i].y
     let blast = s.units[i].d.blast
@@ -261,7 +293,7 @@ priv fn strike(mut s: Game, i: u64, t: u64) {
         } else {
             fire_shot(mut s, i, t, dmg)
             if gun && lvl >= 3 {
-                let o = nearest(s, i, s.units[i].d.range + far, tid, [])
+                let o = nearest(s, i, reach(s.units[i]) + far, tid, [])
                 if o != NONE { fire_shot(mut s, i, o, dmg * second) }
             }
         }
@@ -277,6 +309,7 @@ priv fn strike(mut s: Game, i: u64, t: u64) {
         let stun = if s.units[i].skill.stun != 0.0 { s.units[i].skill.stun } else { s.units[i].d.stun_time }
         let boss_stun = if s.units[i].skill.bossStun != 0.0 { s.units[i].skill.bossStun } else { s.units[i].d.stun_boss }
         s.units[t].stun = std.num.max(s.units[t].stun, if s.units[t].d.boss { boss_stun } else { stun })
+        if s.units[t].d.boss && s.units[t].wind > 0.0 { s.units[t].wind = 0.0; s.units[t].ringT = s.units[t].d.move_every }
         if lvl >= 3 {
             let rad = s.units[i].d.stun_rad
             for j in 0..s.units.len() {
