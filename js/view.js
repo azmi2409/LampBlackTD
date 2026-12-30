@@ -3,7 +3,7 @@
   'use strict';
   const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, B = root.Robots, FG = root.Figures, W = root.World;
   const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78', '#b9dce5', '#dcc0ff'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
-  const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], TALL = 1.12, ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
+  const SIZE = [0.95, 1.04, 1.13, 1.22, 1.31], TALL = 1.12, ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
   const FLY = { eye: 0.75, bat: 0.7 }, OILY = new Set(['wrecker']), FOE = new T.Color('#ff3b30'), DARED = new T.Color('#d65cff'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), BEAM = new T.Color('#e8ffb8'), SHELL = new T.Color('#ffb45a'), CAP = 120;
 
   const FALL = new T.Color(), FLARE = new T.Color('#ffb060').convertSRGBToLinear();

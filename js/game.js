@@ -198,7 +198,7 @@ window.startLampblack = ready => {
       box.querySelectorAll('[data-boss]').forEach(b => b.onclick = () => { send({ k: 'boss', element: b.dataset.boss }); panel(); });
     }
     $('bossCountdown').hidden = S.sudden || !build || next - S.wave !== 1;
-    $('bossCountdown').innerHTML = next && !S.sudden ? `<b>Boss after this wave.</b> It drops ${S.loot[next].map(itemName).join(', ')}: you choose.` : '';
+    $('bossCountdown').innerHTML = next && !S.sudden ? `<b>Boss next.</b> Pick its drop: ${S.loot[next].map(itemName).join(', ')}.` : '';
     if (!build || held && !p.bag.includes(held)) held = null;
     document.body.classList.toggle('extra', !box.hidden); // a phone drops the hint line then
   }
@@ -214,7 +214,8 @@ window.startLampblack = ready => {
       const up = Sim.upCost(f), L = f.lvl;
       const v = Info.fighter(f.type, p.people, L, f.path), nx = L < CFG.LEVEL.length && Info.fighter(f.type, p.people, L + 1, f.path), paths = Sim.PATHS[p.people]?.[f.type], needsPath = paths && !f.path && L >= 2;
       const stat = (k, now, then) => `<div><dt>${k}</dt><dd>${now}${then && then !== now ? ` <ins>${then}</ins>` : ''}</dd></div>`, power = q => q.shield ? ['Shields', q.shield] : q.heal ? ['Heals', q.heal] : ['Damage', q.dmg];
-      const stats = `<dl class="stats">${stat('Health', v.hp, nx && nx.hp)}${stat(power(v)[0], power(v)[1], nx && power(nx)[1])}${stat('Every', v.every)}${stat(`${v.kind}, reach`, v.reach.replace(/ tiles?/, ''))}</dl>`;
+      const big = f.gear?.heart ? Sim.ITEMS.heart : { hp: 1, dmg: 1 }, hit = q => { const [k, n] = power(q); return k === 'Damage' ? num(n * big.dmg) : n; };
+      const stats = `<dl class="stats">${stat('Health', num(v.hp * big.hp), nx && num(nx.hp * big.hp))}${stat(power(v)[0], hit(v), nx && hit(nx))}${stat('Every', v.every)}${stat(`${v.kind}, reach`, v.reach.replace(/ tiles?/, ''))}</dl>`;
       box.className = 'pick'; box.innerHTML = `<div class="one">${pic(p.people + '_' + f.type, 168)}<div><h2>${PEOPLES[p.people].units[f.type]} <span class="pips" role="img" aria-label="level ${L} of ${CFG.LEVEL.length}">${CFG.LEVEL.map((_, i) => `<i class="${i < L ? 'on' : ''}"></i>`).join('')}</span></h2><p class="who">${d_(f.type)}${f.path ? ', ' + paths[f.path - 1].name : ''} ${[].concat(f.element || []).map(badge).join(' ')}</p>${stats}</div></div>
         ${S.phase === 'build' && (f.items.length || p.bag.length) ? `<div class="gear">${f.items.map(k => btn(`data-off="${k}" aria-label="Take off the ${itemName(k)}"`, `${chipOf(k)}<span><b>${itemName(k)}</b><small>Take off</small></span>`)).join('')}${[...new Set(p.bag)].filter(k => fits(f, k)).map(k => btn(`data-on="${k}" class="${Sim.pairOn(S, f, k) ? 'mix' : ''}" aria-label="Put on the ${itemName(k)}: ${Info.item[k]}"`, `${chipOf(k)}<span><b>${itemName(k)}</b><small>Put on</small></span>`)).join('')}</div>` : ''}
         <p class="skill">${pref.met.move || S.phase !== 'build' ? '' : '<b>Drag it to another tile to move it.</b> '}${L === 1 ? `Level 3 adds a skill. ${v.skill}` : L === 2 ? `Next: ${v.skill}` : v.skill}</p>
@@ -359,7 +360,7 @@ window.startLampblack = ready => {
 
     document.body.classList.toggle('sudden', !!S.sudden);
     if (shown.battle !== !b) { shown.battle = !b; document.body.classList.toggle('battle', !b); layout(); }
-    const bonus = Math.floor(S.clock * CFG.EARLY), go = b ? (p.ready ? 'Starting…' : S.sudden ? 'Start swarms' : lesson || bonus < 3 ? 'Start wave' : `Start wave +${bonus}`) : 'In battle'; put('go', go); $('go').classList.toggle('wait', !b || p.ready);
+    const bonus = Math.floor(S.clock * CFG.EARLY), go = b ? (p.ready ? 'Starting…' : S.sudden ? 'Start swarms' : lesson || bonus < 3 ? 'Start wave' : `Start ${innerWidth > 640 ? 'wave ' : ''}+${bonus}`) : 'In battle'; put('go', go); $('go').classList.toggle('wait', !b || p.ready);
     if (b) most = 0; else most = Math.max(most, mine); const beaten = b || !most ? 0 : 1 - mine / most; if (shown.beaten !== beaten) { shown.beaten = beaten; $('go').style.setProperty('--beaten', beaten); } $('go').disabled = !b || p.ready;
     // Fighters can only be placed between waves, so their cards are dim in battle.
     document.querySelectorAll('#panel [data-cost]').forEach(el => { if (el.dataset.cost) { const poor = p.brass < +el.dataset.cost; el.classList.toggle('poor', poor || (!!el.dataset.f && !b)); if (el.classList.contains('main')) el.disabled = poor || (el.id === 'upB' && !b) || (el.id === 'millB' && S.sudden && !b); if (el.dataset.path) el.disabled = poor || !b; } });
