@@ -14,7 +14,7 @@
     QUICK: 15, FIRST_BUILD: 45, BUILD: 30, QUICK_BUILD: 28, QUICK_HP: 0.05, BOLT_AT: 70, CORE: 2000,
     STRONG: 1.5, WEAK: 0.65, BLOCK: 5,
     EQUALIZE: false, INTERVAL: 15, SWARM_GROW: 1.1, SWARM_SIZE: 8, LIMIT: 300,
-    EARLY: 0.7, START: 240, BASE_INCOME: 60, MILL_GAIN: 16, MILL_COST: 70, MILL_STEP: 10, MILL_MAX: 10, QUICK_MILLS: 7, TRADE: 0.12,
+    EARLY: 0.7, START: 240, BASE_INCOME: 60, MILL_GAIN: 16, MILL_COST: 70, MILL_STEP: 10, MILL_MAX: 10, QUICK_MILLS: 7, TRADE: 0.17,
     LEVEL: [1, 2, 4, 6.4, 9.4], PLATE_LVL: 0.9, PLATE_MIN: 0.25, SLOW_MOVE: 0.6, SLOW_CD: 1.3, WARD_CUT: 0.2, AROUND: 0.6,
     // Aggro: how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground.
     // Two exceptions keep them from standing idle: an enemy level with their tile (PASS in front of it) is chased anywhere on the deck,
@@ -145,14 +145,14 @@
      Each one changes what its wearer does. Whoever wears it can take it off again between waves. */
   const ITEMS = {
     ember: { name: 'Ember Core', burn: 1.4, time: 3 },
-    coil:  { name: 'Storm Coil', every: 2, range: 4.5, jumps: 3, mult: 0.9 },
-    keg:   { name: 'Powder Keg', rad: 1.7, share: 0.36 },
+    coil:  { name: 'Storm Coil', every: 2, range: 4.5, jumps: 3, mult: 1.1 },
+    keg:   { name: 'Powder Keg', rad: 1.9, share: 0.45 },
     heart: { name: 'Giant Heart', hp: 2, dmg: 1.35, size: 1.5, r: 1.35 },
     hook:  { name: 'Dock Hook', every: 5, reach: 9, stun: 0.9, mult: 2 },
     frost: { name: 'Cold Lamp', rad: 3.6, slow: 0.5 },
-    wick:  { name: 'Second Wick', rad: 2.2, mult: 0.3, hp: 0.6 },
+    wick:  { name: 'Second Wick', rad: 2.2, mult: 0.3, hp: 0.5 },
     mask:  { name: 'Shadow Mask', n: 1, power: 0.6 },
-    fang:  { name: 'Blood Valve', heal: 0.45 },
+    fang:  { name: 'Blood Valve', heal: 0.55 },
     bell:  { name: 'Brass Bell', lure: 4, cut: 0.4 }
   };
   const FUSED = {
@@ -162,14 +162,14 @@
     phoenix: { of: ['ember', 'wick'], name: 'Phoenix Wick', times: 2, rad: 1.9, time: 5, share: 0.03 },
     pack:    { of: ['mask', 'fang'], name: 'Hungry Pack', n: 3 },
     peal:    { of: ['bell', 'coil'], name: 'Thunder Bell', mult: 1.3, rest: 0.5, jumps: 2, range: 3.5 },
-    short:   { of: ['keg', 'wick'], name: 'Short Fuse', parts: 4, rad: 2.3, mult: 0.1 },
+    short:   { of: ['keg', 'wick'], name: 'Short Fuse', parts: 4, rad: 2.3, mult: 0.07 },
     cold:    { of: ['frost', 'bell'], name: 'Dead of Winter', every: 4, freeze: 1.6, share: 0.1 }
   };
   const itemOf = k => ITEMS[k] || FUSED[k], fuses = (a, b) => a !== b && Object.keys(FUSED).find(k => FUSED[k].of.includes(a) && FUSED[k].of.includes(b)) || '';
   // A roof has room for one of each pair, so ten Storm Hearts are never the answer.
   const owns = (S, pid, k) => S.players[pid].bag.includes(k) || S.units.some(u => u.f && u.lane === pid && !u.helper && u.items.includes(k));
   const pairOn = (S, f, k) => { for (const q of f.items) { const m = fuses(q, k); if (m && !owns(S, f.lane, m)) return m; } return ''; };
-  const SHOP = { n: 3, cost: 40, step: 11, from: ['ember', 'coil', 'heart', 'hook', 'keg', 'mask'] };
+  const SHOP = { n: 3, cost: 35, step: 10, from: ['ember', 'coil', 'heart', 'hook', 'keg', 'mask'] };
   const shopCost = w => Math.round((SHOP.cost + SHOP.step * (w - 1)) / 5) * 5;
   // What a unit's gear does, worked out once. A fused item still does what its two halves did.
   function gearOf(items) {
