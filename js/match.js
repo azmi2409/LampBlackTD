@@ -45,7 +45,9 @@
       case 'up': case 'path': return { k, at, ...path };
       case 'sell': return { k, at };
       case 'boss': return { k, element: word(c.element) };
-      case 'shard': return { k, element: word(c.element), type: word(c.type) };
+      case 'buy': return { k, item: word(c.item) };
+      case 'wear': case 'strip': return { k, at, item: word(c.item) };
+      case 'move': return { k, at, c: int(c.c, CFG.COLS - 1) ?? -1, r: int(c.r, CFG.ROWS - 1) ?? -1 };
       case 'raid': return { k, type: word(c.type), target: int(c.target, 3) ?? -1 };
       case 'flare': return { k, x: int(c.x, 90) ?? -1, y: int(c.y, 210) ?? -1 };
       case 'mill': case 'ready': case 'dare': return { k };
@@ -63,8 +65,8 @@
     const team = me >> 1, lane = u => ({ ...u, lane: u.lane ^ me });
     return {
       ...S, events: [], teams: [0, 1].map(i => ({ ...S.teams[i ^ team] })),
-      players: S.players.map((_, i) => { const p = S.players[i ^ me]; return { ...p, id: i, team: i >> 1, jobs: Object.fromEntries(Object.entries(p.jobs).map(([k, v]) => [k, v.slice()])), shards: p.shards.slice(), stats: { ...p.stats }, incoming: p.incoming.map(q => ({ ...q, from: q.from ^ me })) }; }),
-      units: S.units.map(u => ({ ...u, lane: u.lane ^ me, from: u.from >= 0 ? u.from ^ me : u.from })), shots: S.shots.map(lane), ground: S.ground.map(lane), queue: S.queue.map(lane),
+      players: S.players.map((_, i) => { const p = S.players[i ^ me]; return { ...p, id: i, team: i >> 1, jobs: Object.fromEntries(Object.entries(p.jobs).map(([k, v]) => [k, v.slice()])), bag: p.bag.slice(), shop: p.shop.slice(), stats: { ...p.stats }, incoming: p.incoming.map(q => ({ ...q, from: q.from ^ me })) }; }),
+      units: S.units.map(u => ({ ...u, ...(u.items ? { items: u.items.slice() } : {}), lane: u.lane ^ me, from: u.from >= 0 ? u.from ^ me : u.from })), shots: S.shots.map(lane), ground: S.ground.map(lane), queue: S.queue.map(lane),
       result: S.result && { ...S.result, win: S.result.win < 0 ? S.result.win : S.result.win ^ team }
     };
   }

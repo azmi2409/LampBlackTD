@@ -3,7 +3,7 @@
   'use strict';
   const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, B = root.Robots, FG = root.Figures, W = root.World;
   const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78', '#b9dce5', '#dcc0ff'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
-  const SIZE = [1.16, 1.28, 1.42, 1.54, 1.66], TALL = 1.12, ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
+  const SIZE = [0.95, 1.04, 1.13, 1.22, 1.31], TALL = 1.12, ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
   const FLY = { eye: 0.75, bat: 0.7 }, OILY = new Set(['wrecker']), FOE = new T.Color('#ff3b30'), DARED = new T.Color('#d65cff'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), BEAM = new T.Color('#e8ffb8'), SHELL = new T.Color('#ffb45a'), CAP = 120;
 
   const FALL = new T.Color(), FLARE = new T.Color('#ffb060').convertSRGBToLinear();
@@ -189,7 +189,10 @@
         case 'arc': { const a = at(e.x, e.y, 0.8), b = at(e.tx, e.ty, 0.8), m = a.clone().add(b).multiplyScalar(0.5), c = new T.Color('#dcc0ff'); m.x += (Math.random() - 0.5) * 0.9; m.z += (Math.random() - 0.5) * 0.9; m.y += 0.4; if (this.beams.length < 23) this.beams.push({ a, b: m, t: 0.24, dur: 0.24, w: 1.5, c }, { a: m, b, t: 0.24, dur: 0.24, w: 1.5, c }); this.spark(b, '#dcc0ff', 4, 2.4, 0.12); break; }
         case 'leap': { const l = L.get(e.id); if (l) l.hop = { from: e.y, x: e.x, t: 0, dur: e.time, high: 3.4 }; this.wave(at(e.tx, e.ty), '#ffc86a', 1.7, 0.6); this.spark(at(e.tx, e.ty, 0.2), '#8f8679', 8, 2.6, 0.18, 3.4); break; }
         case 'breach': { const p = at(e.x, e.y, 0.4); this.wave(p, '#ff5a48', 1.2, 0.4); this.spark(p, '#8f8679', 9, 2.8, 0.2, 3.6); break; }
-        case 'sink': { const p = at(e.x, e.y); for (let i = 0; i < 4; i++) this.wave(p, '#8fd6ff', S_.FUSE.sink.rad * (1 - i * 0.2), 0.3 + i * 0.12); this.shake = Math.max(this.shake, 0.3); break; }
+        case 'sink': { const p = at(e.x, e.y); for (let i = 0; i < 4; i++) this.wave(p, '#8fd6ff', e.rad * (1 - i * 0.2), 0.3 + i * 0.12); this.shake = Math.max(this.shake, 0.3); break; }
+        case 'freeze': { const p = at(e.x, e.y, 0.2); this.wave(p, '#8fd6ff', e.rad, 0.5); this.wave(p, '#ffffff', e.rad * 0.7, 0.35); this.spark(p, '#bfe9ff', 34, 4.4, 0.22, 4); break; }
+        case 'hook': { const l = L.get(e.id); if (l) l.atk = 1; const a = at(e.x, e.y, 0.9), b = at(e.tx, e.ty, 0.7), c = new T.Color('#dfe8ee'); this.beams.push({ a, b, t: 0.45, dur: 0.45, w: 1.3, c }); this.wave(b, '#dfe8ee', 0.9, 0.3); this.spark(b, '#ffc067', 8, 2.6, 0.16, 3); break; }
+        case 'wear': { const p = at(e.x, e.y, 0.4), c = e.fuse ? '#fff3cf' : '#ffc86a'; this.wave(p, c, e.fuse ? 2.2 : 1.3, 0.5); this.spark(p, c, e.fuse ? 40 : 14, e.fuse ? 3.4 : 2, 0.2, 5); const l = L.get(e.id); if (l) l.pop = 0.2; if (e.fuse) this.shake = Math.max(this.shake, 0.16); break; }
         case 'phoenix': { const p = at(e.x, e.y, 0.4); this.spark(p, '#ff9a3c', 30, 2.4, 0.26, 7); this.spark(p, '#ffe0a0', 14, 1.2, 0.2, 8); this.wave(p, '#ff9a3c', 1.8, 0.6); const l = L.get(e.id); if (l) l.pop = 0; break; }
         case 'over-on': { for (const [r, d] of [[4, 0.5], [7, 0.8], [10, 1.1]]) this.wave(at(0, C.GRID_Y + 4), '#ffc067', r, d); this.shake = Math.max(this.shake, 0.4); break; }
         case 'gold': { const p = at(e.x, e.y, 0.6); this.spark(p, '#ffd27a', 34, 4, 0.2, 5.5); this.wave(p, '#ffc867', 2.2, 0.5); break; }
@@ -203,8 +206,8 @@
           this.shake = Math.max(this.shake, 0.26); break;
         }
         case 'flare': {
-          const p = at(e.x, e.y, 0.2), r = e.wide ? 9 : S_.CFG.FLARE.rad, c = new T.Color(e.perfect ? '#ffd27a' : '#fff0cf');
-          this.beams.push({ a: at(e.x, e.y, 9), b: p, t: 0.38, dur: 0.38, w: e.perfect ? 6 : 3.4, c }); if (e.pull) { this.wave(p, '#8fd6ff', S_.SALVAGE.magnet.rad, 0.5); this.wave(p, '#8fd6ff', S_.SALVAGE.magnet.rad * 0.6, 0.35); } if (e.steam) for (let i = 0; i < 9; i++) { const k = at((i % 3 - 1) * 2.7, 6 + Math.floor(i / 3) * 4.4, 0.4); this.wave(k, '#ffffff', 2.4, 0.5); this.spark(k, '#eef6f7', 10, 1.6, 0.42, 4); } if (e.hot) this.spark(p, '#ff7a2c', 40, 4.6, 0.3, 5); this.wave(p, '#ffffff', r, 0.35); this.wave(p, '#ffc067', r + 0.5, e.perfect ? 0.9 : 0.6);
+          const p = at(e.x, e.y, 0.2), r = S_.CFG.FLARE.rad, c = new T.Color(e.perfect ? '#ffd27a' : '#fff0cf');
+          this.beams.push({ a: at(e.x, e.y, 9), b: p, t: 0.38, dur: 0.38, w: e.perfect ? 6 : 3.4, c });this.wave(p, '#ffffff', r, 0.35); this.wave(p, '#ffc067', r + 0.5, e.perfect ? 0.9 : 0.6);
           this.spark(p, '#fff0cf', e.perfect ? 46 : 20, e.perfect ? 5.5 : 3.6, 0.2, 5); if (e.perfect) { this.wave(p, '#ffc067', 4.6, 0.9); this.spark(p, '#ffab45', 30, 3.4, 0.3, 6); } this.shake = Math.max(this.shake, e.perfect ? 0.42 : 0.12); break;
         }
         case 'react':
@@ -214,6 +217,17 @@
           break;
         case 'sell': this.spark(at(e.x, e.y), '#ffc86a', 10, 1.8, 0.15, 3); break;
       }
+    }
+
+    // What it wears shows on the fighter itself: flames, sparks, frost, a shadow's haze.
+    wears(u, l, dt) {
+      const g = u.gear, near = (c, n, sp, s, up) => { const a = Math.random() * 6.283; this.spark({ x: l.p.x + Math.cos(a) * 0.3 * l.s, y: l.p.y + (0.3 + Math.random() * 0.7) * l.s, z: l.p.z + Math.sin(a) * 0.3 * l.s }, c, n, sp, s, up); }, now = r => Math.random() < dt * r;
+      if (g.ember && now(7)) near(Math.random() < 0.6 ? '#ff7a2c' : '#ffc04a', 1, 0.4, 0.2, 2.4);
+      if (g.coil && now(5)) near('#dcc0ff', 2, 1.8, 0.1, 1.5);
+      if (g.frost && now(5)) near('#bfe9ff', 1, 0.5, 0.15, 0.6);
+      if (g.fang && now(3)) near('#ff5a48', 1, 0.5, 0.13, 1.4);
+      if (g.wick && now(3)) near('#ffd27a', 1, 0.3, 0.16, 2.8);
+      if (g.frost && this.t - (l.cold || 0) > 1.6) { l.cold = this.t; this.wave({ x: l.p.x, y: 0.16, z: l.p.z }, '#8fd6ff', S_.ITEMS.frost.rad, 1.4); }
     }
 
     /* ---- one frame ---- */
@@ -241,7 +255,8 @@
         else W.toWorld(u.lane, u.px + (u.x - u.px) * k, u.py + (u.y - u.py) * k, v);
         const held = ui && ui.carry && ui.carry.id === u.id; if (held && ui.carry.x != null) { W.toWorld(0, ui.carry.x, ui.carry.y, v); v.y += 0.7; }
         let yaw = Math.atan2(fx, fy) + (team ? Math.PI : 0); if (l.yaw == null) l.yaw = yaw; let dy = (yaw - l.yaw) % 6.283; if (dy > 3.1416) dy -= 6.283; if (dy < -3.1416) dy += 6.283; l.yaw += dy * Math.min(1, dt * 11);
-        l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); const bot = B.has(name) || FG.has(name); if (!bot) l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); else { const go = l.at ? Math.hypot(v.x - l.at.x, v.z - l.at.z) : 0; if (go < 1) l.ph += go * (l.paceAt === (u.lvl || 0) ? l.pace : (l.paceAt = u.lvl || 0, l.pace = (B.has(name) ? B.paceOf(name) : FG.pace(name)) / (u.f ? SIZE[u.lvl - 1] * TALL / (u.helper ? 1 / 0.65 : 1) : B.has(name) ? 1 : 1.14))); (l.at || (l.at = new T.Vector3())).copy(v); if (still) l.clock = (l.clock == null ? u.id * 0.73 : l.clock) + dt; } // robots walk by the ground they cover, so no foot slides l.atk = Math.max(0, l.atk - dt * (d.boss ? 2.6 : 5)); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
+        l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); const bot = B.has(name) || FG.has(name); if (!bot) l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); else { const go = l.at ? Math.hypot(v.x - l.at.x, v.z - l.at.z) : 0; if (go < 1) l.ph += go * (l.paceAt === (u.lvl || 0) ? l.pace : (l.paceAt = u.lvl || 0, l.pace = (B.has(name) ? B.paceOf(name) : FG.pace(name)) / (u.f ? SIZE[u.lvl - 1] * TALL / (u.helper ? 1 / 0.65 : 1) : B.has(name) ? 1 : 1.14))); (l.at || (l.at = new T.Vector3())).copy(v); if (still) l.clock = (l.clock == null ? u.id * 0.73 : l.clock) + dt; } // robots walk by the ground they cover, so no foot slides
+        l.atk = Math.max(0, l.atk - dt * (d.boss ? 2.6 : 5)); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
         if (l.hop) { l.hop.t += dt / l.hop.dur; if (l.hop.t >= 1 || !battle) l.hop = null; else { const h = l.hop, x = h.x == null ? u.x : h.x + (u.x - h.x) * h.t; W.toWorld(u.lane, x, h.from + (u.y - h.from) * h.t, v); v.y += Math.sin(h.t * Math.PI) * (h.high || 1.7); } }
         if (l.jink > 0) { l.jink = Math.max(0, l.jink - dt * 5); v.x += Math.sin(l.jink * Math.PI) * 0.3 * (u.id % 2 ? 1 : -1); }
         if (u.open > 0 && battle && marks < 16) { const r = u.r + 0.75; this.mA.array.set([v.x, 0.16, v.z, 0], marks * 4); this.mB.array.set([r, r, u.open / S_.CFG.FLARE.stagger, 1], marks++ * 4); }
@@ -256,7 +271,7 @@
         if (foot !== l.foot) { l.foot = foot; if (moving && l.wade > 0.3 && dt) this.wet.splash(v, d.r * (d.boss ? 1.7 : 1.2)); }
         const pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
         l.s = (u.f ? SIZE[u.lvl - 1] : 1.14) * pop * (u.helper && !u.shade ? 0.65 : 1) * (u.f ? u.big || 1 : u.size || 1); l.lv = u.f ? u.lvl : B.has(name) ? l.clock || 0 : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0]; if (u.gold) l.flash = Math.max(l.flash, 0.3 + Math.sin(t * 6 + u.id) * 0.2); if (u.shade) l.flash = Math.max(l.flash, 0.42); if (u.f && battle && S.players[u.lane].over > 0) { l.flash = Math.max(l.flash, 0.35 + Math.sin(t * 14 + u.id) * 0.2); if (dt && Math.random() < dt * 7) this.spark({ x: l.p.x, y: l.p.y + 0.4, z: l.p.z }, '#ffd27a', 2, 0.9, 0.2, 4); }
-        if (u.shade && S.players[u.lane].own['*twin'] && battle && dt && Math.random() < dt * 14) this.spark({ x: l.p.x, y: l.p.y + 0.4, z: l.p.z }, '#ff7a2c', 3, 0.8, 0.26, 3.4);
+        if (u.f && u.gear && dt && !u.helper) this.wears(u, l, dt);
         l.p.set(v.x, v.y + 0.08 - 0.075 * l.wade + lift + (lift ? Math.sin(bot ? l.clock * 1.6 : l.ph * 0.6) * 0.08 : bot ? 0 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);
         l.name = name; add(name, l.p, l.yaw + (u.stun > 0 ? Math.sin(t * 40) * 0.08 : 0), l.s, [still ? l.ph : l.ph0 || l.ph, l.walk, Math.sin(l.atk * Math.PI), Math.min(1, l.flash)], l.tint, l.lv, l.clock);
         if (u.shield > 0 && shields < 420) { const r = Math.max(d.r * 1.5, 0.55) * l.s; m4.makeScale(r, l.s, r).setPosition(v.x, l.p.y + l.s * 0.65, v.z); this.shields.setMatrixAt(shields++, m4); }
@@ -273,7 +288,8 @@
         }
         if (battle && dt && !(u.run > 0)) { // what is on it: fire, water, or oil worth chasing
           if (u.burns && u.burns.length && Math.random() < dt * 9) this.spark({ x: l.p.x, y: l.p.y + 0.35 * l.s, z: l.p.z }, Math.random() < 0.5 ? '#ff7a2c' : '#ffc04a', 2, 0.7, 0.2, 2.6);
-          if (u.wet > 0 && S.players[u.lane].own.leaky && Math.random() < dt * 3) this.spark({ x: l.p.x, y: l.p.y + 0.8 * l.s, z: l.p.z }, '#72b8e0', 1, 0.5, 0.12, 1);
+          if (u.ice > 0) { l.flash = Math.max(l.flash, 0.5); if (Math.random() < dt * 8) this.spark({ x: l.p.x, y: l.p.y + 0.6 * l.s, z: l.p.z }, '#bfe9ff', 1, 0.4, 0.2, 1); }
+          if (u.chill > 0 && Math.random() < dt * 3) this.spark({ x: l.p.x, y: l.p.y + 0.8 * l.s, z: l.p.z }, '#72b8e0', 1, 0.5, 0.12, 1);
           if (u.gold && Math.random() < dt * 8) this.spark({ x: l.p.x, y: l.p.y + 0.6, z: l.p.z }, '#ffd27a', 1, 1, 0.16, 3);
         }
         shade(v.x, v.z, d.r * (lift > 0.3 ? 0.8 : 1.12) * l.s);
@@ -309,6 +325,7 @@
 
       // Free tiles while a fighter is chosen; ring on the picked one
       let n = 0; if (ui && ui.free) for (const c of ui.free) { W.toWorld(0, S_.cellX(c.c), S_.cellY(c.r), v); m4.makeScale(1, 1, 1).setPosition(v.x, 0.13, v.z); this.tiles.setMatrixAt(n++, m4); }
+      if (ui && ui.pair) for (const c of ui.pair) { W.toWorld(0, S_.cellX(c.c), S_.cellY(c.r), v); m4.makeScale(1, 1, 1).setPosition(v.x, 0.13, v.z); this.tiles.setMatrixAt(n++, m4); if (dt && Math.random() < dt * 16) this.spark({ x: v.x + (Math.random() - 0.5), y: 0.2, z: v.z + (Math.random() - 0.5) }, '#fff3cf', 1, 0.5, 0.2, 4.5); }
       this.tiles.count = n; this.tiles.instanceMatrix.needsUpdate = true; this.tiles.material.opacity = 0.34 + Math.sin(t * 4) * 0.12;
       const to = ui && ui.carry && ui.carry.cell; // where the fighter in your hand would land
       const pk = ui && ui.picked && S.units.find(u => u.id === ui.picked); this.pick.visible = !!pk; this.reach.visible = !!pk;

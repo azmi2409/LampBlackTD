@@ -113,22 +113,6 @@ table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
   #menu, #over { left: auto; width: min(460px, 60%); top: 0; max-height: 100%; border-radius: 16px 0 0 16px; padding-right: max(18px, var(--sr)); } h1 { font-size: min(10vw, 36px); }
 }
 
-/* Sun shards. A held shard waits in one line above the cards. In hand, it takes the panel over: the shard, the six jobs with their two sockets, the choice. */
-.gem { flex: none; display: block; width: 20px; height: 24px; fill: var(--element); } .gem .hi { fill: #fff; opacity: .32; } .gem .lo { opacity: .24; } .gem .lo2 { opacity: .42; } .gem .lo3 { opacity: .12; } .gem .lo, .gem .lo2, .gem .lo3 { fill: #171315; }
-#shardPanel p { margin: 0; font-size: 14px; line-height: 1.35; }
-#shardPanel [data-shard] { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: var(--cream2); }
-.held { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; } .held p { flex: 1; padding-left: 4px; }
-.shard-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; padding: 0 4px; } .shard-top > div { flex: 1; } .shard-top > .gem { width: 40px; height: 48px; }
-.shard-top h3 { margin: 0; font: 400 24px/1.1 'Saira Stencil One', Impact, sans-serif; color: var(--element); }
-#shardPanel .card span { width: 100%; } #shardPanel .card[aria-pressed=true] { background: #403536; box-shadow: inset 0 0 0 2px var(--element); }
-.sockets { display: flex !important; gap: 5px; width: 100%; } .fight .sockets { justify-content: center; }
-.sockets i { display: grid; place-items: center; flex: 0 1 22px; height: 22px; border-radius: 6px; background: var(--cream); color: var(--element); font: 700 14px/1 system-ui, sans-serif; } .sockets .next { background: var(--element); color: var(--night); }
-.bind { display: flex; align-items: center; gap: 6px; margin-top: 8px; } .bind p { flex: 1; padding-left: 4px; } .bind button { flex: none; background: var(--cream2); }
-#confirmShard { min-width: 140px; background: var(--lit); color: var(--night); } #confirmShard:disabled { background: var(--cream2); color: var(--soft); opacity: 1; }
-.binding #panel, .binding #bossPanel, .binding #bossCountdown { display: none; }
-.shard-top.won > .gem { animation: land .5s cubic-bezier(.3, 0, .5, 1); } .shard-top.won > div { animation: tellIt .3s .35s backwards; }
-@keyframes land { 0% { transform: translateY(-46px) rotate(-24deg); opacity: 0; } 60% { transform: none; opacity: 1; filter: brightness(2.2) drop-shadow(0 0 14px var(--element)); } 100% { filter: none; } }
-@keyframes tellIt { from { opacity: 0; } }
 .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 #roofShards { position: absolute; left: calc(8px + var(--sl)); bottom: calc(var(--dock, 230px) + 66px); max-width: min(420px, calc(100% - 16px)); padding: 7px 10px; background: var(--cream); border-radius: 10px; font-size: 12px; pointer-events: none; }
 #roofShards small { display: block; margin-top: 4px; font-size: 11px; line-height: 1.5; }
@@ -142,14 +126,10 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
 .path-details { border-top: 1px solid var(--line); margin-top: 14px; }
 
 @media (max-width: 640px) {
-  #shardPanel p { font-size: 13px; line-height: 16px; } .held { margin-bottom: 4px; min-height: 36px; } #shardPanel .held p { font-size: 12px; } #shardPanel [data-shard] { min-height: 36px; padding: 0 9px; font-size: 13px; }
-  .shard-top { gap: 10px; margin-bottom: 6px; } .shard-top > .gem { width: 35px; height: 42px; } .shard-top h3 { font-size: 20px; } .sockets { gap: 3px; margin-top: 5px !important; } .bind { margin-top: 6px; } #confirmShard { min-width: 124px; padding: 0 8px; }
 }
 
 /* On its side a phone has a narrow, full-height column: the six jobs go three by two. */
 @media (max-height: 520px) and (min-width: 560px) {
-  #shardPanel .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } #shardPanel .card { grid-template-columns: 1fr; justify-items: center; text-align: center; } #shardPanel .card .name { display: none; } #shardPanel .card .job { display: block; } #shardPanel .shard-top > .gem { width: 33px; height: 40px; } #shardPanel .shard-top h3 { font-size: 20px; }
-  .bind { position: sticky; bottom: 0; } #confirmShard { min-width: 120px; padding: 0 8px; }   
 }
 .scenes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } #guide { z-index: 3; }
 #pauseCard .acts { flex-wrap: wrap; } #pauseCard .acts > * { flex: 1 1 40%; } #pauseCard #goOn { flex: 1 0 100%; }

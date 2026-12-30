@@ -97,6 +97,25 @@
     return best && best.cost <= p.brass ? best : null;
   }
 
+  // How well each item sits on each kind of fighter. An item on a strong fighter does more, and a pair more again.
+  const SUITS = {
+    ember: { blade: 3, burst: 3, gun: 2.2, breaker: 2, guard: 1, mender: 0.5 }, coil: { blade: 3, burst: 3, gun: 2.4, breaker: 1.6, guard: 1, mender: 0.6 },
+    keg: { blade: 2.2, burst: 2.6, gun: 2.6, breaker: 2.4, guard: 0.6, mender: 0.3 }, heart: { breaker: 3, blade: 2.2, guard: 2.2, burst: 1.4, gun: 1.4, mender: 0.8 },
+    hook: { breaker: 3, guard: 2, blade: 1.8, burst: 0.6, gun: 0.6, mender: 0.3 }, frost: { guard: 3, breaker: 2, blade: 1.4, mender: 0.4, burst: 0.4, gun: 0.4 },
+    wick: { guard: 2.5, breaker: 2.2, blade: 2, mender: 0.5, burst: 0.5, gun: 0.5 }, mask: { breaker: 3, gun: 2, blade: 2.2, burst: 2, guard: 1.6, mender: 0.8 },
+    fang: { breaker: 3, blade: 2.6, guard: 1, gun: 0.4, burst: 0.4, mender: 0.1 }, bell: { guard: 3, breaker: 1, blade: 0.4, mender: 0, burst: 0, gun: 0 }
+  };
+  function suits(S, f, k) {
+    const pair = Sim.FUSED[k], base = pair ? SUITS[pair.of[0]][f.type] + SUITS[pair.of[1]][f.type] : SUITS[k][f.type], mate = Sim.pairOn(S, f, k);
+    if (!mate && f.items.length >= CFG.WEAR || !mate && f.gear[k]) return 0;
+    return base * CFG.LEVEL[f.lvl - 1] * (mate ? 2.2 : 1) / (1 + f.items.length * 0.15);
+  }
+  function outfit(S, p, mine) {
+    let best = null, most = 0;
+    for (const k of new Set(p.bag)) for (const f of mine) { const v = suits(S, f, k); if (v > most) { most = v; best = { k: 'wear', id: f.id, item: k }; } }
+    return best;
+  }
+
   function next(S, pid) {
     const p = S.players[pid], st = STYLE[p.ai] || STYLE.normal, bent = bentOf(S, p);
     if (S.sudden && S.phase === 'battle') {
@@ -106,38 +125,22 @@
       return type ? { k: 'raid', target, type } : null;
     }
     if (S.phase !== 'build') return null;
-    if (p.deal) { // a set that is under way comes first
-      let best = p.deal[0], score = -1;
-      for (const k of p.deal) { const v = 1 + Sim.count(p, Sim.SALVAGE[k].set) * 0.8 + (Object.values(Sim.FUSE).some(q => q.of.includes(k) && q.of.some(o => p.own[o])) ? 1 : 0) + Sim.rnd(S) * 1.4; if (v > score) { score = v; best = k; } }
-      return { k: 'salvage', pick: best };
-    }
     const mine = Sim.fightersOf(S, pid);
     const unpathed = mine.find(f => f.lvl >= 3 && !f.path && Sim.PATHS[p.people]?.[f.type]);
     if (unpathed) {
       const scores = [1, 2].map(path => worth(mine.map(f => f === unpathed ? { ...f, path } : f), S.wave, S, pid));
       return { k: 'path', id: unpathed.id, path: scores[1] > scores[0] ? 2 : 1 };
     }
-    if (p.shards.length) {
-      let best = null, score = -Infinity;
-      for (const element of new Set(p.shards)) for (const type in FIGHTERS) {
-        const slots = p.jobs[type];
-        if (slots.length >= CFG.SLOTS) continue;
-        const d = FIGHTERS[type], weight = mine.filter(f => f.type === type).reduce((n, f) => n + CFG.LEVEL[f.lvl - 1], 0);
-        const pure = slots.length === 1 && slots[0] === element;
-        const utility = element === 'Leaf' ? d.hp / 100 : element === 'Rock' ? (d.role === 'front' ? 3 : 1) : (d.dmg + (d.heal || 0)) / d.cd / 12;
-        const value = (weight + 0.25) * utility * (pure ? 2 : 1) / (1 + slots.length * 0.2);
-        if (value > score) { score = value; best = { k: 'shard', type, element }; }
-      }
-      if (best) { if (p.mind) p.mind.safe = p.mind.done = false; return best; }
-    }
+    const dress = p.bag.length && mine.length && outfit(S, p, mine);
+    if (dress) { if (p.mind) p.mind.safe = p.mind.done = false; return dress; }
     if (!S.sudden && S.offers[S.wave]) {
       const mind = p.mind && p.mind.wave === S.wave ? p.mind : (p.mind = { wave: S.wave, safe: false, done: false, since: 9 });
       if (!mind.boss) {
         let best = S.offers[S.wave][0], score = -Infinity;
         for (const element of S.offers[S.wave]) {
           const guess = Sim.forecast(S, pid, S.wave, undefined, element);
-          const need = Object.keys(FIGHTERS).reduce((n, type) => n + (p.jobs[type].length < CFG.SLOTS ? 1 : 0) * (p.jobs[type].includes(element) ? 2 : 1) * (1 + mine.filter(f => f.type === type).length), 0);
-          const value = need * 0.8 + (guess.bossWon ? 30 : 0) - guess.bite - guess.leaks * 4 - (Sim.bossScale(p, element) - 1) * 8;
+          const item = S.loot[S.wave][S.offers[S.wave].indexOf(element)], fit = Math.max(0, ...mine.map(f => suits(S, f, item)));
+          const value = fit * 2 + (guess.bossWon ? 30 : 0) - guess.bite - guess.leaks * 4;
           if (value > score) { score = value; best = element; }
         }
         mind.boss = true;
@@ -159,7 +162,7 @@
     }
     // 2. Windmills while they still pay back.
     const goal = Math.min(Sim.millMax(S), Math.round(st.mills * bent.mills * (1 + S.wave * 1.1)));
-    if (p.mills < goal && left * CFG.MILL_GAIN > Sim.millCost(p) * 1.15) { if (p.brass >= Sim.millCost(p)) return { k: 'mill' }; }
+    if (p.mills < goal && left * CFG.MILL_GAIN > Sim.millCost(p) * 1.05) { if (p.brass >= Sim.millCost(p)) return { k: 'mill' }; }
     // 3. Take the dare, if the lane would stay clean with it.
     if (!m.dared && S.wave >= CFG.DARE.from) {
       m.dared = true;
@@ -180,7 +183,13 @@
         if (m.purse >= cost && p.brass >= cost && S.players[m.target].incoming.length < 14) { m.purse -= cost; return { k: 'raid', type, target: m.target }; }
       }
     }
-    // 5. Whatever remains strengthens the lane for later waves.
+    // 5. Something to wear, one a wave: what completes a pair first.
+    if (!m.shopped) {
+      m.shopped = true;
+      const price = Sim.shopCost(S.wave), sale = p.shop.filter(Boolean).map(k => ({ k, v: Math.max(0, ...mine.map(f => suits(S, f, k))) * (1 + (Sim.rnd(S) - 0.5) * 2 * st.noise) })).sort((a, b) => b.v - a.v)[0];
+      if (sale && sale.v > 0 && p.brass >= price && Sim.rnd(S) < st.eye) return { k: 'buy', item: sale.k };
+    }
+    // 6. Whatever remains strengthens the lane for later waves.
     const keep = p.mills < goal && left > 4 ? 0.4 * Sim.millCost(p) : 0;
     const c = bestFighterMove(S, pid, st, Math.min(S.waves, S.wave + st.ahead));
     if (c && p.brass - c.cost >= keep) return c;
@@ -198,9 +207,9 @@
         if (u.wind > 0 && Math.round(u.wind / CFG.DT) === 10 && Sim.rnd(S) < st.flare) return aim(u);
       } else if (u.y > CFG.END_Y - 1.5 && u.stun <= 0 && (!late || u.y > late.y)) late = u;
     }
-    // With a flare that does more than stun, a crowd is worth one. In the dark, so is the first robot to reach the roof.
-    if (!boss && (p.own.hot || p.own.magnet || p.own['+lamp'] || Sim.twistOf(S) === 'dark' && !(p.glow > 0)) && S.tick % 10 === 0) {
-      let mid = null, most = Sim.twistOf(S) === 'dark' ? 0 : 3;
+    // In the dark, the first robot to reach the roof is worth one.
+    if (!boss && Sim.twistOf(S) === 'dark' && !(p.glow > 0) && S.tick % 10 === 0) {
+      let mid = null, most = 0;
       for (const u of S.units) { if (u.f || u.dead || u.lane !== p.id || u.run > 0 || u.y < 7) continue; let n = 0; for (const o of S.units) if (!o.f && !o.dead && o.lane === p.id && !(o.run > 0) && Math.abs(o.x - u.x) < 2 && Math.abs(o.y - u.y) < 2) n++; if (n > most) { most = n; mid = u; } }
       if (mid && Sim.rnd(S) < st.flare) return aim(mid);
     }
@@ -227,6 +236,6 @@
       if (c) Sim.command(S, p.id, c);
     }
   }
-  root.AI = { text: players.toString(), next, drive, worth, STYLE, BENT, bentOf };
+  root.AI = { text: players.toString(), next, drive, worth, SUITS, suits, STYLE, BENT, bentOf };
   if (typeof module !== 'undefined') module.exports = root.AI;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
