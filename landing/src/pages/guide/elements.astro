@@ -18,6 +18,10 @@ const on = (side: string) => elements.filter(e => sim.side(e) === side);
     <h3>{element}</h3>
     <p>{info.effect(element)}</p>
   </article>)}
+  <h2 id="mixes">When elements meet</h2>
+  <p><b>Steam:</b> Water on a machine with {sim.REACT.steam.need} burns sets them all off at once, and scalds the ones beside it for {info.pct(sim.REACT.steam.near)} of that.</p>
+  <p><b>Fan:</b> Air on a burning machine passes the fire to the nearest one that isn’t burning.</p>
+  <p><b>Shock:</b> when Thunder jumps from a wet machine, it reaches every wet machine around it.</p>
   <h2>Win a shard</h2>
   <p>Every fifth wave, all four players see the same three offers, one from each side. Choose one for your own roof. If you don’t pick, you face the first. Every machine in that wave takes your choice, except hired raiders.</p>
   <p>Stop every boss on your lane to win one shard of that element. Let one boss through and you get none. Each matching shard you already earned adds {info.pct(sim.CFG.BOSS_STEP)} to the boss’s health, even if unspent. Starting elements don’t count.</p>

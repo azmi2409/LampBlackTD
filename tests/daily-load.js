@@ -5,10 +5,13 @@ const { DAY, EPOCH, Sim, TIMEOUT, R, Q, harness, db, row, ready, summary, send, 
 // Build different roofs without copying candidate AI state into human seat or logs.
 function drive(c, { style = 0, strong = false, readyUp = true } = {}) {
   const m = c.match, S = m?.S;
-  if (!S || S.phase !== 'build' || m.pending.length || Date.now() < (c.moveAt || 0)) return;
-  const p = S.players[0]; if (p.ready) return;
+  if (!S || m.pending.length || Date.now() < (c.moveAt || 0)) return;
+  const p = S.players[0];
+  if (S.phase === 'battle' && p.flares > 0 && S.units.some(u => !u.f && !u.lane && u.y > 8)) { c.moveAt = Date.now() + 40; c.net.send({ k: 'flare', x: 45, y: 100 }); return; }
+  if (S.phase !== 'build' || p.ready) return;
   c.moveAt = Date.now() + 40;
   const move = cmd => c.net.send(cmd).ok;
+  if (readyUp && S.wave >= Sim.CFG.DARE.from && !S.sudden && !p.dare && move({ k: 'dare' })) return;
   const mine = Sim.fightersOf(S, 0), ranged = style % 2 ? 'burst' : 'gun';
   if (!mine.length || strong && mine.length < 2) {
     const type = mine.length ? ranged : style % 2 ? 'guard' : 'gun';
@@ -82,10 +85,11 @@ async function matrix(args, count = 300, width = 16) {
         return rows.length === cids.size && rows.every(r => r.state === 'checked');
       }, 'Matrix batch did not finish judging', TIMEOUT);
       for (const c of group) {
-        const { saved, result } = verify(h, c);
+        const { saved, result, lines } = verify(h, c);
         if (c.final) {
           assert.deepEqual(result.simulation.final, { h: c.final.h, win: c.final.win });
           assert.equal(saved.mismatch, 0);
+          for (const k of ['flare', 'dare']) assert(lines.some(l => l.k === 'cmd' && JSON.parse(l.s).k === k), `Daily log has no ${k}`);
         }
         stats[saved.finished ? 'finished' : 'partial']++; stats.runs++; c.close();
       }

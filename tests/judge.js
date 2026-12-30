@@ -137,7 +137,7 @@ function record(i) {
   });
   match.fast = true;
   match.line(start);
-  const clock = () => { lastClock = match.S.tick - Match.LEAD; rows.push({ k: 't', t: lastClock }); };
+  const clock = () => { lastClock = Math.max(lastClock, match.S.tick - Match.LEAD); rows.push({ k: 't', t: lastClock }); };
   function move(p, k, s) {
     lastClock = Math.max(lastClock, match.S.tick);
     const m = { k, p, t: match.S.tick + Match.LEAD, n: match.lines, ...(s ? { s: JSON.stringify(s) } : {}) };
@@ -153,7 +153,7 @@ function record(i) {
   let lastBuild = 0;
   while (!final && match.S.tick < 99_000) {
     const S = match.S;
-    if (partial && S.wave === 2 + i % 4 && S.phase === 'battle' && S.battleT >= 2) break;
+    if (partial && S.wave === 2 + i % 4 && S.phase === 'battle' && S.battleT >= 2 && S.tick >= lastClock + Match.LEAD) break;
     if (S.phase === 'build') {
       const stage = S.sudden ? S.waves + 1 : S.wave;
       if (stage !== lastBuild && !daily) {
@@ -166,14 +166,23 @@ function record(i) {
           if (i !== 0 && (!sparse || p === (i >> 2 & 3))) {
             for (const cmd of long && (i < 4 || i % 3) ? skilled(S, p) : plan(S, p, styles[p], weak, rnd)) move(p, 'cmd', cmd);
           }
+          if (i !== 0 && !S.sudden && S.wave > 1 && rnd() < 0.3) { move(p, 'cmd', { k: 'dare' }); have.add('dare'); }
           move(p, 'cmd', { k: 'ready' });
+        }
+      }
+    } else if (!daily && i !== 0 && !sparse) { // flares: at a boss about to strike, and now and then anywhere, also with none left
+      for (const [p, seat] of seats.entries()) {
+        if (!seat.on || S.players[p].ai) continue;
+        const boss = S.units.find(u => !u.f && !u.dead && u.lane === p && u.wind > 0);
+        if (boss ? S.players[p].flares > 0 && rnd() < 0.06 : rnd() < 0.002) {
+          const x = boss ? Math.round((boss.x + Sim.CFG.FLARE.edge) * 10) : Math.floor(rnd() * 100), y = boss ? Math.round(boss.y * 10) : 60 + Math.floor(rnd() * 160);
+          move(p, 'cmd', { k: 'flare', x, y }); have.add('flare');
         }
       }
     }
     match.step();
-    if (reload) {
+    if (reload && !match.queue.length) { // a flare thrown in the wave's last moment lands first
       // A browser reload restores saved progress, not a new game or a replay from tick zero.
-      assert.equal(match.queue.length, 0, id);
       const saved = JSON.parse(JSON.stringify(match.save()));
       match = new Match(-1, match.out);
       match.fast = true;

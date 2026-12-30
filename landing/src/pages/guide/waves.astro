@@ -8,6 +8,10 @@ const waves = Object.keys(sim.WAVES).map(i => Number(i)+1);
   <div class="links"><a href="#machines">Machine stats</a><a href="#raiders">Raider prices</a><a href="#wave-16">Full only</a></div>
   <h2>Wave order</h2>
   <p>From wave six on, the machines’ <a href="#machines">skills</a> wake up one kind after another. Bosses mark the ground before they strike.</p>
+  <h2 id="flare">Your flare</h2>
+  <p>You have one flare a wave. Press Flare, then a spot on your roof, to stun the machines there for {sim.CFG.FLARE.stun} seconds and open closed shells. While a boss marks the ground, press Flare to stop its move. Press it while the mark is gold, and the boss staggers for {sim.CFG.FLARE.stagger} seconds and takes {info.pct(sim.CFG.FLARE.more)} more damage. A team {sim.CFG.FLARE.behind} or more lamp health behind gets two a wave.</p>
+  <h2 id="dare">The dare</h2>
+  <p>From wave {sim.CFG.DARE.from} on, you can take a dare before a wave. Machines on your own roof get {info.pct(sim.CFG.DARE.hp - 1)} more health and {info.pct(sim.CFG.DARE.dmg - 1)} more damage. If none get past you, it pays {info.pct(sim.CFG.DARE.pay)} of the wave’s bounty pool. Each clean dare in a row adds half of that again, up to double. One leak pays nothing and starts the row over.</p>
   <p>Pick a <a href="/guide/elements/">boss element</a> every fifth wave. Waves 20 and 25 each have two bosses. Stop both to earn the shard.</p>
   {waves.map(n => {
     const wave = sim.WAVES[n-1];

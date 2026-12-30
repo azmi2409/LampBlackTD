@@ -63,7 +63,7 @@ window.startLampblack = ready => {
   function send(cmd, quiet) {
     const r = net ? net.send(cmd) : Sim.command(S, ME, cmd); if (net) S = net.view;
     if (!r.ok) { if (!quiet) { toast(r.why, 'bad'); Sound.play('no'); if (/oil/.test(r.why)) bump($('purse'), 'short'); } }
-    else { Sound.play({ build: 'build', up: 'up', sell: 'sell', mill: 'mill', raid: 'raid', ready: 'tap', boss: 'tap', shard: 'up', path: 'up' }[cmd.k]); }
+    else if (cmd.k !== 'flare' && cmd.k !== 'dare') { Sound.play({ build: 'build', up: 'up', sell: 'sell', mill: 'mill', raid: 'raid', ready: 'tap', boss: 'tap', shard: 'up', path: 'up' }[cmd.k]); }
     drain(); if (lesson) teach(); refresh(); return r;
   }
 
@@ -103,20 +103,23 @@ window.startLampblack = ready => {
         case 'heal': if (near && !demo) Sound.play('heal'); break;
         case 'zap': if (e.team === 0 && heard) Sound.play('zap'); break;
         case 'die': if (e.lane === ME && !demo) { if (heard) Sound.play(e.boss ? 'bossdie' : 'die'); if (e.boss && !e.run && !S.sudden) fallen.push(e.type); } break;
-        case 'wind': if (e.lane === ME && heard) Sound.play('wind'); break;
+        case 'wind': if (e.lane === ME && heard) Sound.play('wind'); if (e.lane === ME && !demo && S.players[ME].flares > 0 && !pref.met.flare) toast('Press Flare when the mark turns gold'); break;
         case 'move': if (e.lane === ME && heard) Sound.play(e.kind === 'alarm' ? 'wave' : 'slam'); break;
-        case 'broke': if (e.lane === ME && !demo) { if (heard) Sound.play('up'); toast('Your Breaker stopped it', 'good'); } break;
+        case 'flare': if (e.lane === ME && !demo) { if (!reel) Sound.play(e.perfect ? 'perfect' : 'flare'); if (e.perfect) { bump($('flare'), 'bump'); toast(`Perfect! ${Info.pct(CFG.FLARE.more)} more damage for ${CFG.FLARE.stagger} seconds`, 'good'); } } break;
+        case 'react': if (e.lane === ME && !demo && !pref.met[e.kind]) { pref.met = { ...pref.met, [e.kind]: 1 }; store.set(PREF, pref); toast(Info.react[e.kind]); } break;
+        case 'dare': if (e.lane === ME && !demo) toast(e.won ? `Dare won: +${e.got} oil` : 'They got past you, so the dare pays nothing', e.won ? 'good' : 'bad'); break;
+        case 'broke': if (e.flare) { if (e.lane === ME && !demo) toast('Your flare stopped it', 'good'); break; } if (e.lane === ME && !demo) { if (heard) Sound.play('up'); toast('Your Breaker stopped it', 'good'); } break;
         case 'rise': if (e.lane === ME && heard) Sound.play('rise'); break;
         case 'blast': if (e.lane === ME && !reel) Sound.play('blast'); break;
-        case 'wave': if (demo) break; if (reel && reel.auto) end(); fallen = []; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1], bosses = S.sudden ? [] : w.u.flatMap(q => FOES[q[0]].boss ? Array(q[1]).fill(q[0]) : []); Sound.tense = 1; if (bosses.length && free()) { view.prepare(new Set(bosses)); watch(bosses, { auto: true, full: bosses.length < 2 && !pref.met[bosses[0]] }); if (!pref.met[bosses[0]]) { pref.met = { ...pref.met, [bosses[0]]: 1 }; store.set(PREF, pref); } } else { Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } } last = 0; picked = null; type = null; hover = cursor = null; panel(); break;
+        case 'wave': if (demo) break; if (S.players[ME].flares > 1 && !S.sudden) toast('Your lamp is behind, so you get two flares'); if (reel && reel.auto) end(); fallen = []; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1], bosses = S.sudden ? [] : w.u.flatMap(q => FOES[q[0]].boss ? Array(q[1]).fill(q[0]) : []); Sound.tense = 1; if (bosses.length && free()) { view.prepare(new Set(bosses)); watch(bosses, { auto: true, full: bosses.length < 2 && !pref.met[bosses[0]] }); if (!pref.met[bosses[0]]) { pref.met = { ...pref.met, [bosses[0]]: 1 }; store.set(PREF, pref); } } else { Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } } last = 0; picked = null; type = null; hover = cursor = null; panel(); break;
         case 'leak': if (e.lane === ME && !demo) { Sound.play('leak'); toast((FOES[e.type] || RAIDERS[e.type]).name + ' got past you', 'bad'); } break;
-        case 'bite': if (!demo) { bump(document.querySelector(e.team ? '.them' : '.us'), 'bump'); if (!e.team) Sound.play('bite'); } break;
+        case 'bite': if (!demo) { Best.bite(S, e); bump(document.querySelector(e.team ? '.them' : '.us'), 'bump'); if (!e.team) Sound.play('bite'); } break;
         case 'raid': if (!demo && S.players[e.from].team === 1 && e.to === ME) toast(S.players[e.from].name + ' sent a ' + RAIDERS[e.type].name + ' at you', 'bad'); break;
         case 'plunder': if (e.lane === ME && !demo) toast('Your raider hit their lamp: +' + e.got + ' oil', 'good'); break;
         case 'shard': if (e.lane === ME && !demo) { Sound.play('up'); justWon = true; wonShard = shardPick = e.element; shardJob = type = picked = null; $('tell').textContent = `You won the ${e.element} shard.`; } break;
         case 'pay': if (e.lane === ME && !demo) { toast('Wave pay: +' + e.got + ' oil', 'good'); Sound.play('pay'); } break;
         case 'bolt': if (!demo) toast('Time is up. What is left runs for the lamp.'); break;
-        case 'build-phase': Sound.tense = 0; $('dockBody').scrollTop = 0; if (!demo) { if (S.sudden) toast('Last build. Sudden death starts next: finish upgrades and bind your saved shards.', 'bad'); panel(); const down = fallen; fallen = []; if (down.length && free()) watch(down, { auto: true, fall: true, says: wonShard ? `You won the ${wonShard} shard.` : '' }); } break;
+        case 'build-phase': armed = false; if (!demo) Best.wave(S); Sound.tense = 0; $('dockBody').scrollTop = 0; if (!demo) { if (S.sudden) toast('Last build. Sudden death starts next: finish upgrades and bind your saved shards.', 'bad'); panel(); const down = fallen; fallen = []; if (down.length && free()) watch(down, { auto: true, fall: true, says: wonShard ? `You won the ${wonShard} shard.` : '' }); } break;
         case 'over': if (reel && reel.auto) end(); if (!demo) setTimeout(finish, 900); break;
       }
     }
@@ -273,6 +276,26 @@ window.startLampblack = ready => {
 
   let shown = {};
   const put = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } };
+  /* ---- the flare: one press while a boss marks the ground, or a press and then a spot on your roof ---- */
+  let armed = false, called = 0;
+  const winding = () => S.units.filter(u => !u.f && !u.dead && u.lane === ME && u.wind > 0).sort((a, b) => a.wind - b.wind)[0];
+  function throwFlare(at) {
+    const r = send({ k: 'flare', x: Math.max(0, Math.min(90, Math.round((at.x + CFG.FLARE.edge) * 10))), y: Math.max(0, Math.min(210, Math.round(at.y * 10))) });
+    armed = false; if (r.ok) { if (net) Sound.play('up'); if (!pref.met.flare) { pref.met = { ...pref.met, flare: 1 }; store.set(PREF, pref); } } cue();
+  }
+  $('flare').onclick = () => {
+    const boss = winding(); if (S.phase !== 'battle' || S.players[ME].flares < 1) return;
+    if (boss) return throwFlare(boss); armed = !armed; Sound.play('tap'); if (armed) { if (view.spot !== 'mine') look('mine'); toast('Tap your roof where it should land'); } cue();
+  };
+  function cue() { // every frame of a fight: the button counts down with the boss
+    const on = playing && S.phase === 'battle', n = on ? S.players[ME].flares : 0, boss = n && winding(), b = $('flare'), now = !!boss && boss.wind <= CFG.FLARE.perfect + view.lead;
+    if (b.hidden === on) b.hidden = !on; if (!on) return;
+    put('flareN', n > 1 ? '×' + n : ''); put('flareSay', !n ? 'Used' : now ? 'Now!' : boss ? 'Wait' : armed ? 'Aim' : 'Flare');
+    const state = !n ? 'used' : now ? 'now' : boss ? 'wait' : armed ? 'armed' : ''; if (shown.flareState !== state) { shown.flareState = state; b.className = state; b.disabled = !n; if (now && boss.id !== called) { called = boss.id; if (!reel) Sound.play('now'); } } if (!now) called = 0;
+    b.style.setProperty('--p', boss ? Math.min(1, 1 - (boss.wind - CFG.FLARE.perfect - view.lead) / (FOES[boss.type].move.wind - CFG.FLARE.perfect - view.lead)).toFixed(3) : 0);
+  }
+  $('dare').onclick = () => { if (send({ k: 'dare' }).ok) { Sound.play(S.players[ME].dare ? 'raid' : 'tap'); refresh(); } };
+
   let most = 0; // the most robots seen in this fight, for the bar behind "In battle"
   function refresh() { // cheap: runs a few times a second
     const p = S.players[ME], b = S.phase === 'build', sec = Math.max(0, Math.ceil(S.clock)), w = WAVES[Math.min(S.wave, S.waves) - 1];
@@ -280,6 +303,9 @@ window.startLampblack = ready => {
     const mine = S.units.filter(u => !u.f && u.lane === ME).length + S.queue.filter(q => q.lane === ME).length;
     put('phase', b ? lesson ? 'Build' : `Build 0:${String(sec).padStart(2, '0')}` : S.phase === 'over' ? 'Match over' : mine ? `${mine} left` : 'Roof clear');
     $('clock').classList.toggle('hurry', b && sec <= 5);
+    const dare = b && !lesson && !S.sudden && S.wave >= CFG.DARE.from; if ($('dare').hidden === dare) $('dare').hidden = !dare;
+    if (dare) { const pays = Sim.darePay(p, S.wave), k = p.dare + ':' + pays; if (shown.dare !== k) { shown.dare = k; $('dare').setAttribute('aria-pressed', p.dare); $('dareSay').textContent = `${p.dare ? 'Dare on' : 'Dare'}: +${pays} oil`; $('dareTip').textContent = p.dare ? 'If none get past you' : `Robots ${Info.pct(CFG.DARE.hp - 1)} tougher`; } }
+    Best.watch(S); const old = lesson ? null : Best.ghost(S), mark = old == null ? '' : (old / CFG.CORE * 100).toFixed(1) + '%'; if (shown.ghost !== mark) { shown.ghost = mark; $('ghostA').hidden = !mark; $('ghostA').style.right = mark; }
     S.teams.forEach((t, i) => { const k = i ? 'coreB' : 'coreA'; put(k + 'n', String(t.core)); const wd = t.core / t.max * 100 + '%'; if (shown[k] !== wd) { shown[k] = wd; $(k).style.width = wd; $(k).closest('.core').classList.toggle('low', t.core < t.max * 0.3); } });
     const list = w.u.map(([t, n]) => FOES[t].boss ? (n > 1 ? n + ' × ' : '') + FOES[t].name : `${n} ${FOES[t].name}${n === 1 ? '' : 's'}`).join(', '), inc = p.incoming.length;
     put('nextWhen', S.sudden ? 'Sudden death' : b ? 'Next wave' : 'This wave'); put('nextName', S.sudden ? (b ? 'Swarms come next' : 'Endless swarms') : list); put('nextTip', S.sudden ? `${b && CFG.EQUALIZE ? 'Both lamps refill. ' : ''}A swarm every ${CFG.INTERVAL} seconds, no revivals. Raiders ${b ? 'join the first one' : 'land at once'}.` : `${w.tip}` + (inc && b ? ` Plus ${inc} ${inc === 1 ? 'raider' : 'raiders'}.` : ''));
@@ -307,7 +333,8 @@ window.startLampblack = ready => {
   /* ---- input on the decks ---- */
   const touches = new Map(); let moved = 0, pinch = 0;
   const cellAt = e => view.cell(e.clientX, e.clientY), unitAt = c => c && S.units.find(u => u.f && u.lane === ME && u.c === c.c && u.r0 === c.r);
-  function tapCell(c) {
+  function tapCell(c, at) {
+    if (S.phase === 'battle' && at && S.players[ME].flares > 0) { const boss = winding(); if (armed) return throwFlare(at); if (boss && Math.hypot(boss.x - at.x, boss.y - at.y) < 2.2) return throwFlare(boss); }
     if (!c) { last = 0; if (type || picked) { type = picked = null; panel(); } return; }
     const u = unitAt(c);
     if (shardPick) { if (u && S.players[ME].jobs[u.type].length < CFG.SLOTS) { shardJob = u.type; Sound.play('tap'); panel(); } return; } // with a shard in hand, a tap on a fighter picks its job
@@ -324,7 +351,7 @@ window.startLampblack = ready => {
     const dx = e.clientX - t.x, dy = e.clientY - t.y; moved += Math.hypot(dx, dy); t.x = e.clientX; t.y = e.clientY;
     if (touches.size === 2) { const g = gap(); if (pinch > 0 && g > 0) view.zoom(pinch / g); pinch = g; view.drag(dx / 2, dy / 2); } else if (moved > 9) view.drag(dx, dy);
   });
-  const lift = e => { const t = touches.get(e.pointerId); touches.delete(e.pointerId); if (t && !touches.size && moved <= 9 && e.type === 'pointerup' && playing && $('paused').hidden && $('guide').hidden && S.phase !== 'over') { if (view.spot === 'mine') tapCell(cellAt(e)); } };
+  const lift = e => { const t = touches.get(e.pointerId); touches.delete(e.pointerId); if (t && !touches.size && moved <= 9 && e.type === 'pointerup' && playing && $('paused').hidden && $('guide').hidden && S.phase !== 'over') { if (view.spot === 'mine') tapCell(cellAt(e), view.spotAt(e.clientX, e.clientY)); } };
   stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
   stage.addEventListener('wheel', e => { if (!playing) return; e.preventDefault(); view.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   for (const g of ['gesturestart', 'dblclick']) document.addEventListener(g, e => e.preventDefault());
@@ -338,6 +365,7 @@ window.startLampblack = ready => {
     if (paused) return;
     if (k >= '1' && k <= '6') { tab = 'fight'; type = null; return choose(Object.keys(FIGHTERS)[k - 1]); }
     if (k === 'p' || (k === ' ' && !onBtn)) { e.preventDefault(); return pause(true); }
+    if (k === 'f' && !$('flare').hidden) return $('flare').click();
     if (k === 'u' && picked) { const b = $('upB'); if (b && !b.disabled) b.click(); else if ($('pathChoices')) $('pathChoices').querySelector('button').focus(); return; }
     if (/^Arrow/.test(k) && !onBtn || /^Arrow/.test(k) && type) { e.preventDefault(); const c = cursor || { c: 2, r: 1 }; cursor = !cursor ? c : { c: Math.max(0, Math.min(5, c.c + (k === 'ArrowRight') - (k === 'ArrowLeft'))), r: Math.max(0, Math.min(6, c.r + (k === 'ArrowDown') - (k === 'ArrowUp'))) }; hover = cursor; return; }
     if (k === 'Enter' && cursor && !onBtn) { e.preventDefault(); return tapCell(cursor); }
@@ -367,6 +395,9 @@ window.startLampblack = ready => {
       <li><b>Front to back:</b> ${unit('guard')} near the gate, ${unit('blade')} and ${unit('breaker')} behind, then ${unit('gun')}, ${unit('burst')} and ${unit('mender')}.</li>
       <li><b>Paths:</b> special fighters choose one permanent path at level 3, included in the upgrade price.</li>
       <li><b>Holding ground:</b> melee fighters notice robots within ${Info.fighter('guard', S.players[ME].people, 1).aggro} of their tile, the wide ring on the board. The small ring is how far they can hit.</li>
+      <li><b>Flare:</b> one a wave. It stuns robots for ${CFG.FLARE.stun} seconds and stops a boss's move. Press it while the mark is gold, and the boss takes ${Info.pct(CFG.FLARE.more)} more damage. A team ${CFG.FLARE.behind} or more behind gets two.</li>
+      <li><b>Dare:</b> robots on your own roof get ${Info.pct(CFG.DARE.hp - 1)} more health and ${Info.pct(CFG.DARE.dmg - 1)} more damage. If none get past you, it pays oil, and more for each one in a row.</li>
+      <li><b>Mixes:</b> ${Object.values(Info.react).join('. ')}.</li>
       <li><b>Flyers:</b> ${Info.cantFly(S.players[ME].people)} can't reach them.</li>
       <li><b>Plate:</b> it takes the same amount off every hit, so a few heavy hits beat many small ones.</li>
       <li><b>Neighbors:</b> fighters side by side attack ${Info.pct(CFG.MESH * (PEOPLES[S.players[ME].people].crew || 1))} faster for each ${PEOPLES[S.players[ME].people].crew ? 'living neighbor' : 'neighbor at wave start'}.</li>
@@ -380,7 +411,7 @@ window.startLampblack = ready => {
 
   /* ---- start, end ---- */
   function begin(state, line) {
-    end(); net = line || null; if (net) { leaveLesson(); if (!pref.played) { pref.played = true; store.set(PREF, pref); } } S = state; wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
+    end(); net = line || null; if (net) { leaveLesson(); if (!pref.played) { pref.played = true; store.set(PREF, pref); } } S = state; armed = false; view.lead = net ? 0.3 : 0; if (!demo || playing || net) Best.start(S); wonShard = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; shardPick = shardJob = null; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = [];
     $('menu').hidden = true; $('over').hidden = true; $('paused').hidden = true; document.body.classList.remove('menu'); $('toasts').textContent = '';
     Sound.start(); Sound.tense = S.phase === 'battle'; Sound.menu = false; label(); remeasure(); layout(); look('mine'); prefs();
   }
@@ -404,7 +435,7 @@ window.startLampblack = ready => {
     { name: 'guard', say: () => 'Robots come through the gate, at the top. Pick a Guard below, then tap a glowing tile in the front row.', oil: () => fee('guard'), done: () => has('guard') },
     { name: 'gun', say: () => 'Now place a Gunner. It shoots from far, so put it a few rows behind.', oil: () => fee('gun'), done: () => has('gun') },
     { name: 'go', go: true, say: () => 'Press Start wave. Your fighters battle by themselves.', done: () => S.phase === 'battle' || S.wave > 1 },
-    { name: 'fight', say: () => 'Every robot that gets past your roof drains your lamp. Drag to look around, and pinch or scroll to zoom.', done: () => S.wave > 1 && S.phase === 'build' },
+    { name: 'fight', say: () => 'Robots that get past your roof drain your lamp. You have one flare a wave: press Flare, then your roof, to stun a group.', done: () => S.wave > 1 && S.phase === 'build' },
     { name: 'mill', say: () => `Each wave pays you oil. Open Pumps and build one: it adds ${CFG.MILL_GAIN} oil to every pay from now on.`, oil: () => Sim.millCost(me()), done: () => me().mills > 0 },
     { name: 'up', say: () => 'Tap a fighter on your roof and upgrade it. At level 3 it learns a skill.', oil: () => mine().length ? Math.min(...mine().map(Sim.upCost)) : fee('guard'), done: () => mine().some(u => u.lvl > 1), start: () => { type = picked = null; tab = 'fight'; panel(); } },
     { name: 'raid', say: () => "Open Raiders and send one. It joins a rival's next wave.", oil: () => Sim.raidCost('rat', S.wave), done: () => me().stats.raids > 0 },
@@ -455,7 +486,7 @@ window.startLampblack = ready => {
       if (acc > CFG.DT) acc = 0;
       if (lesson) teach(); else if (demo && S.phase === 'over') home();
     }
-    if (playing && (hudT += dt) > 0.15) { hudT = 0; refresh(); }
+    cue(); if (playing && (hudT += dt) > 0.15) { hudT = 0; refresh(); }
     if (reel && reel.live && roll(dt)) return;
     let ui = { title: !playing, still };
     if (playing && S.phase === 'build') {

@@ -64,5 +64,5 @@ test "fingerprint preserves optional and variant state fields" {
         queue: [Spawn { at: 2.5, type: "runner" }],
         ground: [Ground { lane: 0, x: 0.0, y: 0.0, rad: 1.0, left: 1.0, dmg: 5.0, element: ["Fire"] }]
     }
-    assert fingerprint(s) == "25r2osi5lmw"
+    assert fingerprint(s) == "18nw4rlm6wf"
 }

@@ -30,6 +30,8 @@ In a match:
 1. **Place fighters** on your roof before each wave. They battle by themselves.
 2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
 3. **Keep your lamp lit.** Each lamp starts with 2,000 health. Bosses come every fifth wave, two at once on waves 20 and 25. If both lamps survive the final wave, prepare for sudden death.
+4. **Throw your flare** once a wave. Press **Flare** (or `F`), then a spot on your roof, to stun the robots there for 1.2 seconds. While a boss marks the ground, the button counts down with it: press it any time to stop the move, or in the gold moment to stagger the boss for 2.5 seconds, when every hit does 50% more. A team 300 or more lamp health behind gets two flares a wave.
+5. **Take a dare**, if you like, from wave 2 on. The robots on your own roof get 30% more health and 15% more damage. If none get past you, it pays oil on top of the wave's pay, and half as much again for each clean dare in a row, up to double.
 
 ![Kiln Union fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
 
@@ -62,6 +64,12 @@ Bind a shard during any build, including the final one. Each job has two permane
 | Water | Slow movement by 20% for two seconds | — |
 | Thunder | Every fourth hit jumps to another enemy | Wrecker |
 
+Some elements react when they meet on one robot:
+
+- **Steam:** Water on a robot with three burns sets them all off at once, and scalds the robots beside it for half.
+- **Fan:** Air on a burning robot passes the fire to the nearest one that isn't burning.
+- **Shock:** when Thunder jumps from a wet robot, it reaches every wet robot around it.
+
 Skills unlock at level 3 and stay active at levels 4 and 5. Level 5 doubles level 3's base health, damage and healing before rounding.
 
 ## Sudden death
@@ -77,7 +85,7 @@ First lamp out loses. If both go out together, fewer sudden-death leaks wins, th
 | **Kiln Union**, orcs | Foundry workers with furnaces on their backs | **Strength up close.** Guards, Blades and Breakers hit 25% harder, everyone has 36% more health, and rage adds to it. They cost 26% more and are weak against flyers. Quick matches pay them 9% more per wave. |
 | **Vitrine**, elves | Glassmakers dressed in what is left of the windows | **Speed.** They move and attack 25% faster, hit 14% harder and dodge every fifth hit. 18% less health (Guards 5%), and they cost 12% more. Piercing beams, reflected hits. |
 | **Night Shift**, humans | Tram crews and medics nobody has paid in years | **Gunpowder and machines.** Pumps cost 20% less, and shots reach one tile farther. 20% less health. Double neighbor speed bonus, lost as neighbors fall. Siren Cranks attack and speed up nearby allies. Drills ignore plate. |
-| **The Overdue**, undead | The dead who still owed money, and quit | **They get up again.** Each fighter rises once per regular wave at 20% health, and costs 23% less. 25% less health, and nobody rises in sudden death. Quick matches pay them 4% more per wave. Nearby kills raise helpers; Nurses spend health to revive allies. |
+| **The Overdue**, undead | The dead who still owed money, and quit | **They get up again.** Each fighter rises once per regular wave at 20% health, and costs 23% less. 28% less health, and nobody rises in sudden death. Quick matches pay them 10% more per wave. Nearby kills raise helpers; Nurses spend health to revive allies. |
 
 Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.
 
@@ -93,7 +101,7 @@ Each kind of robot has a skill that wakes partway through a match. The line abov
 | Watch Eye | **Spotlight:** whoever it hits takes 40% more from everything for two seconds | 9 | Shoot it first |
 | Shutterback | **Closed shell:** shots do 60% less | 9 | A Breaker's first blow opens it for good |
 
-Each boss has a move. It marks the ground, holds still for 1.4 seconds, then strikes whoever still stands there. A Breaker's stun, from level 3, breaks it off.
+Each boss has a move. It marks the ground, holds still for 1.6 seconds, then strikes whoever still stands there. A Breaker's stun, from level 3, breaks it off, and so does your flare.
 
 | Boss | Move | What answers it |
 | --- | --- | --- |
@@ -137,6 +145,7 @@ Then open http://localhost:8000. Serve only the game files, not the entire check
 ## Code
 
 - `js/sim.js` rules. One JSON state, changed only by `Sim.command(S, playerId, cmd)` and `Sim.step(S)` (20 ticks a second). The same seed gives the same match. Numbers sit at the top: `CFG`, `FIGHTERS`, `PEOPLES`, `FOES`, `RAIDERS`, `WAVES`, `MODES`.
+- `js/best.js` the result card: how close it was, wave by wave, and your best run, kept in this browser only.
 - `js/info.js` unit descriptions. Every number comes from `sim.js`, so change it there and the text follows.
 - `js/ai.js` computer players. They send the same commands as a person.
 - `js/robots.js` the robots: the parts they are built from, their joints and how they walk.

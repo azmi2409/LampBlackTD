@@ -51,6 +51,7 @@ Sim.WAVES.forEach((w, i) => assert.equal(w.u.reduce((n, [k, count]) => n + (Sim.
   (i + 1) % 5 ? 0 : i >= 19 ? 2 : 1));
 require('./shards.js');
 require('./skills.js');
+require('./flare.js');
 require('./peoples.js');
 require('./paths.js');
 require('./precision.js');

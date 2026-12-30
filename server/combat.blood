@@ -14,10 +14,15 @@ priv fn effects(mut s: Game, src: u64, i: u64, hit: f64, base: f64) {
         s.units[i].has_wet = true
         s.units[i].wet = E_Water_time
         s.units[i].chill = std.num.max(s.units[i].chill, water * E_Water_slow)
+        if s.units[i].burns.len() >= R_steam_need.to_u64() {
+            steam(mut s, i)
+            if s.units[i].dead { return }
+        }
     }
     if air != 0.0 && !s.units[i].d.boss && !s.units[i].d.fly && !s.bolted {
         s.units[i].y = std.num.max(0.0, s.units[i].y - air * E_Air_push)
     }
+    if air != 0.0 && !s.units[i].burns.is_empty() { fan(mut s, i) }
     if thunder == 0.0 { return }
     s.units[src].chain += 1
     if s.units[src].chain % (E_Thunder_every / thunder).to_u64() != 0 { return }
@@ -29,7 +34,48 @@ priv fn effects(mut s: Game, src: u64, i: u64, hit: f64, base: f64) {
         let gap = away(o.x - s.units[i].x, o.y - s.units[i].y)
         if gap <= distance { other = j; distance = gap }
     }
-    if other != NONE { hurt(mut s, other, base, src, "jump") }
+    if other == NONE { return }
+    if s.units[i].wet > 0.0 {
+        let wet: Vec<u64> = []
+        for j in 0..s.units.len() {
+            let o = s.units[j]
+            if j == other || j == i || o.id == 0 || o.f || o.dead || o.run != 0.0 || o.lane != s.units[i].lane || o.wet <= 0.0 { continue }
+            if away(o.x - s.units[i].x, o.y - s.units[i].y) <= E_Thunder_range { wet.push(j) }
+        }
+        for j in wet { hurt(mut s, j, base, src, "jump") }
+    }
+    hurt(mut s, other, base, src, "jump")
+}
+
+// Water on enough burns sets them all off at once, and scalds what stands near.
+priv fn steam(mut s: Game, i: u64) {
+    let left = 0.0
+    for b in s.units[i].burns { left += b.left.to_f64() * b.dmg }
+    s.units[i].burns.clear()
+    let x = s.units[i].x
+    let y = s.units[i].y
+    let lane = s.units[i].lane
+    for j in 0..s.units.len() {
+        let o = s.units[j]
+        if j == i || o.id == 0 || o.f || o.dead || o.run != 0.0 || o.lane != lane || away(o.x - x, o.y - y) > R_steam_rad { continue }
+        tick_damage(mut s, j, left * R_steam_near)
+    }
+    tick_damage(mut s, i, left)
+}
+// Air passes the newest burn on to the nearest robot that isn't burning.
+priv fn fan(mut s: Game, i: u64) {
+    let other = NONE
+    let distance = R_fan_rad
+    for j in 0..s.units.len() {
+        let o = s.units[j]
+        if j == i || o.id == 0 || o.f || o.dead || o.run != 0.0 || o.lane != s.units[i].lane || !o.burns.is_empty() { continue }
+        let gap = away(o.x - s.units[i].x, o.y - s.units[i].y)
+        if gap <= distance { other = j; distance = gap }
+    }
+    if other == NONE { return }
+    let dmg = s.units[i].burns[s.units[i].burns.len() - 1].dmg
+    s.units[other].has_burns = true
+    s.units[other].burns.push(Burn { left: E_Fire_time.to_u64(), next: s.tick + (1.0 / G_DT).to_u64(), dmg })
 }
 
 // A robot's skill wakes in its `from` wave. Zero means it has none.
@@ -61,6 +107,7 @@ priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
     let d = if pierce { dmg } else { std.num.max(dmg * G_PLATE_MIN, dmg - s.units[i].plate) }
     if s.units[i].guard > 0.0 { d *= 1.0 - G_WARD_CUT }
     if s.units[i].lit > 0.0 { d *= 1.0 + def("eye").light_more }
+    if s.units[i].open > 0.0 { d *= 1.0 + G_FLARE_more }
     if attacker_fighter && !fighter && s.units[i].from < 0 {
         if awake(s, s.units[i].d.huddle_from) && !hits_wide(by) && huddled(s, i) { d *= 1.0 - s.units[i].d.huddle_cut }
         if awake(s, s.units[i].d.shell_from) && !s.units[i].used && is_shot(by) { d *= 1.0 - s.units[i].d.shell_cut }
@@ -127,7 +174,7 @@ priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
             area(mut s, i, x, y, rad, steam, true, "steam", false, NONE)
         }
     }
-    if s.units[i].hp <= 0.0 { kill(mut s, i, attacker_fighter) }
+    if s.units[i].hp <= 0.0 && !s.units[i].dead { kill(mut s, i, attacker_fighter) }
 }
 
 priv fn area(mut s: Game, src: u64, x: f64, y: f64, rad: f64, dmg: f64, ground: bool, by: str, slow: bool, primary: u64) {

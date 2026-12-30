@@ -25,6 +25,7 @@
   .core .lg::before { content: ''; width: 14px; height: 17px; background: url(lantern.svg) center / contain no-repeat; }
   .them .lg { flex-direction: row-reverse; }
 }
+#ghostA { position: absolute; z-index: 1; top: -3px; bottom: -3px; width: 2px; margin-right: -1px; background: var(--ink); box-shadow: 0 0 0 1px #171315; }
 .core.low b { color: #ff8a78; } .core.low i { box-shadow: 0 0 0 2px #ff8a78; }
 .core.bump { animation: bump .35s; }
 @keyframes bump { 30% { transform: translateX(-4px) scale(1.03); } 60% { transform: translateX(3px); } }
@@ -61,6 +62,15 @@
 #views { position: absolute; right: calc(8px + var(--sr)); display: flex; gap: 2px; bottom: calc(var(--dock, 230px) + 12px); border-radius: 12px; padding: 3px; }
 #views button { background: none; min-height: 44px; padding: 0 11px; font-size: 14px; border-radius: 9px; } #views button.on { background: #473525; color: var(--lit); box-shadow: inset 0 -2px var(--lit); }
 #viewB { display: none; position: absolute; right: calc(8px + var(--sr)); bottom: calc(var(--dock, 230px) + 8px); min-height: 38px; padding: 0 12px; font-size: 13px; }
+/* The flare and the dare share one corner: a dare is for between waves, a flare for during them. The button's rim fills as a boss winds up. */
+#flare, #dare { position: absolute; left: calc(8px + var(--sl)); bottom: calc(var(--dock, 230px) + 8px); box-shadow: var(--edge); background: var(--panel); }
+#flare { --p: 0; width: 72px; height: 72px; padding: 0; border-radius: 50%; display: grid; justify-items: center; align-content: center; gap: 1px; color: var(--lit); font-size: 13px; }
+#flare::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--lit) calc(var(--p) * 360deg), #51413a 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); }
+#flare svg { width: 26px; fill: currentColor; } #flare b { position: absolute; right: -2px; top: -2px; padding: 3px 6px; border-radius: 9px; background: var(--lit); color: var(--night); font-size: 13px; } #flare b:empty { display: none; }
+#flare.used { opacity: .55; color: var(--soft); } #flare.wait { color: #ff8a78; } #flare.armed { box-shadow: 0 0 0 3px var(--ink); color: var(--ink); }
+#flare.now { background: var(--press); color: var(--night); box-shadow: 0 0 0 4px #ffc06766, 0 0 26px #ffab45; transform: scale(1.14); font-size: 16px; }
+#dare { display: grid; gap: 3px; justify-items: start; align-content: center; min-height: 44px; padding: 5px 12px; border-radius: 8px; text-align: left; } #dare b { font-size: 15px; color: #e3a6ff; } #dare span { font-size: 12px; font-weight: 500; color: var(--soft); }
+#dare[aria-pressed=true] { background: linear-gradient(#52305f, #33203c); box-shadow: inset 0 0 0 2px #d65cff; } #dare[aria-pressed=true] :is(b, span) { color: #f7e4ff; }
 #toasts { position: absolute; top: calc(72px + var(--st)); left: 0; right: 0; display: grid; justify-items: center; gap: 6px; pointer-events: none; padding: 0 12px; }
 #toasts p { margin: 0; background: var(--ink); color: var(--night); padding: 8px 14px; border-radius: 12px; font-weight: 700; font-size: 14px; text-align: center; animation: drop .25s; }
 #toasts p.bad { background: var(--red); color: #fff; } #toasts p.good { background: var(--good); color: #fff; }
@@ -133,13 +143,13 @@
   #tabs .seg { padding: 0; } #tabs .seg button { flex-direction: column; gap: 2px; } #tabs .seg svg { width: 15px; } #go:not(:disabled)::after { display: none; }
   #top { top: calc(6px + var(--st)); left: 6px; right: 6px; gap: 6px; } #cores { height: 46px; gap: 10px; padding: 0 10px; } #tools { gap: 4px; } #tools button { width: 42px; min-height: 46px; } #tools #sound { display: none; }
   #clock b { font-size: 16px; } #clock span { font-size: 13px; } .core { font-size: 12px; } .core .lg { display: none; } .core .sm { display: inline; } .core b { font-size: 13px; } .core i { height: 7px; margin-top: 3px; }
-  #views { display: none; } #viewB { display: block; right: 6px; }
+  #views { display: none; } #viewB { display: block; right: 6px; } #flare, #dare { left: 6px; }
   #info { top: calc(58px + var(--st)); left: 6px; right: 6px; width: auto; height: 46px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   #nextUp { grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 4px; min-height: 0; border-radius: 12px; } #nextUp canvas { width: 38px; height: 38px; } #nextUp .tx > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #nextUp b { font-size: 13px; margin: 0; } #nextUp #nextWhen, #nextUp #nextTip { display: none; } #advice { margin: 1px 0 0; font-size: 12px; } #advice .who { display: none; }
   #wavePreview { grid-template-columns: repeat(4, 25px); border: 0; } #wavePreview li { flex-direction: column; gap: 0; height: 46px; font-size: 11px; line-height: 13px; border-left: 1px solid var(--line); } #wavePreview li:nth-child(5) { display: none; } #wavePreview .glyph { height: 17px; } #wavePreview svg { width: 15px; margin: 1px 0; }
   #coach { top: calc(58px + var(--st)); left: 6px; right: 6px; width: auto; padding: 5px 6px 7px 10px; } #coachSay { font-size: 14px; line-height: 18px; min-height: 54px; } #coachX { min-height: 32px; }
   .sudden #info { height: auto; min-height: 46px; grid-template-columns: 1fr; } .sudden #nextUp #nextTip { display: block; white-space: normal; font-size: 12px; line-height: 1.25; }
-  #toasts { top: auto; bottom: calc(var(--dock, 230px) + 52px); }
+  #toasts { top: auto; bottom: calc(var(--dock, 230px) + 58px); } .battle #toasts { bottom: calc(var(--dock, 230px) + 90px); }
 
   #dock { left: 0; right: 0; width: auto; transform: none; max-height: 52dvh; padding: 6px 6px 0; border-radius: 14px 14px 0 0; }
   #tabs { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; } #purse { min-width: 62px; padding: 0 4px; } #purse b { font-size: 21px; } #purse span { font-size: 11px; } #tabs .seg, #go { grid-column: auto; } #tabs .seg button { min-height: 44px; font-size: 13px; padding: 0; } #go { min-width: 92px; padding: 0 8px; font-size: 14px; }
@@ -159,7 +169,7 @@
   #dock { left: auto; right: 0; top: 0; bottom: 0; width: calc(330px + var(--sr)); padding-right: calc(8px + var(--sr)); transform: none; border-radius: 16px 0 0 16px; max-height: none; }
   #tabs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } #tabs .seg { grid-column: 1 / -1; grid-row: 2; } #tabs .seg button { min-height: 44px; font-size: 14px; } #go { grid-column: auto; }
   #top { right: calc(338px + var(--sr)); grid-template-columns: minmax(0, 1fr) auto; } #cores { grid-column: 1; height: 46px; gap: 10px; padding: 0 10px; } #clock b { font-size: 16px; } #clock span { font-size: 13px; } .core { font-size: 12px; } .core .lg { display: none; } .core .sm { display: inline; } #tools { grid-column: 2; } #tools button { width: 44px; } #tools #sound { display: none; }
-  #views { display: none; } #viewB { display: block; right: calc(338px + var(--sr)); bottom: calc(8px + var(--sb)); } #toasts { right: calc(338px + var(--sr)); left: var(--sl); top: auto; bottom: calc(10px + var(--sb)); }
+  #flare, #dare { bottom: calc(8px + var(--sb)); } #views { display: none; } #viewB { display: block; right: calc(338px + var(--sr)); bottom: calc(8px + var(--sb)); } #toasts { right: calc(338px + var(--sr)); left: var(--sl); top: auto; bottom: calc(10px + var(--sb)); }
   #coach { top: calc(60px + var(--st)); width: min(300px, calc(100% - 346px - var(--sl) - var(--sr))); padding: 5px 6px 7px 10px; } #coachSay { font-size: 13px; min-height: 0; }
   #info { display: block; top: calc(62px + var(--st)); width: 138px; right: auto; } #nextUp { display: block; padding: 7px 8px; font-size: 12px; } #nextUp canvas, #nextUp #nextTip { display: none; } #nextUp b { font-size: 13px; } #advice { white-space: normal; }
   #wavePreview { grid-template-columns: repeat(4, 1fr); } #wavePreview li { flex-direction: column; gap: 0; height: 36px; font-size: 11px; line-height: 13px; } #wavePreview li:nth-child(5) { display: none; }

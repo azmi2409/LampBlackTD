@@ -127,6 +127,10 @@ priv fn print_player(mut out: str, p: Player, has_wave_count: bool) {
     print_float(mut out, "boost", p.boost)
     print_int(mut out, "bossesLeft", p.bossesLeft)
     print_float(mut out, "brass", p.brass)
+    print_bool(mut out, "dare", p.dare)
+    print_int(mut out, "dares", p.dares)
+    print_int(mut out, "flares", p.flares)
+    print_int(mut out, "held", p.held)
     print_int(mut out, "id", p.id)
     print_key(mut out, "incoming"); out.push("[")
     for q in p.incoming { print_sep(mut out, 91); print_spawn(mut out, q, false) }
@@ -144,6 +148,7 @@ priv fn print_player(mut out: str, p: Player, has_wave_count: bool) {
         let m = p.mind
         print_key(mut out, "mind"); out.push("{")
         if m.boss { print_bool(mut out, "boss", true) }
+        if m.dared { print_bool(mut out, "dared", true) }
         print_bool(mut out, "done", m.done)
         if m.first { print_str(mut out, "first", "easy") }
         if m.has_purse {
@@ -225,6 +230,7 @@ priv fn print_unit(mut out: str, u: Unit) {
     if u.has_mesh { print_signed(mut out, "mesh", u.mesh) }
     print_bool(mut out, "moving", u.moving)
     if u.f { print_bool(mut out, "nursed", u.nursed) }
+    if !u.f { print_float(mut out, "open", u.open) }
     if u.path != 0 { print_int(mut out, "path", u.path) }
     if u.f { print_str(mut out, "people", u.people) }
     print_float(mut out, "plate", u.plate)

@@ -47,6 +47,7 @@ async function stress(server, total, wide, secrets, wires) {
     const seats = [...r.done].map(([id, m]) => [m.seat, id]), ids = new Map(seats);
     return { game: r.game, room: r.room, winner: r.winner, seats, changes: r.done, checkArchive: rows => {
       assert.equal(rows.at(-1).winner, r.winner);
+      for (const k of ['flare', 'dare']) assert(rows.some(m => m.k === 'cmd' && JSON.parse(m.s).k === k), `Ranked archive has no ${k}`);
       const seen = new Set();
       for (const m of rows) {
         if (m.k !== 'fp' && m.k !== 'end') continue;

@@ -47,7 +47,8 @@
       case 'boss': return { k, element: word(c.element) };
       case 'shard': return { k, element: word(c.element), type: word(c.type) };
       case 'raid': return { k, type: word(c.type), target: int(c.target, 3) ?? -1 };
-      case 'mill': case 'ready': return { k };
+      case 'flare': return { k, x: int(c.x, 90) ?? -1, y: int(c.y, 210) ?? -1 };
+      case 'mill': case 'ready': case 'dare': return { k };
     }
     return { k: 'nothing' };
   }
@@ -108,7 +109,7 @@
       let raw = null; try { raw = JSON.parse(m.s); } catch (e) { }
       const mine = m.p === this.seat, i = mine && raw ? raw.i : null, at = this.pending.findIndex(q => q.i === i), from = S.events.length, r = apply(S, m.p, clean(raw));
       if (!mine || at < 0) return;
-      this.pending.splice(at, 1); S.events.length = from; // it was shown when it was made
+      this.pending.splice(at, 1); if (raw.k === 'flare') this.events.push(...S.events.slice(from).map(e => turn(e, this.seat))); S.events.length = from; // it was shown when it was made
       if (!r.ok) this.tell('refused', r.why); else if (r.id) this.tell('renamed', DRAFT + i, r.id);
     }
 
@@ -134,6 +135,8 @@
     }
     name(V) { V.players.forEach((p, i) => { const s = this.start.seats[i ^ this.seat]; if (!i) p.name = 'You'; else if (p.ai && s.on) p.name += ' (away)'; }); }
     draft(V, q) {
+      // Only the server's copy knows whether a flare was in time, so here it is only spent. Its events come with the answer.
+      if (q.c.k === 'flare') { const p = V.players[0], ok = V.phase === 'battle' && p.flares > 0 && q.c.x >= 0 && q.c.y >= 0; if (ok) p.flares--; return ok ? { ok } : { ok, why: V.phase === 'battle' ? 'No flare left this wave.' : 'Save your flare for the wave.' }; }
       const before = V.units.length, clock = V.clock; V.nextId = DRAFT + q.i; const r = apply(V, 0, q.c); V.clock = clock;
       if (q.c.k === 'raid') V.units.length = before; // a raider that lands at once shows up when the server has it
       return r;

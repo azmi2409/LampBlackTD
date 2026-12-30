@@ -6,9 +6,9 @@
   const { CFG, FIGHTERS, FOES, WAVES } = Sim;
   // safe: core damage per wave it will accept; eye: how well it plans; greed: windmills it aims for; raid: share of spare oil
   const STYLE = {
-    easy:   { safe: 45, eye: 0.45, mills: 0.55, raid: 0.35, ahead: 0, noise: 0.55 },
-    normal: { safe: 18, eye: 0.85, mills: 1, raid: 0.2, ahead: 1, noise: 0.08 },
-    hard:   { safe: 0, eye: 1, mills: 1, raid: 0.1, ahead: 1, noise: 0.04 }
+    easy:   { safe: 45, eye: 0.45, dare: 0, flare: 0.2, mills: 0.55, raid: 0.35, ahead: 0, noise: 0.55 },
+    normal: { safe: 18, eye: 0.85, dare: 0.5, flare: 0.5, mills: 1, raid: 0.2, ahead: 1, noise: 0.08 },
+    hard:   { safe: 0, eye: 1, dare: 0.8, flare: 0.8, mills: 1, raid: 0.1, ahead: 1, noise: 0.04 }
   };
   const ROWS = { front: [1, 0, 2], strike: [2, 1, 3], back: [4, 5, 3, 6] };
   const COLS = [2, 3, 1, 4, 0, 5];
@@ -152,7 +152,12 @@
     // 2. Windmills while they still pay back.
     const goal = Math.round(st.mills * Math.min(CFG.MILL_MAX, 1 + S.wave * 1.1));
     if (p.mills < goal && left * CFG.MILL_GAIN > Sim.millCost(p) * 1.15) { if (p.brass >= Sim.millCost(p)) return { k: 'mill' }; }
-    // 3. Raid the softer rival with part of what is left.
+    // 3. Take the dare, if the lane would stay clean with it.
+    if (!m.dared && S.wave >= CFG.DARE.from) {
+      m.dared = true;
+      if (Sim.rnd(S) < st.dare && Sim.forecast(S, pid, S.wave, undefined, undefined, true).leaks === 0) return { k: 'dare' };
+    }
+    // 4. Raid the softer rival with part of what is left.
     if (S.wave >= 2) {
       if (m.purse == null) {
         const saving = left > 3 && p.mills < goal ? 0.5 : 1;
@@ -167,19 +172,37 @@
         if (m.purse >= cost && p.brass >= cost && S.players[m.target].incoming.length < 14) { m.purse -= cost; return { k: 'raid', type, target: m.target }; }
       }
     }
-    // 4. Whatever remains strengthens the lane for later waves.
+    // 5. Whatever remains strengthens the lane for later waves.
     const keep = p.mills < goal && left > 4 ? 0.4 * Sim.millCost(p) : 0;
     const c = bestFighterMove(S, pid, st, Math.min(S.waves, S.wave + st.ahead));
     if (c && p.brass - c.cost >= keep) return c;
     m.done = true; return null;
   }
 
+  // The flare: a boss about to strike comes first. Without a boss, whatever is about to slip past.
+  function flare(S, p) {
+    const st = STYLE[p.ai] || STYLE.normal, aim = u => ({ k: 'flare', x: Math.max(0, Math.min(90, Math.round((u.x + CFG.FLARE.edge) * 10))), y: Math.max(0, Math.min(210, Math.round(u.y * 10))) });
+    let late = null, boss = false;
+    for (const u of S.units) {
+      if (u.f || u.dead || u.lane !== p.id || u.run > 0) continue;
+      if (u.from < 0 && FOES[u.type].boss) {
+        boss = true;
+        if (u.wind > 0 && Math.round(u.wind / CFG.DT) === 10 && Sim.rnd(S) < st.flare) return aim(u);
+      } else if (u.y > CFG.END_Y - 1.5 && u.stun <= 0 && (!late || u.y > late.y)) late = u;
+    }
+    return late && !boss ? aim(late) : null;
+  }
+
   /* Call once per tick. Computer players act one move at a time, spread over the build phase,
      and hurry when every person is ready. */
   function drive(S) {
-    if (S.phase !== 'build' && !(S.sudden && S.phase === 'battle')) return;
     for (const p of S.players) {
       if (!p.ai) continue;
+      if (S.phase === 'battle') {
+        const c = p.flares > 0 && flare(S, p);
+        if (c) Sim.command(S, p.id, c);
+        if (!S.sudden) continue;
+      }
       const hurry = S.phase === 'build' && S.clock <= 3, beat = hurry ? 2 : 24;
       if ((S.tick + p.id * 7) % beat) continue;
       const c = next(S, p.id);
