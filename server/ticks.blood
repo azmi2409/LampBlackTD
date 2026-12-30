@@ -200,6 +200,7 @@ priv fn advance_unit(mut s: Game, i: u64, lane: Vec<u64>, by_id: Map<u64, u64>, 
     if s.units[i].guard > 0.0 { s.units[i].guard -= G_DT }
     if s.units[i].slow > 0.0 { s.units[i].slow -= G_DT }
     if s.units[i].lit > 0.0 { s.units[i].lit -= G_DT }
+    if s.units[i].open > 0.0 { s.units[i].open -= G_DT }
     s.units[i].cdT -= G_DT
     if s.units[i].stun > 0.0 { s.units[i].stun -= G_DT; s.units[i].moving = false; return }
     if s.units[i].d.move_kind != "" && !bolt && boss_move(mut s, i, lane) { s.units[i].moving = false; return }

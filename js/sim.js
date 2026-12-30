@@ -11,7 +11,7 @@
 
   const CFG = {
     DT: 0.05, COLS: 6, ROWS: 7, CELL: 1.3, GRID_Y: 8.5, END_Y: 20.4, HALF_W: 3.9,
-    QUICK: 15, FIRST_BUILD: 45, BUILD: 30, QUICK_BUILD: 28, QUICK_HP: 0.04, BOLT_AT: 70, CORE: 2000,
+    QUICK: 15, FIRST_BUILD: 45, BUILD: 30, QUICK_BUILD: 28, QUICK_HP: 0.05, BOLT_AT: 70, CORE: 2000,
     SLOTS: 2, BOSS_STEP: 0.25, STRONG: 1.5, WEAK: 0.65, BLOCK: 5,
     EQUALIZE: false, INTERVAL: 15, SWARM_GROW: 1.1, SWARM_SIZE: 8, LIMIT: 300,
     START: 240, BASE_INCOME: 60, MILL_GAIN: 16, MILL_COST: 70, MILL_STEP: 14, MILL_MAX: 10,
@@ -24,7 +24,7 @@
     UP_COST: [1, 2.1, 2.2, 2.7], MESH: 0.06, SELL: 0.75, PLUNDER: 0.9, BRIDGE: 7,
     // Your one act during a wave. In the last `perfect` seconds before a boss strikes, it staggers the boss, which then takes `more` damage.
     // A team `behind` by this much lamp health gets a second one. In sudden death a new one comes every `swarms` swarms, up to two in hand.
-    FLARE: { rad: 2.1, stun: 1.2, boss: 0.5, perfect: 0.8, stagger: 2.5, more: 0.5, behind: 300, swarms: 2, most: 2 },
+    FLARE: { edge: 4.5, rad: 2.1, stun: 1.2, boss: 0.5, perfect: 0.8, stagger: 2.5, more: 0.5, behind: 300, swarms: 2, most: 2 },
     // A bet before the wave: tougher robots on your own roof, for oil if none get past you. Each clean one in a row pays `step` more.
     DARE: { from: 2, hp: 1.3, dmg: 1.15, pay: 0.4, step: 0.5, steps: 2 }
   };
@@ -349,7 +349,7 @@
       if (S.phase !== 'battle') return no('Save your flare for the wave.');
       if (!(cmd.x >= 0 && cmd.y >= 0)) return no('Aim at your own roof.');
       if (p.flares < 1) return no('No flare left this wave.');
-      p.flares--; flare(S, pid, cmd.x / 10 - FLARE_X, cmd.y / 10);
+      p.flares--; flare(S, pid, cmd.x / 10 - CFG.FLARE.edge, cmd.y / 10);
       return { ok: true };
     }
     if (cmd.k === 'ready') {
@@ -360,7 +360,7 @@
     }
     return no('Unknown command.');
   }
-  const FLARE_X = 4.5, darePay = (p, w) => Math.round(bountyPool(w) * CFG.DARE.pay * (1 + Math.min(CFG.DARE.steps, p.dares) * CFG.DARE.step));
+  const darePay = (p, w) => Math.round(bountyPool(w) * CFG.DARE.pay * (1 + Math.min(CFG.DARE.steps, p.dares) * CFG.DARE.step));
   function flare(S, lane, x, y) {
     const m = CFG.FLARE; let perfect = false;
     for (const u of S.units) {
@@ -1032,6 +1032,6 @@
     S.units = S.units.filter(u => u.f); S.units.forEach(u => { u.type = map[u.type] || u.type; u.people = keys[u.lane]; setStats(u); rest(u); }); S.shots = []; S.queue = []; S.v = 2; return upgrade(S);
   }
 
-  root.Sim = { text: rules.toString(), REACT, FLARE_X, darePay, PATHS, reach, FX, cost, bossScale, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, income, millCost, upCost, raidCost, refund, fightersOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
+  root.Sim = { text: rules.toString(), REACT, darePay, PATHS, reach, FX, cost, bossScale, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, income, millCost, upCost, raidCost, refund, fightersOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

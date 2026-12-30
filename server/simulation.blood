@@ -160,6 +160,8 @@ priv fn make_foe(mut s: Game, lane: u64, kind: str, w: u64, from: i64) -> Unit {
     let e = if from < 0 { wave_element(s, lane, w) } else { raid_element(kind) }
     let hp = js_round(d.hp * hp_scale(w) * (if s.waves == G_QUICK.to_u64() && w > 5 { 1.0 + (w - 5).to_f64() * G_QUICK_HP } else { 1.0 }))
     if d.boss { hp = js_round(hp * boss_scale(s.players[lane], e)) }
+    let dmg = d.dmg * growth(G_DMG_GROW, w)
+    if from < 0 && s.players[lane].dare { hp = js_round(hp * G_DARE_hp); dmg *= G_DARE_dmg }
     let x = 0.0
     if !d.boss {
         let roll = if from < 0 { rnd(mut s.robots[lane]) } else { rnd(mut s.rng) }
@@ -170,8 +172,32 @@ priv fn make_foe(mut s: Game, lane: u64, kind: str, w: u64, from: i64) -> Unit {
     let element: Vec<str> = []
     if e != "" { element.push(e.clone()) }
     Unit { id, f: false, lane, type: kind.clone(), element: move element, from, x, px: x,
-        r: d.r, hp, max: hp, dmg: d.dmg * growth(G_DMG_GROW, w), plate: d.plate * (1.0 + (w - 1).to_f64() * 0.16),
+        r: d.r, hp, max: hp, dmg, plate: d.plate * (1.0 + (w - 1).to_f64() * 0.16),
         cdT: 0.3, ringT: d.move_first, moving: true, d: move d }
+}
+priv fn dare_pay(p: Player, w: u64) -> f64 {
+    js_round(bounty_pool(w) * G_DARE_pay * (1.0 + std.num.min(G_DARE_steps, p.dares.to_f64()) * G_DARE_step))
+}
+// Stuns what stands in its light. In the last moment before a boss strikes, it staggers the boss.
+priv fn flare(mut s: Game, lane: u64, x: f64, y: f64) {
+    for i in 0..s.units.len() {
+        let u = s.units[i]
+        if u.f || u.dead || u.run > 0.0 || u.lane != lane || away(u.x - x, u.y - y) > G_FLARE_rad + u.r { continue }
+        if !u.d.boss {
+            s.units[i].stun = std.num.max(s.units[i].stun, G_FLARE_stun)
+            if s.units[i].from < 0 && s.units[i].d.shell_from != 0.0 { s.units[i].used = true }
+            continue
+        }
+        if s.units[i].wind > 0.0 {
+            if s.units[i].wind <= G_FLARE_perfect + 1e-9 {
+                s.units[i].stun = std.num.max(s.units[i].stun, G_FLARE_stagger)
+                s.units[i].open = G_FLARE_stagger
+            }
+            s.units[i].wind = 0.0
+            s.units[i].ringT = s.units[i].d.move_every
+        }
+        s.units[i].stun = std.num.max(s.units[i].stun, G_FLARE_boss)
+    }
 }
 priv fn command(mut s: Game, pid: u64, c: Action) {
     if pid >= 4 || s.phase == "over" { return }
@@ -197,8 +223,16 @@ priv fn command(mut s: Game, pid: u64, c: Action) {
         s.players[pid].stats.raids += 1
         return
     }
+    if c.k == "flare" {
+        if build || c.x == 999 || c.y == 999 || s.players[pid].flares < 1 { return }
+        s.players[pid].flares -= 1
+        flare(mut s, pid, c.x.to_f64() / 10.0 - G_FLARE_edge, c.y.to_f64() / 10.0)
+        return
+    }
     if !build { return }
-    if c.k == "ready" {
+    if c.k == "dare" {
+        if !s.sudden && s.wave.to_f64() >= G_DARE_from { s.players[pid].dare = !s.players[pid].dare }
+    } else if c.k == "ready" {
         s.players[pid].ready = true
         for p in s.players { if !p.ai && !p.ready { return } }
         s.clock = std.num.min(s.clock, 2.0)

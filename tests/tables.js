@@ -15,7 +15,7 @@ function flatten(o, prefix = '', result = {}) {
   }
   return result;
 }
-for (const [prefix, values] of Object.entries({ G: Sim.CFG, E: Sim.FX, A: AI.STYLE.normal })) {
+for (const [prefix, values] of Object.entries({ G: Sim.CFG, E: Sim.FX, R: Sim.REACT, A: AI.STYLE.normal })) {
   for (const [key, v] of Object.entries(flatten(values))) {
     if (Array.isArray(v)) {
       const fn = key === 'LEVEL' ? 'level' : 'upgrade_factor';

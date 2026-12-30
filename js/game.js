@@ -105,7 +105,7 @@ window.startLampblack = ready => {
         case 'die': if (e.lane === ME && !demo) { if (heard) Sound.play(e.boss ? 'bossdie' : 'die'); if (e.boss && !e.run && !S.sudden) fallen.push(e.type); } break;
         case 'wind': if (e.lane === ME && heard) Sound.play('wind'); if (e.lane === ME && !demo && S.players[ME].flares > 0 && !pref.met.flare) toast('Press Flare when the mark turns gold'); break;
         case 'move': if (e.lane === ME && heard) Sound.play(e.kind === 'alarm' ? 'wave' : 'slam'); break;
-        case 'flare': if (e.lane === ME && !demo) { if (!reel) Sound.play(e.perfect ? 'perfect' : 'flare'); if (e.perfect) { bump($('flare'), 'bump'); toast(`Perfect! It takes ${Info.pct(CFG.FLARE.more)} more damage for ${CFG.FLARE.stagger} seconds`, 'good'); } } break;
+        case 'flare': if (e.lane === ME && !demo) { if (!reel) Sound.play(e.perfect ? 'perfect' : 'flare'); if (e.perfect) { bump($('flare'), 'bump'); toast(`Perfect! ${Info.pct(CFG.FLARE.more)} more damage for ${CFG.FLARE.stagger} seconds`, 'good'); } } break;
         case 'react': if (e.lane === ME && !demo && !pref.met[e.kind]) { pref.met = { ...pref.met, [e.kind]: 1 }; store.set(PREF, pref); toast(Info.react[e.kind]); } break;
         case 'dare': if (e.lane === ME && !demo) toast(e.won ? `Dare won: +${e.got} oil` : 'They got past you, so the dare pays nothing', e.won ? 'good' : 'bad'); break;
         case 'broke': if (e.flare) { if (e.lane === ME && !demo) toast('Your flare stopped it', 'good'); break; } if (e.lane === ME && !demo) { if (heard) Sound.play('up'); toast('Your Breaker stopped it', 'good'); } break;
@@ -280,7 +280,7 @@ window.startLampblack = ready => {
   let armed = false, called = 0;
   const winding = () => S.units.filter(u => !u.f && !u.dead && u.lane === ME && u.wind > 0).sort((a, b) => a.wind - b.wind)[0];
   function throwFlare(at) {
-    const r = send({ k: 'flare', x: Math.max(0, Math.min(90, Math.round((at.x + Sim.FLARE_X) * 10))), y: Math.max(0, Math.min(210, Math.round(at.y * 10))) });
+    const r = send({ k: 'flare', x: Math.max(0, Math.min(90, Math.round((at.x + CFG.FLARE.edge) * 10))), y: Math.max(0, Math.min(210, Math.round(at.y * 10))) });
     armed = false; if (r.ok) { if (net) Sound.play('up'); if (!pref.met.flare) { pref.met = { ...pref.met, flare: 1 }; store.set(PREF, pref); } } cue();
   }
   $('flare').onclick = () => {
@@ -305,7 +305,7 @@ window.startLampblack = ready => {
     $('clock').classList.toggle('hurry', b && sec <= 5);
     const dare = b && !lesson && !S.sudden && S.wave >= CFG.DARE.from; if ($('dare').hidden === dare) $('dare').hidden = !dare;
     if (dare) { const pays = Sim.darePay(p, S.wave), k = p.dare + ':' + pays; if (shown.dare !== k) { shown.dare = k; $('dare').setAttribute('aria-pressed', p.dare); $('dareSay').textContent = `${p.dare ? 'Dare on' : 'Dare'}: +${pays} oil`; $('dareTip').textContent = p.dare ? 'If none get past you' : `Robots ${Info.pct(CFG.DARE.hp - 1)} tougher`; } }
-    const old = lesson ? null : Best.ghost(S), mark = old == null ? '' : (old / CFG.CORE * 100).toFixed(1) + '%'; if (shown.ghost !== mark) { shown.ghost = mark; $('ghostA').hidden = !mark; $('ghostA').style.right = mark; }
+    Best.watch(S); const old = lesson ? null : Best.ghost(S), mark = old == null ? '' : (old / CFG.CORE * 100).toFixed(1) + '%'; if (shown.ghost !== mark) { shown.ghost = mark; $('ghostA').hidden = !mark; $('ghostA').style.right = mark; }
     S.teams.forEach((t, i) => { const k = i ? 'coreB' : 'coreA'; put(k + 'n', String(t.core)); const wd = t.core / t.max * 100 + '%'; if (shown[k] !== wd) { shown[k] = wd; $(k).style.width = wd; $(k).closest('.core').classList.toggle('low', t.core < t.max * 0.3); } });
     const list = w.u.map(([t, n]) => FOES[t].boss ? (n > 1 ? n + ' × ' : '') + FOES[t].name : `${n} ${FOES[t].name}${n === 1 ? '' : 's'}`).join(', '), inc = p.incoming.length;
     put('nextWhen', S.sudden ? 'Sudden death' : b ? 'Next wave' : 'This wave'); put('nextName', S.sudden ? (b ? 'Swarms come next' : 'Endless swarms') : list); put('nextTip', S.sudden ? `${b && CFG.EQUALIZE ? 'Both lamps refill. ' : ''}A swarm every ${CFG.INTERVAL} seconds, no revivals. Raiders ${b ? 'join the first one' : 'land at once'}.` : `${w.tip}` + (inc && b ? ` Plus ${inc} ${inc === 1 ? 'raider' : 'raiders'}.` : ''));

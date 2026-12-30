@@ -6,6 +6,9 @@ priv fn swarm(mut s: Game) {
     let scale = pow_steps(G_SWARM_GROW, s.swarm)
     let w = s.wave
     s.swarm += 1
+    if s.swarm > 1 && s.swarm % G_FLARE_swarms.to_u64() == 1 {
+        for i in 0..s.players.len() { s.players[i].flares = std.num.min(G_FLARE_most.to_u64(), s.players[i].flares + 1) }
+    }
     for lane in 0..4 {
         for i in 0..size {
             let u = make_foe(mut s, lane, kinds[i % 5], w, -1)
@@ -45,6 +48,9 @@ priv fn start_battle(mut s: Game) {
         s.robots.push(dice)
         s.players[pid].waveCount = list.len()
         for item in s.players[pid].incoming { list.push(item.clone()) }
+        let team = s.players[pid].team
+        s.players[pid].flares = if s.teams[1 - team].core - s.teams[team].core >= G_FLARE_behind { 2u64 } else { 1u64 }
+        s.players[pid].held = s.players[pid].stats.leaks
         let at = 0.6
         for q in list {
             s.queue.push(Spawn { at, lane: pid, type: q.type.clone(), from: q.from, cost: q.cost })
@@ -73,6 +79,14 @@ priv fn end_battle(mut s: Game) {
             s.players[i].shards.push(move e); s.players[i].stats.shards += 1
         }
         if s.wave != s.waves { s.players[i].pick = "" }
+        if s.players[i].dare {
+            let won = s.players[i].stats.leaks == s.players[i].held
+            let pay = if won { dare_pay(s.players[i], s.wave) } else { 0.0 }
+            s.players[i].dares = if won { s.players[i].dares + 1 } else { 0u64 }
+            s.players[i].dare = false
+            s.players[i].brass += pay; s.players[i].stats.earned += pay
+        }
+        s.players[i].flares = 0
         let got = js_round((G_BASE_INCOME + s.players[i].mills.to_f64() * G_MILL_GAIN) * s.players[i].boost)
         s.players[i].brass += got; s.players[i].stats.earned += got
     }
@@ -111,7 +125,7 @@ priv fn finish_game(mut s: Game) {
 }
 
 // A forecast has its own dice and economy. Only the selected lane fights.
-priv fn forecast(s: Game, pid: u64, element: str) -> Guess {
+priv fn forecast(s: Game, pid: u64, element: str, dare: bool) -> Guess {
     let seed = (s.seed ^ (s.tick * 31 + pid)) & MASK32
     let c = create_game(seed, s.waves, peoples(), [false, false, false, false])
     c.seed = seed ^ 0x80000000u64
@@ -121,6 +135,7 @@ priv fn forecast(s: Game, pid: u64, element: str) -> Guess {
     c.players[pid].jobs = s.players[pid].jobs.clone()
     c.players[pid].shards = s.players[pid].shards.clone()
     c.players[pid].pick = if element != "" { element.clone() } else { wave_element(s, pid, s.wave) }
+    c.players[pid].dare = dare || s.players[pid].dare
     for u in s.units {
         if u.f && u.lane == pid { let f = u.clone(); rest(mut f); c.units.push(move f) }
     }

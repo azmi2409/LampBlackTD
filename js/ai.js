@@ -181,7 +181,7 @@
 
   // The flare: a boss about to strike comes first. Without a boss, whatever is about to slip past.
   function flare(S, p) {
-    const st = STYLE[p.ai] || STYLE.normal, aim = u => ({ k: 'flare', x: Math.max(0, Math.min(90, Math.round((u.x + Sim.FLARE_X) * 10))), y: Math.max(0, Math.min(210, Math.round(u.y * 10))) });
+    const st = STYLE[p.ai] || STYLE.normal, aim = u => ({ k: 'flare', x: Math.max(0, Math.min(90, Math.round((u.x + CFG.FLARE.edge) * 10))), y: Math.max(0, Math.min(210, Math.round(u.y * 10))) });
     let late = null, boss = false;
     for (const u of S.units) {
       if (u.f || u.dead || u.lane !== p.id || u.run > 0) continue;

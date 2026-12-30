@@ -4,11 +4,12 @@ namespace lampblack
 priv const NONE: u64 = 999999999
 priv struct Action {
     k: str = "", type: str = "", id: u64 = 0, c: u64 = 99, r: u64 = 99,
-    path: u64 = 0, target: u64 = 9, element: str = ""
+    path: u64 = 0, target: u64 = 9, element: str = "",
+    x: u64 = 999, y: u64 = 999 // a flare's spot, in tenths
 }
 priv struct Guess { bossWon: bool, bite: f64, leaks: u64 }
 priv struct Mind {
-    wave: u64 = 0, safe: bool = false, done: bool = false, since: u64 = 9, boss: bool = false,
+    wave: u64 = 0, safe: bool = false, done: bool = false, since: u64 = 9, boss: bool = false, dared: bool = false,
     first: bool = false, has_purse: bool = false, purse: f64 = 0.0, target: u64 = 0, pick: str = ""
 }
 priv struct Totals {
@@ -18,7 +19,7 @@ priv struct Totals {
 priv struct Spawn { at: f64 = 0.0, lane: u64 = 0, type: str, from: i64 = -1, cost: f64 = 0.0 }
 priv struct Player {
     id: u64, team: u64, people: str, ai: bool = false, boost: f64 = 1.0, brass: f64 = G_START,
-    mills: u64 = 0, ready: bool = false, incoming: Vec<Spawn> = [], stats: Totals = Totals {},
+    mills: u64 = 0, ready: bool = false, flares: u64 = 0, dare: bool = false, dares: u64 = 0, held: u64 = 0, incoming: Vec<Spawn> = [], stats: Totals = Totals {},
     jobs: Vec<Vec<str>> = [], shards: Vec<str> = [], pick: str = "", bossesLeft: u64 = 0,
     mind: Mind = Mind {}, waveCount: u64 = 0, has_purse: bool = false, purse: f64 = 0.0
 }
@@ -46,7 +47,7 @@ priv struct Unit {
     run: f64 = 0.0, rx: f64 = 0.0, ringT: f64 = 0.0, wet: f64 = 0.0, chill: f64 = 0.0,
     has_wet: bool = false, has_burns: bool = false, burns: Vec<Burn> = [],
     helper: bool = false, life: f64 = 0.0,
-    dodged: u64 = 0, lit: f64 = 0.0, used: bool = false, wind: f64 = 0.0, wx: f64 = 0.0, wy: f64 = 0.0
+    dodged: u64 = 0, lit: f64 = 0.0, used: bool = false, open: f64 = 0.0, wind: f64 = 0.0, wx: f64 = 0.0, wy: f64 = 0.0
 }
 priv struct Game {
     seed: u64, waves: u64, ground: Vec<Ground> = [], offers: Vec<Vec<str>> = [], elements: Vec<str> = [],

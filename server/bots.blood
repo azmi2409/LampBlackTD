@@ -238,7 +238,7 @@ priv fn bot_boss(s: Game, pid: u64, mine: Vec<u64>) -> str {
     let best = ""
     let score = 0.0
     for e in s.offers[s.wave] {
-        let guess = forecast(s, pid, e)
+        let guess = forecast(s, pid, e, false)
         let need = 0.0
         for i in 0..p.jobs.len() {
             if p.jobs[i].len().to_f64() < G_SLOTS {
@@ -312,7 +312,7 @@ priv fn bot_next(mut s: Game, pid: u64) -> Action {
     let left = (s.waves - wave).to_f64()
     if !s.players[pid].mind.safe {
         if s.players[pid].mind.since >= 2 {
-            let bite = if mine.len() != 0 { forecast(s, pid, "").bite } else { 999.0 }
+            let bite = if mine.len() != 0 { forecast(s, pid, "", false).bite } else { 999.0 }
             s.players[pid].mind.since = 0
             // Success on the safety threshold skips this RNG draw, as in JS.
             let safe = bite <= A_safe * (1.0 + wave.to_f64() * 0.1) && mine.len() > 1 || rnd(mut s.rng) > A_eye && bite < 120.0
@@ -331,6 +331,10 @@ priv fn bot_next(mut s: Game, pid: u64) -> Action {
     let under = s.players[pid].mills.to_f64() < goal
     let mill = mill_cost(s.players[pid])
     if under && left * G_MILL_GAIN > mill * 1.15 && s.players[pid].brass >= mill { return Action { k: "mill" } }
+    if wave.to_f64() >= G_DARE_from && !s.players[pid].mind.dared {
+        s.players[pid].mind.dared = true
+        if rnd(mut s.rng) < A_dare && forecast(s, pid, "", true).leaks == 0 { return Action { k: "dare" } }
+    }
     if wave >= 2 {
         if !s.players[pid].mind.has_purse { bot_purse(mut s, pid, left, goal) }
         let target = s.players[pid].mind.target
@@ -350,10 +354,37 @@ priv fn bot_next(mut s: Game, pid: u64) -> Action {
     Action {}
 }
 
+// The flare: a boss about to strike comes first. Without a boss, whatever is about to slip past.
+priv fn bot_aim(u: Unit) -> Action {
+    let x = std.num.max(0.0, std.num.min(90.0, js_round((u.x + G_FLARE_edge) * 10.0)))
+    let y = std.num.max(0.0, std.num.min(210.0, js_round(u.y * 10.0)))
+    Action { k: "flare", x: x.to_u64(), y: y.to_u64() }
+}
+priv fn bot_flare(mut s: Game, pid: u64) -> Action {
+    let late = NONE
+    let boss = false
+    for i in 0..s.units.len() {
+        let u = s.units[i]
+        if u.f || u.dead || u.lane != pid || u.run > 0.0 { continue }
+        if u.from < 0 && u.d.boss {
+            boss = true
+            if u.wind > 0.0 && js_round(u.wind / G_DT) == 10.0 && rnd(mut s.rng) < A_flare { return bot_aim(s.units[i]) }
+        } else if u.y > G_END_Y - 1.5 && u.stun <= 0.0 && (late == NONE || u.y > s.units[late].y) { late = i }
+    }
+    if late != NONE && !boss { bot_aim(s.units[late]) } else { Action {} }
+}
+
 priv fn drive(mut s: Game) {
-    if s.phase != "build" && !(s.sudden && s.phase == "battle") { return }
+    if s.phase == "over" { return }
     for pid in 0..s.players.len() {
         if !s.players[pid].ai { continue }
+        if s.phase == "battle" {
+            if s.players[pid].flares > 0 {
+                let light = bot_flare(mut s, pid)
+                if light.k != "" { command(mut s, pid, light) }
+            }
+            if !s.sudden { continue }
+        }
         let beat = if s.phase == "build" && s.clock <= 3.0 { 2u64 } else { 24u64 }
         if (s.tick + s.players[pid].id * 7) % beat != 0 { continue }
         let action = bot_next(mut s, pid)

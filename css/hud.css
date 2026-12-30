@@ -149,7 +149,7 @@
   #wavePreview { grid-template-columns: repeat(4, 25px); border: 0; } #wavePreview li { flex-direction: column; gap: 0; height: 46px; font-size: 11px; line-height: 13px; border-left: 1px solid var(--line); } #wavePreview li:nth-child(5) { display: none; } #wavePreview .glyph { height: 17px; } #wavePreview svg { width: 15px; margin: 1px 0; }
   #coach { top: calc(58px + var(--st)); left: 6px; right: 6px; width: auto; padding: 5px 6px 7px 10px; } #coachSay { font-size: 14px; line-height: 18px; min-height: 54px; } #coachX { min-height: 32px; }
   .sudden #info { height: auto; min-height: 46px; grid-template-columns: 1fr; } .sudden #nextUp #nextTip { display: block; white-space: normal; font-size: 12px; line-height: 1.25; }
-  #toasts { top: auto; bottom: calc(var(--dock, 230px) + 52px); }
+  #toasts { top: auto; bottom: calc(var(--dock, 230px) + 58px); } .battle #toasts { bottom: calc(var(--dock, 230px) + 90px); }
 
   #dock { left: 0; right: 0; width: auto; transform: none; max-height: 52dvh; padding: 6px 6px 0; border-radius: 14px 14px 0 0; }
   #tabs { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; } #purse { min-width: 62px; padding: 0 4px; } #purse b { font-size: 21px; } #purse span { font-size: 11px; } #tabs .seg, #go { grid-column: auto; } #tabs .seg button { min-height: 44px; font-size: 13px; padding: 0; } #go { min-width: 92px; padding: 0 8px; font-size: 14px; }
