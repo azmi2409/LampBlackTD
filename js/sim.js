@@ -676,6 +676,7 @@
       S.sudden = true;
       for (const f of S.units) f.fresh = 0;
     } else S.wave++;
+    for (const p of S.players) if (p.over > 0) { p.over = 0; emit(S, { e: 'over-off', lane: p.id }); }
     S.phase = 'build'; S.clock = S.waves === CFG.QUICK ? CFG.QUICK_BUILD : CFG.BUILD;
     if (!S.sudden && picksAt(S.wave)) { S.clock += PICKS.time; for (const p of S.players) if (!p.deal) p.deal = deal(S, p); }
     emit(S, { e: 'build-phase', wave: S.wave });
