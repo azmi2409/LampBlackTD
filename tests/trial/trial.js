@@ -1,7 +1,9 @@
 /* A test page for new rules: matches against computer players that run in the page, with no server and no account.
    tests/trial/build.js puts it in the place of js/online.js, in a copy of the game. The game itself never loads it. */
-(() => {
+(start => {
   'use strict';
+  window.startLampblack = ready => { start(ready); trial(); };
+  function trial() {
   const $ = id => document.getElementById(id), G = window.Lampblack, KEY = 'lampblack-trial', btn = (a, t) => `<button ${a}>${t}</button>`;
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }, keep = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { } };
   let mode = read().mode || 'normal', how = 'new';
@@ -50,4 +52,5 @@
   $('foundB').onclick = () => { Sound.play('tap'); $('paused').hidden = false; $('pauseCard').innerHTML = `${G.fusions()}<div class="acts">${btn('class="big" id="foundX"', 'Close')}</div>`; $('foundX').onclick = () => { $('paused').hidden = true; }; };
   new MutationObserver(() => { if (!$('menu').hidden) count(); }).observe($('menu'), { attributes: true });
   $('fromStart').onclick = () => { Sound.play('tap'); fresh(); }; $('jumpIn').onclick = () => { Sound.play('tap'); jump(); };
-})();
+  }
+})(window.startLampblack);
