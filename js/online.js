@@ -298,6 +298,8 @@
   function recover() { if (busy) return; busy = true; note = ''; net.leave(false); net.recover(recoverText); show(); }
   function roomName() { if ($('roomName')) set(NAME, $('roomName').value.slice(0, 14)); }
   function join() { const v = letters($('roomCode').value); if (v.length < 5 || busy) return; roomName(); busy = true; note = ''; code = v; net.join(v, me()); show(); }
+  function find() { claim(`account:${account.id}`); set(QUEUE, { people: G.pref.people, mode }, TAB); busy = true; note = ''; if (!net.identity || net.identity.id !== account.id || net.identity.key !== account.key) net.auth(account); net.queue(G.pref.people, mode); show('cancelB'); }
+  const again = () => { if (account && !busy && !(mode === 'ranked' && restriction())) find(); }; // from the result, straight into the next search
   function press(e) {
     const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset; Sound.play('tap');
     if (b.id === 'credentialsDoneB') { credentials = null; note = ''; if (dailyRoute) { show('dailyTitle'); readDaily(); } else show(); }
@@ -319,7 +321,7 @@
     else if (b.id === 'rankedB' || b.id === 'unrankedB') { mode = b.id === 'rankedB' ? 'ranked' : 'queue'; note = ''; show(); }
     else if (b.id === 'leaderboardB') openBoard();
     else if (b.id === 'boardBackB') { note = ''; lobby('leaderboardB'); }
-    else if (b.id === 'queueB') { claim(`account:${account.id}`); set(QUEUE, { people: G.pref.people, mode }, TAB); busy = true; note = ''; if (!net.identity || net.identity.id !== account.id || net.identity.key !== account.key) net.auth(account); net.queue(G.pref.people, mode); show('cancelB'); }
+    else if (b.id === 'queueB') find();
     else if (b.id === 'cancelB') { if (net.queued) { busy = true; note = 'Leaving search…'; net.cancel(); show(); } }
     else if (b.id === 'acceptBotsB') { if (net.acceptBots()) { busy = true; note = 'Starting match…'; show('cancelB'); } }
     else if (b.id === 'waitMoreB') { if (net.waitMore()) { wait.offer = false; show('cancelB'); } }
@@ -559,11 +561,11 @@
     const sheet = $('over'), result = rankedEnd, first = sheet.hidden;
     if (first) {
       Sound.tense = 0; box.replaceChildren();
-      sheet.innerHTML = `<h2 id="rankedResultTitle" tabindex="-1">Ranked match ended</h2><p class="ranked-summary" role="status"></p>${m?.S?.phase === 'over' ? scores(m.look()) : ''}<div class="acts ranked-acts">${btn('id="queueAgainB" class="big"', 'Find another match')}${btn('id="leaderboardB" class="plain"', 'Leaderboard')}${btn('id="toMenu" class="plain"', 'Main menu')}</div>`;
+      sheet.innerHTML = `<h2 id="rankedResultTitle" tabindex="-1">Ranked match ended</h2><p class="ranked-summary" role="status"></p>${m?.S?.phase === 'over' ? Best.card(m.look()) + scores(m.look()) : ''}<div class="acts ranked-acts">${btn('id="queueAgainB" class="big"', 'Play again')}${btn('id="leaderboardB" class="plain"', 'Leaderboard')}${btn('id="toMenu" class="plain"', 'Main menu')}</div>`;
       for (const id of ['queueAgainB', 'leaderboardB', 'toMenu']) $(id).onclick = () => {
         if (!canLeaveRanked()) return;
         net.leave(); stop(); sheet.replaceChildren(); owns = ''; note = ''; busy = false;
-        if (id === 'leaderboardB') openBoard(); else if (id === 'toMenu') hide(); else lobby('onlineTitle');
+        if (id === 'leaderboardB') openBoard(); else if (id === 'toMenu') hide(); else { lobby('onlineTitle'); mode = 'ranked'; again(); }
       };
       if (reveal) reveal(); else sheet.hidden = false;
     }
@@ -598,11 +600,11 @@
       over(sheet, reveal) { // the same result table, with the way back to the room
         if (ranked) return showRankedResult(m, m.seat, reveal);
         if (daily) { if (net.seat) dailyChecking({ game: net.seat.game, n: net.seat.board }, m, true); return; }
-        const V = m.look(), r = V.result, [a, b] = V.teams, by = { core: `Lamp health decided the match. Yours: ${a.core}; rivals: ${b.core}.`, leaks: 'Lamp health tied. Fewer leaks decided the match.', kills: 'Lamp health and leaks tied. More kills decided the match.', earned: 'Lamp health, leaks, and kills tied. More oil earned decided the match.', draw: 'Both teams finished equal on lamp health, leaks, kills, and oil earned.' };
+        const V = m.look(), r = V.result, [a, b] = V.teams, by = { core: '', leaks: 'Lamp health tied. Fewer leaks decided the match.', kills: 'Lamp health and leaks tied. More kills decided the match.', earned: 'Lamp health, leaks, and kills tied. More oil earned decided the match.', draw: 'Both teams finished equal on lamp health, leaks, kills, and oil earned.' };
         Sound.tense = 0; if (r.win >= 0) Sound.play(r.win === 0 ? 'win' : 'lose');
         const queued = net.card && net.card.mode === 'queue';
-        sheet.innerHTML = `<h2>${resultHead(r.win)}</h2><p>${by[r.by]}</p>${scores(V)}<div class="acts">${btn(`class="big" id="${queued ? 'queueAgainB' : 'toRoom'}"`, queued ? 'Find another match' : 'Back to the room')}${btn('class="plain" id="toMenu"', 'Main menu')}</div>`;
-        reveal(); $(queued ? 'queueAgainB' : 'toRoom').onclick = () => { if (queued) net.leave(); stop(); lobby(); }; $('toMenu').onclick = () => { net.leave(); stop(); hide(); };
+        sheet.innerHTML = `<h2>${resultHead(r.win)}</h2>${Best.card(V, by[r.by])}${scores(V)}<div class="acts">${btn(`class="big" id="${queued ? 'queueAgainB' : 'toRoom'}"`, queued ? 'Play again' : 'Back to the room')}${btn('class="plain" id="toMenu"', 'Main menu')}</div>`;
+        reveal(); $(queued ? 'queueAgainB' : 'toRoom').onclick = () => { if (queued) net.leave(); stop(); lobby(); if (queued) again(); }; $('toMenu').onclick = () => { net.leave(); stop(); hide(); };
       }
     };
     G.begin(m.look(), line); strip();

@@ -16,7 +16,7 @@ button { font: 700 15px/1.1 Barlow, system-ui, sans-serif; color: var(--ink); ba
 button:focus-visible, canvas:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 button:active { transform: translateY(1px); }
 button:disabled { cursor: default; opacity: .5; }
-.menu #top, .menu #info, .menu #dock, .menu #views, .menu #viewB, .menu #toasts { display: none; }
+.menu #top, .menu #info, .menu #dock, .menu #views, .menu #viewB, .menu #flare, .menu #dare, .menu #toasts { display: none; }
 
 @keyframes bump { 30% { transform: translateX(-4px) scale(1.03); } 60% { transform: translateX(3px); } }
 
@@ -43,6 +43,10 @@ button:disabled { cursor: default; opacity: .5; }
 
 .sheet { background: var(--panel), var(--foot); box-shadow: var(--edge); color: var(--ink); overflow-y: auto; -webkit-overflow-scrolling: touch; }
 #menu, #over { position: absolute; left: 0; right: 0; bottom: 0; max-height: 86%; border-radius: 14px 14px 0 0; padding: 18px 18px 0; }
+/* how a match went */
+.how { margin: 0 0 12px; } .how p { margin: 0 0 8px; } .how .gap { font-size: 17px; font-weight: 700; } .how .best { font-size: 14px; } .how .best.new { color: var(--lit); font-weight: 700; } .run { display: block; width: 100%; margin: 6px 0; }
+.lampline { display: grid; grid-template-columns: 84px minmax(0, 1fr) 46px; gap: 8px; align-items: center; margin-bottom: 7px; font-size: 14px; } .lampline span { color: var(--soft); } .lampline i { grid-area: 1 / 2; height: 11px; border-radius: 2px; background: #453a3c; overflow: hidden; } .lampline u { display: block; height: 100%; background: var(--team); } .lampline b { grid-area: 1 / 3; text-align: right; color: var(--team); font-variant-numeric: tabular-nums; }
+.lampline.us { --team: var(--us); } .lampline.them { --team: var(--blue); }
 #menu .acts, #over .acts { position: sticky; bottom: 0; background: var(--foot); padding: 6px 0 max(16px, var(--sb)); }
 h1 { display: flex; align-items: center; gap: .22em; margin: 0; color: #fff0d2; font: 400 min(10.5vw, 44px)/1 'Saira Stencil One', Impact, sans-serif; text-transform: uppercase; letter-spacing: -.035em; }
 h1 img { width: .94em; flex: none; filter: drop-shadow(0 0 9px #f58c263d); }
@@ -162,7 +166,7 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
 #reelSay { position: absolute; bottom: max(calc(var(--bar) * .14), var(--sb)); padding: 0 16px; font-weight: 500; font-size: clamp(16px, 2.6vmin, 24px); line-height: 1.25; color: var(--ink); opacity: 0; transition: opacity .15s; } .say #reelSay { opacity: 1; }
 #reelDark, #veil { position: absolute; inset: 0; background: #0b0809; opacity: 0; pointer-events: none; } #veil { z-index: 4; animation: lift .4s both; }
 @keyframes lift { from { opacity: 1; } to { opacity: 0; } }
-.reel #top, .reel #info, .reel #wavePreview, .reel #roofShards, .reel #toasts, .reel #views, .reel #viewB, .reel #dock, .reel #menu, .reel #paused, .reel #guide, .reel #hear { visibility: hidden; }
+.reel #top, .reel #info, .reel #wavePreview, .reel #roofShards, .reel #toasts, .reel #views, .reel #viewB, .reel #flare, .reel #dare, .reel #dock, .reel #menu, .reel #paused, .reel #guide, .reel #hear { visibility: hidden; }
 @media (max-height: 520px) { #reel { --bar: 54px; } #reelSkip { bottom: 5px; } #reelClock { bottom: 16px; } #reelName { bottom: 10px; left: max(24px, var(--sl)); right: auto; white-space: nowrap; font-size: min(34px, 4.6vw); } #reelKick { top: auto; bottom: calc(var(--bar) + 6px); left: max(24px, var(--sl)); color: var(--ink); text-shadow: 0 1px 6px #000, 0 0 2px #000; } #reelSay { bottom: max(12px, var(--sb)); left: 50%; right: max(12px, var(--sr)); text-align: right; padding: 0; } }
 /* As an app (js/app.js): the line about installing, and the one about a new version over the buttons. */
 #install { display: flex; align-items: center; gap: 8px; margin-right: -8px; } #install span { flex: 1; } #install button, #fresh button { flex: none; } #installB { background: var(--cream2); } #installX { min-width: 44px; padding: 0; background: none; color: var(--soft); }

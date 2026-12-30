@@ -106,7 +106,9 @@
     Air: `Push ground foes back ${tiles(Air.push)}. Not bosses.`,
     Leaf: `Regain ${n1(Leaf.regen * 100)}% health per second.`
   };
+  // What two elements do when they meet on one robot, each in a line short enough for a phone.
+  const react = { steam: `Steam: Water boiled ${Sim.REACT.steam.need} burns off at once`, fan: 'Fan: Air blew the fire onto the next robot', shock: 'Shock: Thunder jumped to every wet robot near' };
   const effect = element => effects[element];
-  root.Info = { edge, gift, skill, effect, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
+  root.Info = { edge, gift, skill, effect, react, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
   if (typeof module !== 'undefined') module.exports = root.Info;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
