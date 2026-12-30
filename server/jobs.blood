@@ -60,7 +60,7 @@ priv fn ready_archives(dir: str) needs { sql.Db, std.sys.Fs } fails { sql.Error,
 
 priv fn claim_job(now: u64) -> Option<Job> needs { sql.Db } fails { sql.Error } {
     let next = sql"SELECT id,kind,game,rules_version AS version,path,attempt,digest FROM judge_jobs WHERE id=(
-        SELECT id FROM judge_jobs WHERE state='queued' AND ready=1 ORDER BY kind<>'dispute',kind='candidate',queued_at,rowid LIMIT 1)
+        SELECT id FROM judge_jobs WHERE state='queued' AND ready=1 ORDER BY kind<>'dispute',kind='look',kind='candidate',queued_at,rowid LIMIT 1)
         AND retry_at<=$now".query_opt<Job>()?
     let .Some(job) = move next else { return .None }
     let used = sql"UPDATE judge_jobs SET state='running',attempts=attempts+1,attempt=attempt+1
@@ -140,6 +140,9 @@ priv fn judge_answer(job: Job, text: str, now: u64, wall: u64) -> str needs { sq
                     let _ = tx.exec(sql"UPDATE daily_runs SET state='checked',probing=0,score=${score.score},won=${score.won},leaks=${score.leaks},
                         completed=${score.completed},sudden=${score.sudden},own=${score.own},rival=${score.rival},lamps=${score.lamps},
                         mismatch=${score.mismatch},finished=${score.finished} WHERE game=${job.game}")?
+                    // The score is settled, so the same log can be counted for the report when the worker is idle.
+                    let _ = tx.exec(sql"INSERT INTO judge_jobs(id,kind,game,rules_version,path,digest,queued_at,ready)
+                        VALUES(${"look${job.game}"},'look',${job.game},${job.version},${job.path},${job.digest},$now,1) ON CONFLICT(id) DO NOTHING")?
                 }
             }
         } else if job.kind == "candidate" {
@@ -183,6 +186,14 @@ priv fn pump_judge(dir: str, now: u64, wall: u64) -> str needs { sql.Db, std.sys
         if std.sys.Fs.exists(rep)? {
             let raw = bounded_text(rep, MAX_REPLY) catch {
                 err => if err.kind is .Invalid { "" } else { fail err },
+            }
+            if job.kind == "look" {
+                let head = std.json.decode<ReplyHead>(raw) catch { std.json.Bad { .. } => ReplyHead { id: job.id.clone(), attempt: job.attempt, error: "bad-output" } }
+                if head.id != job.id || head.attempt != job.attempt { remove_spool(rep)?; return "" }
+                look_finish(dir, job, if head.error == "" && head.digest == job.digest { read_answer(raw) } else { "" })?
+                remove_spool(req)?
+                remove_spool(rep)?
+                return ""
             }
             let why = "bad-output"
             if (try std.json.decode<ReplyHead>(raw)) is .Ok(head) {

@@ -1,0 +1,47 @@
+namespace lampblack
+
+// Daily totals of what only a browser can see. A browser sends names from this list and nothing else.
+priv const TALLY_MAX: u64 = 1024
+
+priv fn tally_known(name: str) -> bool {
+    for known in ["load.page", "load.ready", "load.enter", "load.fail", "load.3d", "wait.5", "wait.10", "wait.20", "wait.more", "visit.new", "visit.back",
+        "menu.learn", "menu.play", "menu.daily", "menu.friends", "learn.done", "pace.50", "pace.30", "pace.20", "pace.low"] { if name == known { return true } }
+    if name.starts_with("learn.") {
+        let n = std.num.parse_u64(name[6..name.len()]) ?? 0
+        return n > 0 && n <= 30 && name == "learn.$n"
+    }
+    // error.FILE.LINE.COLUMN of one of the game's own files.
+    let parts = name.split(".")
+    if parts.len() != 4 || parts[0] != "error" || parts[1].len() == 0 || parts[1].len() > 12 { return false }
+    for c in std.bytes.of_str(parts[1]) { if c < 97 || c > 122 { return false } }
+    for i in 2..4 {
+        let n = std.num.parse_u64(parts[i]) ?? 1_000_000
+        if n > 99_999 || parts[i] != "$n" { return false }
+    }
+    true
+}
+
+priv fn tally_add(day: u64, device: str, name: str) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"INSERT INTO tallies(day,device,name,n) VALUES($day,$device,$name,1) ON CONFLICT(day,device,name) DO UPDATE SET n=n+1".exec()?
+}
+
+/// One note from a browser: the kind of device, then what happened, all from the lists above. Anything else is ignored.
+priv fn tally_note(text: str, day: u64) needs { sql.Db } fails { sql.Error } {
+    if text.len() > TALLY_MAX { return }
+    let words = text.split(" ")
+    if words.len() < 2 || words.len() > 17 || (words[0] != "phone" && words[0] != "computer") { return }
+    let names: Vec<str> = []
+    for i in 1..words.len() {
+        if !tally_known(words[i]) || has_str(names, words[i]) { continue }
+        // New places for errors are open-ended, so a day keeps only the first fifty.
+        if words[i].starts_with("error.") && sql"SELECT count(*) FROM tallies WHERE day=$day AND name LIKE 'error.%' AND name<>${words[i]}".scalar<i64>()? >= 50 { continue }
+        names.push(words[i].clone())
+    }
+    let device = words[0].clone()
+    let _ = sql.tx_write(|mut tx: sql.Tx| -> bool {
+        for name in names {
+            let _ = tx.exec(sql"INSERT INTO tallies(day,device,name,n) VALUES($day,$device,$name,1) ON CONFLICT(day,device,name) DO UPDATE SET n=n+1")?
+        }
+        true
+    })?
+}

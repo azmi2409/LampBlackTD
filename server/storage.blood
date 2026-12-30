@@ -6,7 +6,7 @@ pub fn durable() needs { sql.sqlite.Sqlite } fails { sql.Error } {
     if sql.sqlite.Sqlite.pragma_i64("synchronous")? != 2 { fail sql.Error.Internal }
 }
 
-priv fn migrations() -> [sql.Migration; 8] {
+priv fn migrations() -> [sql.Migration; 9] {
     [
         sql.Migration { version: 1, name: "players", up: "CREATE TABLE players (
             id INTEGER PRIMARY KEY, name TEXT, name_folded TEXT UNIQUE,
@@ -135,6 +135,13 @@ priv fn migrations() -> [sql.Migration; 8] {
                 WHEN (NEW.name IS NOT OLD.name OR NEW.blocked IS NOT OLD.blocked OR NEW.deleted_at IS NOT OLD.deleted_at)
                      AND EXISTS(SELECT 1 FROM daily_runs WHERE player=NEW.id)
                 BEGIN UPDATE daily_revision SET revision=revision+1; END;" },
+        sql.Migration { version: 9, name: "telemetry", up: "CREATE TABLE plays (
+                id INTEGER PRIMARY KEY, day INTEGER NOT NULL CHECK(day>=0), mode TEXT NOT NULL, waves INTEGER NOT NULL,
+                rules_version TEXT NOT NULL, facts TEXT NOT NULL);
+            CREATE INDEX plays_day ON plays(day);
+            CREATE TABLE tallies (day INTEGER NOT NULL CHECK(day>=0), device TEXT NOT NULL, name TEXT NOT NULL,
+                n INTEGER NOT NULL CHECK(n>=0), PRIMARY KEY(day,device,name));
+            CREATE TABLE report_readers (player_id INTEGER PRIMARY KEY REFERENCES players(id));" },
     ]
 }
 

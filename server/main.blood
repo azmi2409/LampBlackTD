@@ -24,7 +24,7 @@ struct Conn { rx: std.bytes.Bytes, tx: std.bytes.Bytes, off: u64 = 0, phase: Pha
 
 struct Stats { bad: u64 = 0, ticks: u64 = 0, late_max: u64 = 0, moves: u64 = 0, splits: u64 = 0 }
 
-struct Net { fds: Vec<Option<std.os.Fd>>, conns: Vec<Conn>, free: Vec<u64>, poller: std.sys.Poller, limits: Limits = Limits { buckets: [] }, board: Board = Board {}, daily: DailyCache = DailyCache {}, version: i64 = -1 }
+struct Net { fds: Vec<Option<std.os.Fd>>, conns: Vec<Conn>, free: Vec<u64>, poller: std.sys.Poller, limits: Limits = Limits { buckets: [] }, board: Board = Board {}, daily: DailyCache = DailyCache {}, report: ReportCache = ReportCache {}, version: i64 = -1 }
 
 priv fn soft(e: std.sys.IoError) -> bool {
     if e.kind is std.sys.IoKind.WouldBlock { return true }
@@ -113,13 +113,11 @@ priv fn settle_out(mut net: Net, mut w: World, dir: str, now: u64, mut st: Stats
             continue
         }
         save_result(outcome)?
-        if outcome.mode == "ranked" {
-            net.board.top = ""
-            let raw = bounded_text(log_path(dir, outcome.room), REPLAY_MAX_BYTES) catch {
-                err => if err.kind is .NotFound || err.kind is .Invalid { "" } else { fail err },
-            }
-            archive(dir, raw, outcome)?
+        let raw = bounded_text(log_path(dir, outcome.room), REPLAY_MAX_BYTES) catch {
+            err => if err.kind is .NotFound || err.kind is .Invalid { "" } else { fail err },
         }
+        if outcome.mode == "ranked" { net.board.top = ""; archive(dir, raw, outcome)? }
+        look_queue(dir, raw, outcome)?
     }
     for id in w.drop { std.sys.Fs.remove(log_path(dir, id))? }
     w.drop.clear()
@@ -278,6 +276,14 @@ priv fn take(mut net: Net, mut w: World, slot: u64, text: str, now: u64, mut st:
         daily_enter(mut w, slot, user, msg, now)?
         return
     }
+    if msg.k == "report" {
+        if !active(net.conns[slot].user)? || !report_reader(id)? { no(mut w, slot, "invalid"); return }
+        if now < net.conns[slot].board_at { no(mut w, slot, "limited"); return }
+        net.conns[slot].board_at = now + SECOND
+        let report = report_get(mut net.report, msg.n, w.daily_wall)?
+        say(mut w, slot, report)
+        return
+    }
     if msg.k == "leaderboard" {
         if id == 0 { no(mut w, slot, "invalid"); return }
         if now < net.conns[slot].board_at { no(mut w, slot, "limited"); return }
@@ -354,6 +360,7 @@ priv fn restore_all(mut w: World, dir: str, now: u64) needs { std.sys.Fs, sql.Db
             }
             save_result(outcome)?
             if outcome.mode == "ranked" { archive(dir, raw, outcome)? }
+            look_queue(dir, raw, outcome)?
             if outcome.status == "split" { std.sys.Fs.rename(path, "$dir/${outcome.room}-$now.split")? }
             else { std.sys.Fs.remove(path)? }
             continue
@@ -509,6 +516,7 @@ priv fn run(port: u16, dir: str, sites: str, grace: u64, any: bool, step: u64)
             expiry = clock + 3600 * SECOND
             prune(dir, w.wall)?
             daily_prune(dir, w.daily_wall)?
+            look_prune(w.wall)?
             daily_probe_finished(mut w, "", clock)?
         }
         if clock >= sweep {
@@ -564,6 +572,10 @@ pub fn main() fails { std.sys.IoError, std.os.Errno, sql.Error } {
                 let target = arg(3, "")
                 let now = std.sys.Clock.wall().ns.to_u64() / SECOND
                 if action == "counts" { daily_counts(now)?; return }
+                if action == "report" {
+                    std.sys.Stdio.write_out(std.bytes.of_str("${report_text(std.num.parse_u64(target) ?? 30, now)?}\n"))?
+                    return
+                }
                 if action == "daily-remove" {
                     if !daily_remove(target)? { std.sys.Stdio.eprintln("Expected a daily run: lampblack admin DIR daily-remove GAME_ID"); fail sql.Error.Usage }
                     return
@@ -589,7 +601,7 @@ pub fn main() fails { std.sys.IoError, std.os.Errno, sql.Error } {
                     return
                 }
                 let id = std.num.parse_u64(target) ?? 0
-                if !admin(action, id, arg(4, ""))? { std.sys.Stdio.eprintln("Usage: lampblack admin DIR rename|block|unblock|ranked-block|ranked-unblock ID [NAME]; check ID and name"); fail sql.Error.Usage }
+                if !admin(action, id, arg(4, ""))? { std.sys.Stdio.eprintln("Usage: lampblack admin DIR rename|block|unblock|ranked-block|ranked-unblock|report-allow|report-deny ID [NAME]; check ID and name"); fail sql.Error.Usage }
                 std.sys.Stdio.eprintln("Updated player $id")
             } else { run(port, dir, arg(2, "*"), grace, arg(4, "") == "any", step)? }
         }

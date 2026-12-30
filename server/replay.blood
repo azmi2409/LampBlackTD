@@ -158,25 +158,29 @@ priv fn replay_clean(s: Game, pid: u64, raw: std.json.DocNode) -> Action {
     }
 }
 
-priv fn replay_take(mut s: Game, m: ReplayMove) {
+priv fn replay_take(mut s: Game, m: ReplayMove, mut look: Look) {
+    if m.k != "cmd" { look_move(mut look, s, m.p, m.k) }
     if m.k == "bot" { s.players[m.p].ai = true; return }
     if m.k == "back" { s.players[m.p].ai = false; return }
     if s.players[m.p].ai { return }
     // Malformed browser command strings are no-ops, not malformed evidence rows.
     let doc = std.json.Doc.parse_with(m.text, std.json.ParseOptions { max_depth: 240 }) catch { std.json.Bad { .. } => return }
+    look_move(mut look, s, m.p, replay_word(doc.root(), "k"))
     let action = replay_clean(s, m.p, doc.root())
     command(mut s, m.p, action)
 }
 
-priv fn replay_advance(mut s: Game, until: u64, move_tick: u64, mut moves: Vec<ReplayMove>, mut waves: Vec<ReplayWave>, mut final: Option<ReplayEnd>, trace: bool) needs { std.sys.Stdio } {
+priv fn replay_advance(mut s: Game, until: u64, move_tick: u64, mut moves: Vec<ReplayMove>, mut waves: Vec<ReplayWave>, mut final: Option<ReplayEnd>, trace: bool, mut look: Look) needs { std.sys.Stdio } {
     while s.tick < until && final.is_none() {
         if s.tick == move_tick {
-            for m in moves { replay_take(mut s, m) }
+            for m in moves { replay_take(mut s, m, mut look) }
             moves.clear()
         }
         let was_build = s.phase == "build"
+        let was_wave = look_wave(s)
         drive(mut s)
         step_game(mut s)
+        look_tick(mut look, s, was_build, was_wave)
         if s.phase == "battle" || (was_build && s.phase == "build") { continue }
         let h = if trace {
             let text = canonical(s)
@@ -292,6 +296,11 @@ priv fn replay_answer(game: str, s: Game, prints: Vec<ReplayWave>, final: Option
 }
 
 priv fn replay_log(move input: std.bytes.Bytes, trace: bool) -> str needs { std.sys.Stdio } fails { ReplayError } {
+    let look = Look {}
+    replay_run(move input, trace, mut look)?
+}
+
+priv fn replay_run(move input: std.bytes.Bytes, trace: bool, mut look: Look) -> str needs { std.sys.Stdio } fails { ReplayError } {
     if input.len() > REPLAY_MAX_BYTES { fail ReplayError { why: "log limit exceeded" } }
     let text = std.bytes.Bytes.into_str_lossy(move input)
     let at = 0u64
@@ -303,6 +312,7 @@ priv fn replay_log(move input: std.bytes.Bytes, trace: bool) -> str needs { std.
     if !replay_row(text, mut at, mut doc, 2)? { fail ReplayError { row: 2, why: "invalid sanitized start" } }
     let seats = [ReplaySeat {}, ReplaySeat {}, ReplaySeat {}, ReplaySeat {}]
     let s = replay_start(doc.root(), mut seats)?
+    look_begin(mut look, s, game)
     let moves = Vec.new<ReplayMove>()
     let prints = Vec.new<ReplayWave>()
     let final: Option<ReplayEnd> = .None
@@ -336,7 +346,7 @@ priv fn replay_log(move input: std.bytes.Bytes, trace: bool) -> str needs { std.
                 if t == last_move && moves.len() >= 1024 { fail ReplayError { row, why: "move limit exceeded" } }
                 room_tick = t - LEAD
                 // This move proves earlier ticks complete, never its own tick.
-                replay_advance(mut s, t, last_move, mut moves, mut prints, mut final, trace)
+                replay_advance(mut s, t, last_move, mut moves, mut prints, mut final, trace, mut look)
                 if t != last_move { moves.clear() }
                 last_move = t
                 moves.push(ReplayMove { k: move k, p, text: move cmd })
@@ -346,7 +356,7 @@ priv fn replay_log(move input: std.bytes.Bytes, trace: bool) -> str needs { std.
                 let t = replay_num(m, "t", REPLAY_MAX_TICKS - LEAD, REPLAY_MAX_TICKS)
                 if t > REPLAY_MAX_TICKS - LEAD || t < room_tick { fail ReplayError { row, why: "invalid clock" } }
                 room_tick = t
-                replay_advance(mut s, t + LEAD, last_move, mut moves, mut prints, mut final, trace)
+                replay_advance(mut s, t + LEAD, last_move, mut moves, mut prints, mut final, trace, mut look)
             }
             "fp" => {
                 let w = replay_num(m, "w", REPLAY_MAX_INT, REPLAY_MAX_INT + 1)
@@ -378,12 +388,13 @@ priv fn replay_log(move input: std.bytes.Bytes, trace: bool) -> str needs { std.
                     let t = replay_uint(v, REPLAY_MAX_TICKS - LEAD, REPLAY_MAX_TICKS)
                     if t > REPLAY_MAX_TICKS - LEAD || t < room_tick { fail ReplayError { row, why: "invalid result clock" } }
                     recorded.t = .Some(t)
-                    replay_advance(mut s, t + LEAD, last_move, mut moves, mut prints, mut final, trace)
+                    replay_advance(mut s, t + LEAD, last_move, mut moves, mut prints, mut final, trace, mut look)
                 }
             }
             _ => fail ReplayError { row, why: "unexpected record kind" }
         }
     }
+    look_end(mut look, s, recorded, final.is_some())
     replay_answer(game, s, prints, final, recorded, truncated, seats)
 }
 

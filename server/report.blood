@@ -1,0 +1,165 @@
+namespace lampblack
+
+// What the match facts add up to, for whoever makes the game. Computers and the reader's own seats are kept out of the numbers for people.
+priv const REPORT_PLAYS: u64 = 3000
+
+@derive(std.Json)
+priv struct ReportWave { w: u64 = 0, seats: u64 = 0, leaked: u64 = 0, leaks: u64 = 0, lamp: u64 = 0, lost: u64 = 0, quit: u64 = 0, boss: u64 = 0, through: u64 = 0 }
+@derive(std.Json)
+priv struct ReportBoard {
+    waves: u64, matches: u64 = 0, seats: u64 = 0, seconds: u64 = 0, won: u64 = 0, lost: u64 = 0, drew: u64 = 0, quit: u64 = 0, sudden: u64 = 0, wave: Vec<ReportWave> = [],
+}
+@derive(std.Json)
+priv struct ReportPeople {
+    people: str, seats: u64 = 0, won: u64 = 0, lost: u64 = 0, bots_won: u64 = 0, bots_lost: u64 = 0,
+    /// For each job: seats that built it, how many of those won and lost, and the highest levels added up.
+    used: Vec<u64> = [0, 0, 0, 0, 0, 0], used_won: Vec<u64> = [0, 0, 0, 0, 0, 0], used_lost: Vec<u64> = [0, 0, 0, 0, 0, 0],
+    top: Vec<u64> = [0, 0, 0, 0, 0, 0], paths: Vec<u64> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+}
+@derive(std.Json)
+priv struct ReportMode { mode: str, matches: u64 = 0 }
+@derive(std.Json, sql.Row)
+priv struct ReportTally { device: str, name: str, n: u64 }
+@derive(std.Json, sql.Row)
+priv struct ReportBack { firsts: u64, next_of: u64, next: u64, week_of: u64, week: u64 }
+@derive(std.Json, sql.Row)
+priv struct ReportAgain { of: u64, n: u64 }
+@derive(std.Json)
+priv struct PlayReport {
+    k: str = "report", n: u64, v: str, today: u64, since: u64, all: bool = true, own: u64 = 0, waiting: u64 = 0,
+    modes: Vec<ReportMode> = [], boards: Vec<ReportBoard> = [], peoples: Vec<ReportPeople> = [],
+    raids: Vec<u64> = [0, 0, 0, 0], raiders: Vec<u64> = [0, 0, 0, 0], bound: Vec<u64> = [0, 0, 0, 0, 0, 0],
+    oil: Vec<u64> = [0, 0, 0], held: Vec<u64> = [0, 0, 0, 0], fights: u64 = 0, flares: u64 = 0, flared: u64 = 0, dares: u64 = 0, dared: u64 = 0,
+    /// First matches: seats, quits, wins and losses.
+    firsts: Vec<u64> = [0, 0, 0, 0],
+    back: ReportBack, again: ReportAgain, tallies: Vec<ReportTally> = [],
+}
+@derive(sql.Row)
+priv struct PlayRow { mode: str, facts: str }
+priv struct ReportCache { n: u64 = 0, at: u64 = 0, text: str = "" }
+
+priv fn report_count(mut r: PlayReport, mode: str, f: Facts) {
+    let kinds = peoples()
+    let people = 0u64
+    for s in f.seats { if !s.bot && !s.own { people += 1 } }
+    if people == 0 { r.own += 1; return }
+    let humans = 0u64
+    for s in f.seats { if !s.bot { humans += 1 } }
+    let kind = if mode == "queue" && humans == 1 { "alone" } else { mode.clone() }
+    let at = r.modes.len()
+    for i in 0..r.modes.len() { if r.modes[i].mode == kind { at = i } }
+    if at == r.modes.len() { r.modes.push(ReportMode { mode: move kind }) }
+    r.modes[at].matches += 1
+    let b = if f.waves == 25 { 1u64 } else { 0u64 }
+    r.boards[b].matches += 1
+    r.boards[b].seconds += f.seconds
+    if f.wave > f.waves { r.boards[b].sudden += 1 }
+    for p in 0..4 {
+        let s = f.seats[p].clone()
+        let k = 9u64
+        for i in 0..4 { if kinds[i] == s.people { k = i } }
+        if k == 9 || s.own { continue }
+        if s.bot {
+            if s.won == 1 { r.peoples[k].bots_won += 1 } else if s.won == 0 { r.peoples[k].bots_lost += 1 }
+            continue
+        }
+        // Whoever left has no result of their own: the computer finished their match.
+        let won = s.quit == 0 && s.won == 1
+        let lost = s.quit == 0 && s.won == 0
+        r.boards[b].seats += 1
+        r.peoples[k].seats += 1
+        if won { r.boards[b].won += 1; r.peoples[k].won += 1 }
+        if lost { r.boards[b].lost += 1; r.peoples[k].lost += 1 }
+        if s.quit == 0 && s.won == 2 { r.boards[b].drew += 1 }
+        if s.quit != 0 { r.boards[b].quit += 1 }
+        if s.first { r.firsts[0] += 1; if s.quit != 0 { r.firsts[1] += 1 }; if won { r.firsts[2] += 1 }; if lost { r.firsts[3] += 1 } }
+        for w in 0..std.num.min(s.leaks.len(), f.waves + 1) {
+            r.boards[b].wave[w].seats += 1
+            r.boards[b].wave[w].leaks += s.leaks[w]
+            if s.leaks[w] > 0 { r.boards[b].wave[w].leaked += 1 }
+            if w < f.lamps[p / 2].len() { r.boards[b].wave[w].lamp += f.lamps[p / 2][w] }
+        }
+        for i in 0..s.bosses.len() {
+            let w = i * 5 + 4
+            if w >= f.waves { continue }
+            r.boards[b].wave[w].boss += 1
+            if s.bosses[i] == 0 { r.boards[b].wave[w].through += 1 }
+        }
+        if lost && f.wave > 0 && f.wave <= f.waves + 1 { r.boards[b].wave[f.wave - 1].lost += 1 }
+        if s.quit > 0 && s.quit <= f.waves + 1 { r.boards[b].wave[s.quit - 1].quit += 1 }
+        for j in 0..6 {
+            r.bound[j] += s.bound[j]
+            r.peoples[k].paths[j * 2] += s.paths[j * 2]
+            r.peoples[k].paths[j * 2 + 1] += s.paths[j * 2 + 1]
+            if s.built[j] == 0 { continue }
+            r.peoples[k].used[j] += 1
+            r.peoples[k].top[j] += s.top[j]
+            if won { r.peoples[k].used_won[j] += 1 }
+            if lost { r.peoples[k].used_lost[j] += 1 }
+        }
+        for i in 0..4 { r.raids[i] += s.raids[i]; if s.raids[i] > 0 { r.raiders[i] += 1 }; r.held[i] += s.held[i] }
+        for i in 0..3 { r.oil[i] += s.oil[i] }
+        r.fights += s.leaks.len()
+        r.flares += s.flares
+        if s.flares > 0 { r.flared += 1 }
+        r.dares += s.dares
+        r.dared += s.dared
+    }
+}
+
+priv fn report_fits(f: Facts) -> bool {
+    if (f.waves != 15 && f.waves != 25) || f.seats.len() != 4 || f.lamps.len() != 2 { return false }
+    for s in f.seats {
+        if s.built.len() != 6 || s.top.len() != 6 || s.bound.len() != 6 || s.paths.len() != 12 || s.raids.len() != 4 || s.oil.len() != 3 || s.held.len() != 4 { return false }
+    }
+    true
+}
+
+/// `n` is a number of days, or 0 for everything since the current rules came out.
+priv fn report_text(n: u64, wall: u64) -> str needs { sql.Db } fails { sql.Error } {
+    let today = wall / 86400
+    let rules = n == 0
+    let first = sql"SELECT coalesce(min(day),$today) FROM plays WHERE rules_version=$RULES_VERSION".scalar<u64>()?
+    let since = if rules { first } else { today + 1 - std.num.min(n, today) }
+    // People only: whoever reads the report is left out of these too.
+    let back = sql"WITH plays AS (
+            SELECT s.player_id AS player,m.started_at/86400 AS day FROM matches m JOIN match_players s ON s.match_id=m.id WHERE s.player_id IS NOT NULL AND s.is_bot=0
+            UNION SELECT player,started/86400 FROM daily_runs
+        ), firsts AS (
+            SELECT player,min(day) AS day FROM plays WHERE player NOT IN (SELECT player_id FROM report_readers) GROUP BY player HAVING min(day)>=$since
+        ), returns AS (
+            SELECT f.player,f.day,min(p.day)-f.day AS gap FROM firsts f LEFT JOIN plays p ON p.player=f.player AND p.day>f.day GROUP BY f.player,f.day
+        ) SELECT count(*) AS firsts,coalesce(sum(day<$today),0) AS next_of,coalesce(sum(gap=1),0) AS next,
+            coalesce(sum(day+7<=$today),0) AS week_of,coalesce(sum(day+7<=$today AND gap<=7),0) AS week FROM returns".query_one<ReportBack>()?
+    let again = sql"WITH plays AS (
+            SELECT s.player_id AS player,m.started_at AS at,m.ended_at AS done FROM matches m JOIN match_players s ON s.match_id=m.id WHERE s.player_id IS NOT NULL AND s.is_bot=0
+            UNION ALL SELECT player,started,ended FROM daily_runs
+        ), ended AS (
+            SELECT player,done FROM plays WHERE at>=${since * 86400} AND done>0 AND done+900<=$wall AND player NOT IN (SELECT player_id FROM report_readers)
+        ), nexts AS (
+            SELECT e.player,e.done,count(p.at) AS n FROM ended e LEFT JOIN plays p ON p.player=e.player AND p.at>=e.done AND p.at<=e.done+900 GROUP BY e.player,e.done
+        ) SELECT count(*) AS of,coalesce(sum(n>0),0) AS n FROM nexts".query_one<ReportAgain>()?
+    let r = PlayReport { n, v: RULES_VERSION.clone(), today, since, back, again }
+    for waves in [15u64, 25u64] {
+        let board = ReportBoard { waves }
+        for w in 1..waves + 2 { board.wave.push(ReportWave { w }) }
+        r.boards.push(move board)
+    }
+    for people in peoples() { r.peoples.push(ReportPeople { people: people.clone() }) }
+    r.waiting = sql"SELECT count(*) FROM judge_jobs WHERE kind='look'".scalar<u64>()?
+    let rows = sql"SELECT mode,facts FROM plays WHERE day>=$since AND ($rules=0 OR rules_version=$RULES_VERSION) ORDER BY id DESC LIMIT ${REPORT_PLAYS + 1}".query_as<PlayRow>()?
+    r.all = rows.len() <= REPORT_PLAYS
+    for row in rows {
+        let facts = std.json.decode<Facts>(row.facts) catch { std.json.Bad { .. } => continue }
+        if report_fits(facts) { report_count(mut r, row.mode, facts) }
+    }
+    r.tallies = sql"SELECT device,name,sum(n) AS n FROM tallies WHERE day>=$since GROUP BY device,name ORDER BY name,device".query_as<ReportTally>()?
+    std.json.encode<PlayReport>(r)
+}
+
+/// The same report for half a minute, however often it is asked for.
+priv fn report_get(mut cache: ReportCache, n: u64, wall: u64) -> str needs { sql.Db } fails { sql.Error } {
+    let days = if n == 0 || n == 7 || n == 30 || n == 90 { n } else { 30 }
+    if cache.text == "" || cache.n != days || wall >= cache.at + 30 || wall < cache.at { cache = ReportCache { n: days, at: wall, text: report_text(days, wall)? } }
+    cache.text.clone()
+}

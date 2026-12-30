@@ -1,0 +1,144 @@
+namespace lampblack
+
+// What one replayed match says about how the game plays: counts for each seat, no names, IDs, moves or times.
+// The replay calls in here only between ticks, so counting can never change a result.
+// Lists follow fighter_types(), raiders() and elements(). A wave after the last one is sudden death.
+@derive(std.Json)
+pub struct SeatFacts {
+    pub bot: bool = false, pub people: str = "",
+    /// 1 won, 0 lost, 2 drew, 9 the match was never decided.
+    pub won: u64 = 9,
+    /// The wave in which the player left for good, or 0.
+    pub quit: u64 = 0,
+    /// The player's first match with an account, and a match of someone who reads the report. The server fills these in.
+    pub first: bool = false, pub own: bool = false,
+    pub leaks: Vec<u64> = [], pub built: Vec<u64> = [0, 0, 0, 0, 0, 0], pub top: Vec<u64> = [0, 0, 0, 0, 0, 0],
+    /// Two for each job: how many fighters took the first and the second path.
+    pub paths: Vec<u64> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    pub raids: Vec<u64> = [0, 0, 0, 0], pub bound: Vec<u64> = [0, 0, 0, 0, 0, 0], pub mills: u64 = 0,
+    /// For each boss wave: 1 beaten, 0 got through.
+    pub bosses: Vec<u64> = [],
+    /// Oil in fighters that beat, equal and lose to the wave's element, summed over the waves.
+    pub oil: Vec<u64> = [0, 0, 0],
+    /// Waves with at least half the oil in fighters that beat the wave, how many of them let nothing past, and the same for the other waves.
+    pub held: Vec<u64> = [0, 0, 0, 0],
+    pub flares: u64 = 0, pub dares: u64 = 0, pub dared: u64 = 0,
+}
+@derive(std.Json)
+pub struct Facts {
+    pub game: str = "", pub version: str = "", pub waves: u64 = 15, pub done: bool = false,
+    /// The last wave that was reached, and the length in seconds of the match's own clock.
+    pub wave: u64 = 1, pub seconds: u64 = 0, pub by: str = "",
+    /// Health that each team's lamp lost in each wave.
+    pub lamps: Vec<Vec<u64>> = [[], []],
+    pub seats: Vec<SeatFacts> = [],
+}
+priv struct Look {
+    on: bool = false, facts: Facts = Facts {}, seen: u64 = 0,
+    core: [f64; 2] = [0.0, 0.0], leaks: [u64; 4] = [0, 0, 0, 0], strong: [bool; 4] = [false, false, false, false],
+    dare: [bool; 4] = [false, false, false, false],
+}
+
+priv fn look_wave(s: Game) -> u64 { if s.sudden { s.waves + 1 } else { s.wave } }
+
+priv fn look_begin(mut l: Look, s: Game, game: str) {
+    if !l.on { return }
+    l.facts.game = game.clone()
+    l.facts.version = RULES_VERSION.clone()
+    l.facts.waves = s.waves
+    for p in s.players { l.facts.seats.push(SeatFacts { bot: p.ai, people: p.people.clone() }) }
+}
+
+// A move that was sent, before the rules look at it. Only what the match itself keeps no count of.
+priv fn look_move(mut l: Look, s: Game, p: u64, k: str) {
+    if !l.on { return }
+    if k == "bot" { l.facts.seats[p].quit = look_wave(s) }
+    else if k == "back" { l.facts.seats[p].quit = 0 }
+    else if k == "flare" && s.phase == "battle" { l.facts.seats[p].flares += 1 }
+    else if k == "dare" && s.phase == "build" { l.dare[p] = !l.dare[p] }
+}
+
+priv fn look_fight(mut l: Look, s: Game) {
+    for i in 0..2 { l.core[i] = s.teams[i].core }
+    // Once a computer has a seat, its choices are no longer the player's.
+    for p in 0..4 { l.leaks[p] = s.players[p].stats.leaks; if l.facts.seats[p].quit == 0 { l.facts.seats[p].mills = s.players[p].mills } }
+    for q in s.queue {
+        if q.from < 0 || l.facts.seats[q.from.to_u64()].quit != 0 { continue }
+        let kinds = raiders()
+        for i in 0..kinds.len() { if kinds[i] == q.type { l.facts.seats[q.from.to_u64()].raids[i] += 1 } }
+    }
+    let oil: [[f64; 3]; 4] = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+    let last = l.seen
+    for u in s.units {
+        if !u.f || u.helper { continue }
+        let j = job(u.type)
+        if j == NONE { continue }
+        last = std.num.max(last, u.id)
+        if l.facts.seats[u.lane].quit != 0 { continue }
+        if u.id > l.seen { l.facts.seats[u.lane].built[j] += 1 }
+        l.facts.seats[u.lane].top[j] = std.num.max(l.facts.seats[u.lane].top[j], u.lvl)
+        if s.sudden { continue }
+        let foe = wave_element(s, u.lane, s.wave)
+        let mult = matchup(u.element, [move foe])
+        oil[u.lane][if mult > 1.0 { 0u64 } else if mult < 1.0 { 2u64 } else { 1u64 }] += u.spent
+    }
+    l.seen = last
+    for p in 0..4 {
+        let all = oil[p][0] + oil[p][1] + oil[p][2]
+        l.strong[p] = all > 0.0 && oil[p][0] * 2.0 >= all
+        for i in 0..3 { l.facts.seats[p].oil[i] += oil[p][i].to_u64() }
+    }
+}
+
+priv fn look_rest(mut l: Look, s: Game, wave: u64) {
+    for i in 0..2 { l.facts.lamps[i].push(std.num.max(0.0, l.core[i] - s.teams[i].core).to_u64()) }
+    for p in 0..4 {
+        let got = s.players[p].stats.leaks - l.leaks[p]
+        // The lists of a seat end with the wave its player left in.
+        if l.facts.seats[p].quit != 0 && l.facts.seats[p].quit < wave { continue }
+        l.facts.seats[p].leaks.push(got)
+        if wave <= s.waves {
+            if boss(wave) { l.facts.seats[p].bosses.push(if s.players[p].bossesLeft == 0 { 1 } else { 0 }) }
+            let at = if l.strong[p] { 0u64 } else { 2u64 }
+            l.facts.seats[p].held[at] += 1
+            if got == 0 { l.facts.seats[p].held[at + 1] += 1 }
+        }
+        if l.dare[p] { l.dare[p] = false; l.facts.seats[p].dares += 1; if got == 0 { l.facts.seats[p].dared += 1 } }
+    }
+}
+
+// After one tick. `was` is the phase before it, `wave` the wave it began in.
+priv fn look_tick(mut l: Look, s: Game, was_build: bool, wave: u64) {
+    if !l.on { return }
+    if was_build && s.phase == "battle" { look_fight(mut l, s) }
+    else if !was_build && s.phase != "battle" { look_rest(mut l, s, wave) }
+}
+
+priv fn look_end(mut l: Look, s: Game, recorded: ReplayRecorded, over: bool) {
+    if !l.on { return }
+    // A match that stops in the middle of a wave still shows what the wave did so far.
+    if s.phase == "battle" { look_rest(mut l, s, look_wave(s)) }
+    // The paths and the shards as they stood at the end. Fighters that were sold no longer count here.
+    for u in s.units {
+        if !u.f || u.helper || u.path == 0 || job(u.type) == NONE || l.facts.seats[u.lane].quit != 0 { continue }
+        l.facts.seats[u.lane].paths[job(u.type) * 2 + u.path - 1] += 1
+    }
+    for p in 0..4 { for j in 0..6 { l.facts.seats[p].bound[j] = std.num.max(1u64, s.players[p].jobs[j].len()) - 1 } }
+    l.facts.wave = look_wave(s)
+    l.facts.seconds = (s.tick.to_f64() * G_DT).to_u64()
+    let win = if recorded.status == "done" && recorded.winner != 9 { recorded.winner } else if over { s.win } else { 9 }
+    l.facts.done = win != 9
+    l.facts.by = if over { s.by.clone() } else { recorded.reason.clone() }
+    for p in 0..4 {
+        l.facts.seats[p].won = if win == 9 { 9 } else if win == -1 { 2 } else if win == (p / 2).to_i64() { 1 } else { 0 }
+        // Nobody was left to hand the seat to a computer: everyone still seated left in the last wave.
+        if win == 9 && !l.facts.seats[p].bot && l.facts.seats[p].quit == 0 { l.facts.seats[p].quit = look_wave(s) }
+    }
+}
+
+/// One sanitized log in, the match's facts out.
+priv fn look_log(move input: std.bytes.Bytes) -> str needs { std.sys.Stdio } fails { ReplayError } {
+    let look = Look { on: true }
+    let _ = replay_run(move input, false, mut look)?
+    std.json.encode<Facts>(look.facts)
+}

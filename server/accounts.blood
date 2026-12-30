@@ -123,7 +123,8 @@ pub fn account(msg: In, nonce: str, current: Identity, dice: [u8], at: u64) -> A
     }
     let changed = sql"UPDATE players SET last_seen=$at WHERE id=${msg.id} AND blocked=0 AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM devices WHERE player_id=players.id AND key_hash=$hash) RETURNING id,name,$hash AS key_hash".returning_opt<Identity>()?
     let .Some(who) = move changed else { return account_no(current, "invalid") }
-    AccountReply { text: "{\"k\":\"account\",\"id\":${who.id},\"name\":\"${who.name}\"}", who: move who }
+    let reader = if report_reader(who.id)? { ",\"report\":true" } else { "" }
+    AccountReply { text: "{\"k\":\"account\",\"id\":${who.id},\"name\":\"${who.name}\"$reader}", who: move who }
 }
 
 pub fn admin(action: str, id: u64, name: str) -> bool needs { sql.Db } fails { sql.Error } {
@@ -135,6 +136,10 @@ pub fn admin(action: str, id: u64, name: str) -> bool needs { sql.Db } fails { s
     if action == "ranked-block" {
         return sql"INSERT OR IGNORE INTO ranked_blocks(player_id) SELECT id FROM players WHERE id=$id AND deleted_at IS NULL".exec()? == 1
     }
+    if action == "report-allow" {
+        return sql"INSERT OR IGNORE INTO report_readers(player_id) SELECT id FROM players WHERE id=$id AND deleted_at IS NULL".exec()? == 1
+    }
+    if action == "report-deny" { return sql"DELETE FROM report_readers WHERE player_id=$id".exec()? == 1 }
     if action == "ranked-unblock" { return sql"DELETE FROM ranked_blocks WHERE player_id=$id".exec()? == 1 }
     if action == "block" || action == "unblock" {
         let blocked = if action == "block" { 1i64 } else { 0i64 }

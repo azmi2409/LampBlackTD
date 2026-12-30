@@ -8,6 +8,7 @@ priv struct WorkerAnswer {
 
 priv fn worker_path(job: Job) -> bool {
     if !word(job.kind, 64) || !word(job.game, 64) || !word(job.version, 64) { return false }
+    if job.kind == "look" { return job.id == "look${job.game}" && job.path == "runs/${job.game}.jsonl" }
     if job.kind != "dispute" { return job.path == "runs/${job.id}.jsonl" }
     if !job.path.starts_with("ranked/") || !job.path.ends_with("-${job.game}.jsonl") { return false }
     if job.path.len() <= 14 + job.game.len() { return false }
@@ -55,6 +56,15 @@ priv fn worker_run(dir: str, judges: str, budget: u64, job: Job, envelope: str) 
     needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
 {
     if !worker_path(job) { return "$envelope,\"error\":\"invalid-evidence\"}\n" }
+    if job.kind == "look" {
+        // Counting for the report needs no judge of its own: this program holds the current rules. Older ones are not counted.
+        if job.version != RULES_VERSION { return "$envelope,\"error\":\"missing-judge\"}\n" }
+        let bytes = std.sys.Fs.read_regular_bounded_nofollow("$dir/${job.path}", REPLAY_MAX_BYTES) catch { _ => return "$envelope,\"error\":\"missing-evidence\"}\n" }
+        let digest = std.enc.hex_32(std.crypto.sha256(bytes.view_of()))
+        if digest != job.digest { return "$envelope,\"error\":\"invalid-evidence\"}\n" }
+        let facts = look_log(move bytes) catch { ReplayError { .. } => return "$envelope,\"error\":\"invalid-evidence\"}\n" }
+        return "$envelope,\"digest\":\"$digest\",\"answer\":$facts}\n"
+    }
     let executable = "$judges/${job.version}/judge"
     let absent = worker_file(executable, "missing-judge", "child-failed")
     if absent != "" { return "$envelope,\"error\":\"$absent\"}\n" }

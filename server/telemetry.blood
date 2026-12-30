@@ -1,0 +1,87 @@
+namespace lampblack
+
+// Telemetry: how the game is played, for the person who makes it. No outside service, and nothing about who played.
+// `plays` holds the facts of each match (facts.blood), without a match, room or player ID.
+// `tallies` holds daily totals of what only a browser can see: loading, the tutorial, speed and errors.
+priv const LOOK_BACKLOG: i64 = 500
+priv const LOOK_DAYS: u64 = 365
+
+/// The log of a finished match as the replay takes it: no names, and no text that a changed browser made up.
+priv fn look_text(raw: str, outcome: Outcome) -> str {
+    let out = ""
+    for row in raw.split("\n") {
+        if row == "" || row.starts_with("result:") { continue }
+        let line = std.json.decode<Line>(row) catch { std.json.Bad { .. } => return "" }
+        if line.k == "start" {
+            let start = std.json.decode<Start>(row) catch { std.json.Bad { .. } => return "" }
+            for i in 0..start.seats.len() { start.seats[i].name = "" }
+            out.push(std.json.encode<Start>(start))
+        } else if line.k == "cmd" {
+            let command = ranked_move(line.s)
+            if command == "" { continue }
+            out.push(std.json.encode<Line>(Line { k: "cmd", t: line.t, p: line.p, s: move command }))
+        } else { out.push(row) }
+        out.push("\n")
+    }
+    archive_text(out, outcome)
+}
+
+/// Hands a finished match to the worker, which replays it when it has nothing else to do. The log is deleted once it is counted.
+priv fn look_queue(dir: str, raw: str, outcome: Outcome) needs { std.sys.Fs, sql.Db } fails { std.sys.IoError, sql.Error } {
+    if (outcome.status != "done" && outcome.status != "abandoned") || !account_hex(outcome.id, 16) || raw == "" || raw.len() > REPLAY_MAX_BYTES { return }
+    if sql"SELECT count(*) FROM judge_jobs WHERE kind='look'".scalar<i64>()? >= LOOK_BACKLOG { tally_add(outcome.end / 86400, "server", "look.lost")?; return }
+    let text = look_text(raw, outcome)
+    if text == "" || text.len() > REPLAY_MAX_BYTES { tally_add(outcome.end / 86400, "server", "look.lost")?; return }
+    let path = "runs/${outcome.id}.jsonl"
+    std.sys.Fs.write_durable("$dir/$path", std.bytes.of_str(text), .Stable)?
+    let digest = sha_text(text)
+    let _ = sql"INSERT INTO judge_jobs(id,kind,game,rules_version,path,digest,queued_at,ready)
+        VALUES(${"look${outcome.id}"},'look',${outcome.id},${outcome.version},$path,$digest,${outcome.end},1) ON CONFLICT(id) DO NOTHING".exec()?
+}
+
+@derive(sql.Row)
+priv struct LookSeat { seat: u64, player: u64, first: bool, own: bool }
+@derive(sql.Row)
+priv struct LookMatch { mode: str, started: u64 }
+
+/// The worker's answer to a look: kept without its match, or given up on. Either way the job is gone afterwards.
+priv fn look_finish(dir: str, job: Job, answer: str) needs { std.sys.Fs, sql.Db } fails { std.sys.IoError, sql.Error } {
+    let game = job.game.clone()
+    let facts = std.json.decode<Facts>(answer) catch { std.json.Bad { .. } => Facts {} }
+    let good = facts.game == game && facts.version == job.version && facts.seats.len() == 4
+    facts.game = ""
+    let run = sql"SELECT 'daily' AS mode,started FROM daily_runs WHERE game=$game".query_opt<LookMatch>()?
+    let daily = run is .Some(_)
+    let found = if daily { move run } else { sql"SELECT mode,started_at AS started FROM matches WHERE id=$game".query_opt<LookMatch>()? }
+    if found is .None { good = false }
+    let match_ = found ?? LookMatch { mode: "", started: 0 }
+    let seats = sql"WITH seats AS (
+            SELECT seat,player_id AS player FROM match_players WHERE match_id=$game AND player_id IS NOT NULL AND is_bot=0
+            UNION ALL SELECT 0,player FROM daily_runs WHERE game=$game
+        ) SELECT s.seat,s.player,
+            NOT EXISTS(SELECT 1 FROM match_players o JOIN matches m ON m.id=o.match_id WHERE o.player_id=s.player AND o.match_id<>$game AND m.started_at<=${match_.started})
+            AND NOT EXISTS(SELECT 1 FROM daily_runs r WHERE r.player=s.player AND r.game<>$game AND r.started<=${match_.started}) AS first,
+            EXISTS(SELECT 1 FROM report_readers r WHERE r.player_id=s.player) AS own FROM seats s".query_as<LookSeat>()?
+    if good { for s in seats { if s.seat < 4 { facts.seats[s.seat].first = s.first; facts.seats[s.seat].own = s.own } } }
+    // A daily log stays for its own thirty days. The reply is still there, so a crash from here on only repeats this.
+    if !daily { remove_spool("$dir/runs/$game.jsonl")? }
+    let day = match_.started / 86400
+    let text = std.json.encode<Facts>(facts)
+    let _ = sql.tx_write(|mut tx: sql.Tx| -> bool {
+        if tx.exec(sql"DELETE FROM judge_jobs WHERE id=${job.id} AND kind='look'")? != 1 { return false }
+        if good { let _ = tx.exec(sql"INSERT INTO plays(day,mode,waves,rules_version,facts) VALUES($day,${match_.mode},${facts.waves},${job.version},$text)")? }
+        else { let _ = tx.exec(sql"INSERT INTO tallies(day,device,name,n) VALUES($day,'server','look.lost',1) ON CONFLICT(day,device,name) DO UPDATE SET n=n+1")? }
+        true
+    })?
+}
+
+priv fn look_prune(wall: u64) needs { sql.Db } fails { sql.Error } {
+    if wall / 86400 < LOOK_DAYS { return }
+    let before = wall / 86400 - LOOK_DAYS
+    let _ = sql"DELETE FROM plays WHERE day<$before".exec()?
+    let _ = sql"DELETE FROM tallies WHERE day<$before".exec()?
+}
+
+priv fn report_reader(id: u64) -> bool needs { sql.Db } fails { sql.Error } {
+    id != 0 && sql"SELECT count(*) FROM report_readers r JOIN players p ON p.id=r.player_id WHERE p.id=$id AND p.blocked=0 AND p.deleted_at IS NULL".scalar<i64>()? == 1
+}
