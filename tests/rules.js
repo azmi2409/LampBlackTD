@@ -49,7 +49,7 @@ for (const [k, side] of Object.entries({ Fire: 'Forge', Rock: 'Forge', Leaf: 'Wi
 assert.equal(Sim.WAVES.length, 25);
 Sim.WAVES.forEach((w, i) => assert.equal(w.u.reduce((n, [k, count]) => n + (Sim.FOES[k].boss ? count : 0), 0),
   (i + 1) % 5 ? 0 : i >= 19 ? 2 : 1));
-require('./shards.js');
+require('./items.js');
 require('./skills.js');
 require('./flare.js');
 require('./peoples.js');

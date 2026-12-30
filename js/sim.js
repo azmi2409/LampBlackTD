@@ -14,7 +14,7 @@
     QUICK: 15, FIRST_BUILD: 45, BUILD: 30, QUICK_BUILD: 28, QUICK_HP: 0.05, BOLT_AT: 70, CORE: 2000,
     STRONG: 1.5, WEAK: 0.65, BLOCK: 5,
     EQUALIZE: false, INTERVAL: 15, SWARM_GROW: 1.1, SWARM_SIZE: 8, LIMIT: 300,
-    EARLY: 0.7, START: 240, BASE_INCOME: 60, MILL_GAIN: 16, MILL_COST: 70, MILL_STEP: 10, MILL_MAX: 10, QUICK_MILLS: 7, TRADE: 0.17,
+    EARLY: 0.7, START: 240, BASE_INCOME: 60, MILL_GAIN: 16, MILL_COST: 70, MILL_STEP: 10, MILL_MAX: 10, QUICK_MILLS: 7, TRADE: 0.19,
     LEVEL: [1, 2, 4, 6.4, 9.4], PLATE_LVL: 0.9, PLATE_MIN: 0.25, SLOW_MOVE: 0.6, SLOW_CD: 1.3, WARD_CUT: 0.2, AROUND: 0.6,
     // Aggro: how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground.
     // Two exceptions keep them from standing idle: an enemy level with their tile (PASS in front of it) is chased anywhere on the deck,
@@ -851,7 +851,7 @@
     if (t.f || !src || !src.f) return;
     const p = S.players[t.lane]; p.stats.kills++; if (p.tally != null) p.tally++;
     if (p.over > 0) { p.brass += OVER.oil; p.stats.earned += OVER.oil; } else if (p.charge < OVER.need && ++p.charge === OVER.need) emit(S, { e: 'over-ready', lane: t.lane });
-    if (src.gear && src.gear.keg && !t.run) { const m = src.gear.inferno ? FUSED.inferno : ITEMS.keg; explode(S, { lane: t.lane, gear: src.gear }, t.x, t.y, m.rad, src.gear.inferno ? 'inferno' : 'keg', () => Math.min(t.max, hpScale(S.wave) * 420) * m.share); }
+    if (src.gear && src.gear.keg && !t.run) { const m = src.gear.inferno ? FUSED.inferno : ITEMS.keg; explode(S, { f: true, lane: t.lane, gear: src.gear }, t.x, t.y, m.rad, src.gear.inferno ? 'inferno' : 'keg', () => Math.min(t.max, hpScale(S.wave) * 420) * m.share); }
     if (t.gold) { const got = Math.round(t.gold + S.wave * 1.6); p.brass += got; p.stats.earned += got; emit(S, { e: 'gold', lane: t.lane, x: t.x, y: t.y, got }); return; }
     if (t.toll) { const all = Object.keys(ITEMS), item = all[Math.floor(rnd(S) * all.length)]; p.bag.push(item); p.stats.items++; emit(S, { e: 'item', lane: t.lane, item, how: 'giant', x: t.x, y: t.y }); }
     if (t.toll) for (let i = 0; i < TWISTS.colossus.inside; i++) { const q = makeFoe(S, t.lane, 'tick', S.wave, null, 'inside'); q.x = q.px = Math.max(-CFG.HALF_W, Math.min(CFG.HALF_W, t.x + (i % 3 - 1) * 0.9)); q.y = q.py = t.y + (Math.floor(i / 3) - 1) * 0.8; S.units.push(q); }
