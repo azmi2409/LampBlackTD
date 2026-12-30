@@ -117,7 +117,7 @@ window.startLampblack = ready => {
         case 'early': if (e.lane === ME && !demo) toast(`Early start: +${e.got} oil`, 'good'); break;
         case 'combo': if (e.lane === ME && !demo) { const c = $('combo'), at = view.screen(World.toWorld(ME, e.x, e.y)); if (view.spot === 'mine' && at) { c.hidden = true; void c.offsetWidth; c.style.left = Math.max(70, Math.min(innerWidth - 70, at.x)) + 'px'; c.style.top = Math.max(130, at.y) + 'px'; c.innerHTML = `×${e.n}<small>+${e.got} oil</small>`; c.className = e.n >= 8 ? 'huge' : e.n >= 5 ? 'big' : ''; c.hidden = false; } if (heard) Sound.play(e.n >= 5 ? 'perfect' : 'pay'); hold = Math.min(0.16, 0.05 + e.n * 0.012); bump($('purse'), 'bump'); } break;
         case 'over-ready': if (e.lane === ME && !demo) { if (heard) Sound.play('now'); toast('Overdrive is ready. Press it when you need it most.', 'good'); } break;
-        case 'over-on': if (e.lane === ME && !demo) { if (heard) { Sound.play('perfect'); Sound.play('boss'); } banner('Overdrive', 'Nothing can hurt you. Every robot pays.', 'over'); document.body.classList.add('driven'); hold = 0.25; } break;
+        case 'over-on': if (e.lane === ME && !demo) { if (heard) { Sound.play('perfect'); Sound.play('boss'); } banner('Overdrive', 'Nothing can hurt your fighters. Every robot pays.', 'over'); document.body.classList.add('driven'); hold = 0.25; } break;
         case 'over-warn': if (e.lane === ME && !demo) { document.body.classList.add('ending'); if (heard) Sound.play('now'); } break;
         case 'over-off': if (e.lane === ME) document.body.classList.remove('driven', 'ending'); break;
         case 'phoenix': if (near && heard) Sound.play('rise'); break;
