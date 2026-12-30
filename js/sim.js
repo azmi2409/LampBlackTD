@@ -66,15 +66,15 @@
   const FIGHTERS = {
     guard: { job: 'Guard', cost: 45, hp: 300, dmg: 6, cd: 1.2, range: 0.7, speed: 2.3, plate: 3, r: 0.46, role: 'front', lure: 1.6,
       lash: { every: 4, rad: 1.9, mult: 1.6 } },
-    blade: { job: 'Blade', cost: 50, hp: 125, dmg: 17, cd: 0.7, range: 0.9, speed: 3.6, plate: 0, r: 0.38, role: 'strike', air: true,
+    blade: { job: 'Blade', cost: 50, hp: 135, dmg: 18, cd: 0.7, range: 0.9, speed: 3.6, plate: 0, r: 0.38, role: 'strike', air: true,
       crit: { every: 4, mult: 3 } },
     gun: { job: 'Gunner', cost: 55, hp: 85, dmg: 22, cd: 1.0, range: 5.2, speed: 2.2, plate: 0, r: 0.38, role: 'back', air: true, shot: 'gun',
       second: { mult: 0.75, far: 1 } },
     burst: { job: 'Burster', cost: 70, hp: 105, dmg: 17, cd: 1.5, range: 4.4, speed: 2.2, plate: 0, r: 0.4, role: 'back', air: true, shot: 'ring', splash: 1.7,
       slow: 1.6 },
-    mender: { job: 'Mender', cost: 65, hp: 100, dmg: 9, cd: 1.1, range: 4.6, speed: 2.3, plate: 0, r: 0.36, role: 'back', air: true, shot: 'glow', heal: 21,
+    mender: { job: 'Mender', cost: 75, hp: 100, dmg: 9, cd: 1.1, range: 4.6, speed: 2.3, plate: 0, r: 0.36, role: 'back', air: true, shot: 'glow', heal: 21,
       ward: 2 },
-    breaker: { job: 'Breaker', cost: 85, hp: 290, dmg: 46, cd: 1.6, range: 0.8, speed: 3.0, plate: 2, r: 0.5, role: 'strike',
+    breaker: { job: 'Breaker', cost: 85, hp: 340, dmg: 56, cd: 1.6, range: 0.8, speed: 3.0, plate: 2, r: 0.5, role: 'strike',
       stun: { every: 3, time: 0.9, boss: 0.3, rad: 1.9 } }
   };
 
