@@ -188,11 +188,11 @@ If a device falls behind, the game lowers the resolution first, then drops depth
 
 ### Sound
 
-The effects and the city's background sit in one file, `sounds/lampblack-sounds.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. Every button clicks, unless it makes a sound of its own.
+The effects and the city's background sit in one file, `sounds/lampblack-sounds-2.mp3`, made with ElevenLabs. `CLIPS` in `audio.js` says where each one starts and how long it is. While the file loads, or if it isn't there, `audio.js` synthesises simpler versions. Every button clicks, unless it makes a sound of its own.
 
-A second file, `sounds/lampblack-voices-and-start.mp3`, holds the start page's loop (`TITLE`) and two spoken lines for each people (`LINES`), also made with ElevenLabs. Pick a people and one of them speaks. If that file isn't there, the start page plays the city's background and the made-up music, and nobody speaks.
+A second file, `sounds/lampblack-voices-and-start-2.mp3`, holds the start page's loop (`TITLE`) and two spoken lines for each people (`LINES`), also made with ElevenLabs. Pick a people and one of them speaks. If that file isn't there, the start page plays the city's background and the made-up music, and nobody speaks.
 
-The music of a match is in a third file, `sounds/lampblack-music-calm-and-battle.mp3`, made with ElevenLabs too: a calm track between waves and a battle track during them. `TRACKS` says where each starts and which part repeats. The loading screen doesn't wait for it. Until it has loaded, or if it isn't there, `audio.js` makes up its own music as you play.
+The music of a match is in a third file, `sounds/lampblack-music-2.mp3`, made with ElevenLabs too: an uneasy track between waves, a battle track that starts as a ticking pulse and builds, and a third for a boss or a lamp below a quarter. Battle and boss share a tempo, so one takes over from the other in step. The music ducks under the biggest hits, a heartbeat joins while your lamp is almost out, and between waves something far off is heard now and then. `TRACKS` says where each starts and which part repeats. The loading screen doesn't wait for it. Until it has loaded, or if it isn't there, `audio.js` makes up its own music as you play.
 
 ### Boss scenes
 
