@@ -108,7 +108,50 @@
   };
   // What two elements do when they meet on one robot, each in a line short enough for a phone.
   const react = { steam: `Steam: Water boiled ${Sim.REACT.steam.need} burns off at once`, fan: 'Fan: Air blew the fire onto the next robot', shock: 'Shock: Thunder jumped to every wet robot near' };
+  // Salvage: what each part does, in words short enough for a card on a phone. what: the set's own effect once you have all three.
+  const V = Sim.SALVAGE, Z = Sim.SETS, X = Sim.TWISTS;
+  const salvage = {
+    tinder: `Every hit sets robots on fire.`,
+    spread: `A burning robot that falls throws its fire onto ${V.spread.most} more.`,
+    trench: `A trench of fire burns across your gate, all wave long.`,
+    leaky: `Rain pours on your roof: robots are soaked and ${pct(V.leaky.slow)} slower.`,
+    wire: `Every ${nth(V.wire.every)} hit leaps on to ${V.wire.jumps} more robots as lightning.`,
+    thunder: `Lightning strikes your toughest robot every ${sec(V.thunder.every)}.`,
+    embers: `Your flare comes back after every ${V.embers.every} robots you beat.`,
+    magnet: `Your flare drags every robot near it into one pile.`,
+    hot: `Your flare burns off ${pct(V.hot.share)} of a robot's health and sets it on fire.`,
+    vests: `Your fighters blow up when they go down.`,
+    scrap: `Every robot that falls blows up, and hurts those around it.`,
+    gate: `A charge blows up at your gate as the wave walks in, then again and again.`,
+    giant: `Your dearest fighter grows into a giant.`,
+    shadow: `A shadow of your dearest fighter fights beside it.`,
+    leap: `Your Blades and Breakers leap into the robots as they come in.`
+  };
+  const sets = {
+    fire: `fires burn twice as hot, and burning robots leave burning ground.`,
+    storm: `three bolts at a time, longer chains, and lightning stuns.`,
+    lamp: `your flare hits the whole roof.`,
+    powder: `everything that blows up does twice the damage, and reaches farther.`,
+    crew: `three giants or shadows, not one.`
+  };
+  const F = Sim.FUSE, fuse = {
+    inferno: `whatever blows up sets everything around it on fire.`,
+    titan: `your giant throws a chain of lightning with every single blow.`,
+    rod: `your flare calls down ${F.rod.bolts} bolts on what it hits.`,
+    phoenix: `a fighter that goes down blows up, then stands up again, once a wave.`,
+    walkers: `the ground burns wherever your Blades and Breakers land.`,
+    steam: `your flare boils the rain: the whole roof is scalded and stunned.`,
+    twin: `your shadow is on fire, and so is every robot near it.`,
+    sink: `the charge at your gate drags them all in before it goes off.`
+  };
+  const twist = {
+    dark: { says: `Your shooters see only ${tiles(X.dark.sight)}. A flare lights your roof up for ${sec(X.dark.glow)}, and you get one more.`, cry: 'Light it up with a flare' },
+    stampede: { says: `Twice as many, half as strong, and running. Bring something that hits a crowd.`, cry: 'They all come at once' },
+    colossus: { says: `One giant instead of a crowd. It breaks open into Tallyticks when it falls.`, cry: 'One of them is enough' },
+    breach: { says: `Most of them climb in over the sides, at the red marks. Guard your back rows.`, cry: 'They come over the sides' },
+    convoy: { says: `${X.convoy.n} oil carriers run past without fighting. Stop them before the edge: each one pays.`, cry: 'Stop the carriers' }
+  };
   const effect = element => effects[element];
-  root.Info = { edge, gift, skill, effect, react, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
+  root.Info = { fuse, salvage, sets, twist, edge, gift, skill, effect, react, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
   if (typeof module !== 'undefined') module.exports = root.Info;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

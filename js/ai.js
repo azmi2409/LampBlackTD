@@ -103,6 +103,11 @@
       return type ? { k: 'raid', target, type } : null;
     }
     if (S.phase !== 'build') return null;
+    if (p.deal) { // a set that is under way comes first
+      let best = p.deal[0], score = -1;
+      for (const k of p.deal) { const v = 1 + Sim.count(p, Sim.SALVAGE[k].set) * 0.8 + (Object.values(Sim.FUSE).some(q => q.of.includes(k) && q.of.some(o => p.own[o])) ? 1 : 0) + Sim.rnd(S) * 1.4; if (v > score) { score = v; best = k; } }
+      return { k: 'salvage', pick: best };
+    }
     const mine = Sim.fightersOf(S, pid);
     const unpathed = mine.find(f => f.lvl >= 3 && !f.path && Sim.PATHS[p.people]?.[f.type]);
     if (unpathed) {
@@ -190,6 +195,12 @@
         if (u.wind > 0 && Math.round(u.wind / CFG.DT) === 10 && Sim.rnd(S) < st.flare) return aim(u);
       } else if (u.y > CFG.END_Y - 1.5 && u.stun <= 0 && (!late || u.y > late.y)) late = u;
     }
+    // With a flare that does more than stun, a crowd is worth one. In the dark, so is the first robot to reach the roof.
+    if (!boss && (p.own.hot || p.own.magnet || p.own['+lamp'] || Sim.twistOf(S) === 'dark' && !(p.glow > 0)) && S.tick % 10 === 0) {
+      let mid = null, most = Sim.twistOf(S) === 'dark' ? 0 : 3;
+      for (const u of S.units) { if (u.f || u.dead || u.lane !== p.id || u.run > 0 || u.y < 7) continue; let n = 0; for (const o of S.units) if (!o.f && !o.dead && o.lane === p.id && !(o.run > 0) && Math.abs(o.x - u.x) < 2 && Math.abs(o.y - u.y) < 2) n++; if (n > most) { most = n; mid = u; } }
+      if (mid && Sim.rnd(S) < st.flare) return aim(mid);
+    }
     return late && !boss ? aim(late) : null;
   }
 
@@ -199,6 +210,10 @@
     for (const p of S.players) {
       if (!p.ai) continue;
       if (S.phase === 'battle') {
+        if (p.charge >= Sim.OVER.need && S.tick % 20 === 0) { // when the roof is in trouble, or a boss is on it
+          const st = STYLE[p.ai] || STYLE.normal, near = S.units.filter(u => !u.f && !u.dead && u.lane === p.id && u.y > 7 && !(u.run > 0)), down = S.units.filter(u => u.f && u.lane === p.id && u.dead).length;
+          if ((near.length > 7 || down > 1 || near.some(u => u.big || FOES[u.type]?.boss)) && Sim.rnd(S) < st.flare) Sim.command(S, p.id, { k: 'over' });
+        }
         const c = p.flares > 0 && flare(S, p);
         if (c) Sim.command(S, p.id, c);
         if (!S.sudden) continue;
