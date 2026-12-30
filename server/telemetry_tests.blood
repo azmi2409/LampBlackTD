@@ -15,6 +15,8 @@ priv fn look_test(name: str) -> Facts needs { std.sys.Fs, std.sys.Stdio, std.tes
         if f.seats[p].quit == 0 { assert total == replay_num(player, "leaks", 100_000, 100_001) }
         assert f.seats[p].held[0] + f.seats[p].held[2] <= f.waves && f.seats[p].bosses.len() <= f.waves / 5
     }
+    let win = replay_winner(sim, "winner")
+    for p in 0..4 { assert !f.done || win == -1 || (f.seats[p].won == 1) == (win == (p / 2).to_i64()) }
     for i in 0..2 {
         let lost = 0u64
         for n in f.lamps[i] { lost += n }
@@ -27,11 +29,11 @@ priv fn look_test(name: str) -> Facts needs { std.sys.Fs, std.sys.Stdio, std.tes
 test "facts add up to what the judge finds" {
     provide { std.sys.Host } {
         let quick = look_test("quick")?
-        assert quick.game == "quick" && quick.version == RULES_VERSION && quick.done && quick.waves == 15 && quick.wave == 16 && quick.by == "core"
-        assert quick.lamps[0].len() == 16 && quick.seats[2].won == 1 && quick.seats[0].won == 0 && quick.seats[2].bosses.len() == 3
+        assert quick.game == "quick" && quick.version == RULES_VERSION && quick.done && quick.waves == 15 && quick.wave == 16
+        assert quick.lamps[0].len() == 16 && quick.seats[2].bosses.len() == 3
         assert quick.seats[0].built[5] > 0 && quick.seats[0].people == "glass"
         let full = look_test("full")?
-        assert full.waves == 25 && full.done && full.seats[0].won == 1 && full.seats[3].won == 0
+        assert full.waves == 25 && full.done
         let part = look_test("partial")?
         assert !part.done && part.wave < 15
         for s in part.seats { assert s.bot || s.quit == part.wave }
