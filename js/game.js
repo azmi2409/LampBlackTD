@@ -195,7 +195,7 @@ window.startLampblack = ready => {
   const gem = '<svg class="gem" viewBox="0 0 40 48" aria-hidden="true"><path d="M21 1 35 15 30 43 15 47 5 19Z"/><path class="hi" d="M21 1 35 15 20 21Z"/><path class="lo" d="M35 15 30 43 20 21Z"/><path class="lo2" d="M30 43 15 47 20 21Z"/><path class="lo3" d="M15 47 5 19 20 21Z"/></svg>';
   function bossAndShards() {
     const p = S.players[ME], build = S.phase === 'build', offers = S.offers[S.wave] || [], next = WAVES.findIndex((w, i) => i < S.waves && i + 1 >= S.wave && w.trait === 'Boss') + 1;
-    $('bossPanel').hidden = !build || S.sudden || !offers.length;
+    $('bossPanel').hidden = !build || S.sudden || !offers.length || !!picked; // a picked fighter gets the room
     const bosses = WAVES[S.wave - 1].u.filter(([k]) => FOES[k].boss);
     const health = scale => bosses.reduce((total, [k, n]) => total + n * num(Sim.foeStats(FOES[k], S.wave, S.waves === CFG.QUICK).hp * scale), 0);
     $('bossPanel').innerHTML = `<h3>Choose the boss's side. Beat it to win that shard.</h3><div class="boss-options">${offers.map(e => { const selected = (p.pick || offers[0]) === e, scale = Sim.bossScale(p, e); return btn(`data-boss="${e}" aria-pressed="${selected}" style="--element:${elements[e][1]}"`, `<i class="sigil" aria-hidden="true">${elements[e][0]}</i><span><b>${e}, ${Sim.side(e)}</b><small>${Info.effect(e)}</small><em>${health(scale)} health${scale > 1 ? ', ' + Info.pct(scale - 1) + ' tougher' : ''}</em></span>`); }).join('')}</div><p class="boss-effect">${type ? hint() : offers.length ? `${badge(p.pick || offers[0])} shard: ${Info.effect(p.pick || offers[0])}` : ''}</p>`;
@@ -398,7 +398,7 @@ window.startLampblack = ready => {
   // A fighter you hold and drag goes along with your finger, and to the tile you let go over. If someone stands there, the two swap.
   let carry = null;
   function shift(id, c) { if (!send({ k: 'move', id, c: c.c, r: c.r }).ok) return; if (!pref.met.move) { pref.met = { ...pref.met, move: 1 }; store.set(PREF, pref); } hover = null; panel(); }
-  const hold_ = e => { const up = e.pointerType === 'mouse' ? 0 : 34, p = view.spotAt(e.clientX, e.clientY - up); carry.on = true; carry.cell = view.cell(e.clientX, e.clientY - up); if (p) { carry.x = p.x; carry.y = p.y; } }; // above a finger, so you can see it
+  const hold_ = e => { const up = e.pointerType === 'mouse' ? 0 : 10, p = view.spotAt(e.clientX, e.clientY - up); carry.on = true; carry.cell = view.cell(e.clientX, e.clientY - up); if (p) { carry.x = p.x; carry.y = p.y; } }; // a touch above the finger; the fighter itself is lifted, so you can see it
   stage.addEventListener('pointerdown', e => { Sound.start(); if (!playing) return; try { stage.setPointerCapture(e.pointerId); } catch (x) { } touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 1) { moved = 0; const u = S.phase === 'build' && view.spot === 'mine' && !type && !shardPick && !paused && unitAt(cellAt(e)); carry = u ? { id: u.id } : null; } else { moved = 99; pinch = gap(); carry = null; } });
   const gap = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   stage.addEventListener('pointermove', e => {
