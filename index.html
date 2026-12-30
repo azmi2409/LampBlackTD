@@ -66,8 +66,7 @@
 <p id="wire" role="status" hidden></p>
 <div id="toasts" aria-live="polite"></div>
 <div id="banner" aria-live="polite" hidden><b></b><span></span></div>
-<button id="parts" aria-haspopup="dialog" hidden></button>
-<section id="salvage" aria-label="Pick one of three" hidden></section>
+<div id="worn" aria-hidden="true" hidden></div>
 <nav id="views" aria-label="Look at">
   <button data-v="mine" class="on">You</button><button data-v="ally">Juno</button><button data-v="core">Lamp</button><button data-v="rival1">Orrin</button><button data-v="rival2">Vesper</button>
 </nav>
@@ -83,6 +82,7 @@
     <div id="purse" title="Oil now, and what each wave pays you"><b id="oil">0</b><span id="income">+0 a wave</span></div>
     <div class="seg" role="tablist" aria-label="Spend oil">
       <button role="tab" data-t="fight" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5Zm0 4v12q-5-3-5-7V8Z" fill-rule="evenodd"/></svg>Fighters</button>
+      <button role="tab" data-t="gear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7V5a4 4 0 0 1 8 0v2h5l-1 14H4L3 7Zm2 0h4V5a2 2 0 0 0-4 0Zm2 4-1.200 2.500-2.800.4 2 2-.5 2.700 2.500-1.300 2.500 1.300-.5-2.700 2-2-2.800-.4Z" fill-rule="evenodd"/></svg>Items</button>
       <button role="tab" data-t="mill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7 19 2l3 6-3 1-2-3L3 11ZM9 11l5-1 4 11H5Zm3 2-2 5h4ZM3 12v6H1v-6Zm16-2h2v7h-2Z" fill-rule="evenodd"/></svg>Pumps</button>
       <button role="tab" data-t="raid"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 4 10 6 10-6v5l-10 6L2 9Zm0 8 10 6 10-6v4l-10 6-10-6Z"/></svg>Raiders</button>
     </div>
@@ -92,7 +92,6 @@
   <div id="dockBody">
     <div id="bossCountdown" role="status"></div>
     <section id="bossPanel" aria-label="Boss choice" hidden></section>
-    <section id="shardPanel" aria-label="Your sun shards" hidden></section>
     <div id="panel"></div>
   </div>
 </section>
