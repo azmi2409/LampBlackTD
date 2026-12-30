@@ -153,7 +153,7 @@ function record(i) {
   let lastBuild = 0;
   while (!final && match.S.tick < 99_000) {
     const S = match.S;
-    if (partial && S.wave === 2 + i % 4 && S.phase === 'battle' && S.battleT >= 2) break;
+    if (partial && S.wave === 2 + i % 4 && S.phase === 'battle' && S.battleT >= 2 && S.tick >= lastClock + Match.LEAD) break;
     if (S.phase === 'build') {
       const stage = S.sudden ? S.waves + 1 : S.wave;
       if (stage !== lastBuild && !daily) {
