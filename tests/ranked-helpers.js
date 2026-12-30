@@ -169,7 +169,11 @@ function assertDone(q, win, expected, game) {
 // Skip forecasts to leave CPU for dozens of concurrent deterministic simulations.
 function play(match) {
   const { S, seat } = match, me = S.players[seat];
-  if (S.phase !== 'build' || me.ai || me.ready || match.pending.length) return null;
+  if (me.ai || match.pending.length) return null;
+  // A flare and a dare change the fight, so the shared fingerprints prove that ranked rooms pass them on.
+  if (S.phase === 'battle' && me.flares > 0 && S.units.some(u => !u.f && u.lane === seat && u.y > 8)) return { k: 'flare', x: 45, y: 100 };
+  if (S.phase !== 'build' || me.ready) return null;
+  if (S.wave >= Sim.CFG.DARE.from && !S.sudden && !me.dare) return { k: 'dare' };
   if (seat < 2) {
     if (!me.stats.built) return { k: 'build', type: 'gun', c: 2, r: 2 };
     const rival = S.players[seat ^ 2];

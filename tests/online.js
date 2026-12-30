@@ -7,7 +7,7 @@
 // Queue waves are server policy, not overridden. For fast local runs start Linux binary: ./lampblack 8123 /tmp/lampblack-queue '*' 30000 own 5
 // Without a server: checks the rules' math and the shared match in one process, with a small stand-in that only orders and times the moves.
 // With one (ws://localhost:8123/ws): plays whole matches through it. Two to four people each, who lose the line, reload the page or leave at random.
-const assert = require('assert'), Sim = require('../js/sim.js'), AI = require('../js/ai.js'), Match = require('../js/match.js'), Net = require('../js/net.js');
+const assert = require('assert'), fs = require('fs'), Sim = require('../js/sim.js'), AI = require('../js/ai.js'), Match = require('../js/match.js'), Net = require('../js/net.js');
 const [, , url, count = 10, wide = 4, seed0 = 1, waves = 15, leavers = 1] = process.argv, KIN = Object.keys(Sim.PEOPLES);
 const dice = seed => { const s = { rng: seed | 0 }; return n => Math.floor(Sim.rnd(s) * n); };
 // A stand-in person: looks at their own view, as the page does, and plays what a computer player would.
@@ -30,6 +30,9 @@ function alone() {
   for (const bad of [null, 7, 'x', [], {}, { k: 'raid', target: '__proto__', type: 'bat' }, { k: 'raid', target: 'map', type: 'bat' }, { k: 'build', type: 'constructor', c: 0, r: 0 }, { k: 'build', type: 'gun', c: 1.5, r: 9 }, { k: 'up', at: { 0: 1 } }, { k: 'sell' }, { k: 'boss', element: {} }, { k: 'shard', type: 'gun', element: '__proto__' }]) {
     const S = Sim.solo(3, 'normal'), was = Match.print(S), c = Match.clean(bad); assert(!Sim.command(S, 0, c.at ? { ...c, id: -1 } : c).ok, JSON.stringify(bad)); assert.equal(Match.print(S), was);
   }
+  // Ranked and daily rooms let only named moves through, so the server's list must hold every kind the rules know.
+  { const kinds = text => [...text.matchAll(/case '(\w+)':/g)].map(m => m[1]).sort(), let_ = fs.readFileSync(require('path').join(__dirname, '../server/archive.blood'), 'utf8').match(/if m\.k != .*/)[0];
+    const known = kinds(Match.clean.toString()); assert(known.includes('flare') && known.includes('dare')); assert.deepEqual([...let_.matchAll(/m\.k != "(\w+)"/g)].map(m => m[1]).sort(), known, 'ranked and daily rooms pass on every move'); }
   // 2. Seen from any seat it is the same match: you first, your ally next, then the rivals.
   { const S = Sim.solo(5, 'normal', 'kiln', 15); S.players[0].ai = 'normal'; for (let i = 0; i < 9000; i++) Sim.step(S, AI.drive), S.events.length = 0;
     for (let me = 0; me < 4; me++) { const V = Match.mirror(S, me); V.players.forEach((p, i) => { assert.equal(p.people, S.players[i ^ me].people); assert.equal(p.id, i); assert.equal(p.team, i >> 1); }); assert.equal(V.teams[0].core, S.teams[me >> 1].core); V.units.forEach((u, i) => assert.equal(u.lane, S.units[i].lane ^ me)); assert.equal(Match.print(Match.mirror(V, me)), Match.print(S), 'turning twice gives the match back'); V.units.forEach(u => { u.x = 99; }); assert(!S.units.some(u => u.x === 99), 'a view is a copy'); } }
