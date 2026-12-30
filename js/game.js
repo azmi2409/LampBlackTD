@@ -63,7 +63,7 @@ window.startLampblack = ready => {
   function send(cmd, quiet) {
     const r = net ? net.send(cmd) : Sim.command(S, ME, cmd); if (net) S = net.view;
     if (!r.ok) { if (!quiet) { toast(r.why, 'bad'); Sound.play('no'); if (/oil/.test(r.why)) bump($('purse'), 'short'); } }
-    else if (cmd.k !== 'flare' && cmd.k !== 'dare') { Sound.play({ build: 'build', up: 'up', sell: 'sell', mill: 'mill', raid: 'raid', ready: 'tap', boss: 'tap', shard: 'up', path: 'up' }[cmd.k]); }
+    else if (cmd.k !== 'flare' && cmd.k !== 'dare') { Sound.play({ build: 'build', up: 'up', sell: 'sell', move: 'build', mill: 'mill', raid: 'raid', ready: 'tap', boss: 'tap', shard: 'up', path: 'up' }[cmd.k]); }
     drain(); if (lesson) teach(); refresh(); return r;
   }
 
@@ -126,7 +126,7 @@ window.startLampblack = ready => {
         case 'broke': if (e.flare) { if (e.lane === ME && !demo) toast('Your flare stopped it', 'good'); break; } if (e.lane === ME && !demo) { if (heard) Sound.play('up'); toast('Your Breaker stopped it', 'good'); } break;
         case 'rise': if (e.lane === ME && heard) Sound.play('rise'); break;
         case 'blast': if (e.lane === ME && !reel) Sound.play('blast'); break;
-        case 'wave': if (demo) break; if (S.players[ME].flares > 1 && !S.sudden) toast('Your lamp is behind, so you get two flares'); if (reel && reel.auto) end(); fallen = []; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1], bosses = S.sudden ? [] : w.u.flatMap(q => FOES[q[0]].boss ? Array(q[1]).fill(q[0]) : []); Sound.tense = 1; if (bosses.length && free()) { view.prepare(new Set(bosses)); watch(bosses, { auto: true, full: bosses.length < 2 && !pref.met[bosses[0]] }); if (!pref.met[bosses[0]]) { pref.met = { ...pref.met, [bosses[0]]: 1 }; store.set(PREF, pref); } } else { Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); const tw = Sim.twistOf(S); if (tw) banner(Sim.TWISTS[tw].name, Info.twist[tw].cry, tw); else toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } } last = 0; picked = null; type = null; hover = cursor = null; panel(); break;
+        case 'wave': if (demo) break; if (S.players[ME].flares > 1 && !S.sudden) toast('Your lamp is behind, so you get two flares'); if (reel && reel.auto) end(); fallen = []; wonShard = shardPick = shardJob = null; { const w = WAVES[e.wave - 1], bosses = S.sudden ? [] : w.u.flatMap(q => FOES[q[0]].boss ? Array(q[1]).fill(q[0]) : []); Sound.tense = 1; if (bosses.length && free()) { view.prepare(new Set(bosses)); watch(bosses, { auto: true, full: bosses.length < 2 && !pref.met[bosses[0]] }); if (!pref.met[bosses[0]]) { pref.met = { ...pref.met, [bosses[0]]: 1 }; store.set(PREF, pref); } } else { Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); const tw = Sim.twistOf(S); if (tw) banner(Sim.TWISTS[tw].name, Info.twist[tw].cry, tw); else toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } } last = 0; picked = null; type = null; carry = null; hover = cursor = null; panel(); break;
         case 'leak': if (e.lane === ME && !demo) { Sound.play('leak'); toast((FOES[e.type] || RAIDERS[e.type]).name + ' got past you', 'bad'); } break;
         case 'bite': if (!demo) { Best.bite(S, e); bump(document.querySelector(e.team ? '.them' : '.us'), 'bump'); if (!e.team) Sound.play('bite'); } break;
         case 'raid': if (!demo && S.players[e.from].team === 1 && e.to === ME) toast(S.players[e.from].name + ' sent a ' + RAIDERS[e.type].name + ' at you', 'bad'); break;
@@ -239,7 +239,7 @@ window.startLampblack = ready => {
       const stat = (k, now, then) => `<div><dt>${k}</dt><dd>${now}${then && then !== now ? ` <ins>${then}</ins>` : ''}</dd></div>`, power = q => q.shield ? ['Shields', q.shield] : q.heal ? ['Heals', q.heal] : ['Damage', q.dmg];
       const stats = `<dl class="stats">${stat('Health', v.hp, nx && nx.hp)}${stat(power(v)[0], power(v)[1], nx && power(nx)[1])}${stat('Every', v.every)}${stat(`${v.kind}, reach`, v.reach.replace(/ tiles?/, ''))}</dl>`;
       box.className = 'pick'; box.innerHTML = `<div class="one">${pic(p.people + '_' + f.type, 168)}<div><h2>${PEOPLES[p.people].units[f.type]} <span class="pips" role="img" aria-label="level ${L} of ${CFG.LEVEL.length}">${CFG.LEVEL.map((_, i) => `<i class="${i < L ? 'on' : ''}"></i>`).join('')}</span></h2><p class="who">${d_(f.type)}${f.path ? ', ' + paths[f.path - 1].name : ''} ${[].concat(f.element || []).map(badge).join(' ')}</p>${stats}</div></div>
-        <p class="skill">${L === 1 ? `Level 3 adds a skill. ${v.skill}` : L === 2 ? `Next: ${v.skill}` : v.skill}</p>
+        <p class="skill">${pref.met.move || S.phase !== 'build' ? '' : '<b>Drag it to another tile to move it.</b> '}${L === 1 ? `Level 3 adds a skill. ${v.skill}` : L === 2 ? `Next: ${v.skill}` : v.skill}</p>
         ${needsPath ? `<fieldset class="path-options" id="pathChoices"><legend>${L === 2 ? 'Level 3: choose a path for good' : 'Choose a path for good. It\'s free'}</legend>${paths.map((q, i) => btn(`data-path="${i + 1}" data-cost="${L === 2 ? up : 0}"`, `<b>${q.name}</b><small>${q.desc}</small>${L === 2 ? `<em>${price(up)}</em>` : ''}`)).join('')}</fieldset>` : ''}
         <div class="row">${needsPath ? '' : btn(`class="main" id="upB" data-cost="${L < CFG.LEVEL.length ? up : ''}" ${L >= CFG.LEVEL.length ? 'disabled' : ''}`, L < CFG.LEVEL.length ? `Upgrade ${price(up)}` : 'Top level')}${btn('id="sellB"', `Sell ${price(Sim.refund(S, f))}`)}${btn('id="moreB" aria-haspopup="dialog"', 'Details')}${btn('id="backB"', 'Done')}</div>`;
       $('moreB').onclick = () => guide('fight', f.type, p.people);
@@ -252,16 +252,16 @@ window.startLampblack = ready => {
       $('moreB').onclick = () => guide('fight', type || 'guard', p.people);
       box.querySelectorAll('[data-f]').forEach(b => b.onclick = () => choose(b.dataset.f));
     } else if (tab === 'mill') {
-      const c = Sim.millCost(p), full = p.mills >= CFG.MILL_MAX || S.sudden, left = S.waves - S.wave + 1, back = Math.ceil(c / CFG.MILL_GAIN);
-      box.className = 'mill'; box.innerHTML = `<div class="one">${pic('mill', 168)}<div><h2>${p.mills} of ${CFG.MILL_MAX} pumps</h2><p>Each one adds ${CFG.MILL_GAIN} oil to every wave's pay.</p><p>${S.sudden ? 'Pumps are closed during sudden death.' : full ? 'Every spot is taken.' : back <= left ? `The next one pays for itself in ${back} waves. ${left} ${left === 1 ? 'is' : 'are'} left.` : `Only ${left} ${left === 1 ? 'wave is' : 'waves are'} left, too few to earn this back.`}</p></div></div><div class="row">${btn(`class="main" id="millB" data-cost="${full ? '' : c}" ${full ? 'disabled' : ''}`, S.sudden ? 'Closed' : full ? 'All built' : `Build a pump ${price(c)}`)}</div>`;
+      const c = Sim.millCost(p), most = Sim.millMax(S), full = p.mills >= most || S.sudden, gain = Math.round(CFG.MILL_GAIN * p.boost), back = Math.ceil(c / gain), by = S.wave + back - 1;
+      box.className = 'mill'; box.innerHTML = `<div class="one">${pic('mill', 168)}<div><h2>${p.mills} of ${most} pumps</h2><p>Each one adds ${gain} oil to every wave's pay.</p><p>${S.sudden ? 'Pumps are closed during sudden death.' : full ? 'Every spot is taken. Raids can still raise your pay.' : by <= S.waves ? `The next one has paid for itself after wave ${by}. Your roof is weaker until then.` : `It can't pay for itself before wave ${S.waves}, the last one.`}</p></div></div><div class="row">${btn(`class="main" id="millB" data-cost="${full ? '' : c}" ${full ? 'disabled' : ''}`, S.sudden ? 'Closed' : full ? 'All built' : `Build a pump ${price(c)}`)}</div>`;
       $('millB').onclick = () => { send({ k: 'mill' }); panel(); };
     } else {
       const lands = S.phase === 'build' ? S.wave : S.wave + 1, shut = lands < 2;
-      box.className = 'raid'; box.innerHTML = `<div class="cards raids">${Object.entries(RAIDERS).map(([k, d]) => btn(`class="card" data-r="${k}" data-cost="${Sim.raidCost(k, S.wave)}" ${shut ? 'disabled' : ''}`, `${pic(k)}<span><i class="name">${d.name}</i><i class="job"><em>${Info.raider(k, S.wave).kind}${d.fly ? ', flies' : ''}</em></i><b>${price(Sim.raidCost(k, S.wave))}</b></span><small class="signs">${glyph(Sim.DEFAULT[k])}</small>`)).join('')}</div>
-        <div class="talk"><p id="say">${shut ? 'Raids open after the first wave.' : `${S.sudden && S.phase === 'battle' ? 'They enter immediately.' : lands > S.waves || S.sudden ? 'They queue for the first sudden-death swarm.' : `They join ${S.players[target].name}'s wave ${lands}.`} You get ${Info.pct(CFG.PLUNDER)} back if they reach the lamp.`}</p><div class="seg who" role="group" aria-label="Send to">${[2, 3].map(i => btn(`data-to="${i}" aria-pressed="${target === i}"`, `${S.players[i].name}${S.players[i].incoming.length ? ` · ${S.players[i].incoming.length}` : ''}`)).join('')}</div>${btn('id="moreB" aria-haspopup="dialog"', 'Details')}</div>`;
+      box.className = 'raid'; box.innerHTML = `<div class="cards raids">${Object.entries(RAIDERS).map(([k, d]) => btn(`class="card" data-r="${k}" data-cost="${Sim.raidCost(k, S.wave)}" ${shut ? 'disabled' : ''}`, `${pic(k)}<span><i class="name">${d.name}</i><i class="job"><em>${Info.raider(k, S.wave).kind}${d.fly ? ', flies' : ''}</em></i><b>${price(Sim.raidCost(k, S.wave))}${S.sudden ? '' : `<em class="gain">+${Math.round(Sim.tradeOf(k, S.wave) * p.boost)} a wave</em>`}</b></span><small class="signs">${glyph(Sim.DEFAULT[k])}</small>`)).join('')}</div>
+        <div class="talk"><p id="say">${shut ? 'Raids open after the first wave.' : `${S.sudden && S.phase === 'battle' ? 'They enter immediately.' : lands > S.waves || S.sudden ? 'They queue for the first sudden-death swarm.' : `They join ${S.players[target].name}'s wave ${lands}.`} ${S.sudden ? '' : 'Each one raises your pay for good. '}You get ${Info.pct(CFG.PLUNDER)} back if it reaches the lamp.`}</p><div class="seg who" role="group" aria-label="Send to">${[2, 3].map(i => btn(`data-to="${i}" aria-pressed="${target === i}"`, `${S.players[i].name}${S.players[i].incoming.length ? ` · ${S.players[i].incoming.length}` : ''}`)).join('')}</div>${btn('id="moreB" aria-haspopup="dialog"', 'Details')}</div>`;
       $('moreB').onclick = () => guide('raid', sentLast);
       box.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { target = +b.dataset.to; panel(); });
-      box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const k = b.dataset.r; if (send({ k: 'raid', type: k, target }).ok) { sentLast = k; panel(); const v = Info.raider(k, Math.min(S.waves, lands)); $('say').textContent = `${v.name} is on its way to ${S.players[target].name}. ${v.kind}${v.fly ? ', flies' : ''}, ${v.hp} health, ${v.dmg} damage.`; } });
+      box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const k = b.dataset.r; if (send({ k: 'raid', type: k, target }).ok) { sentLast = k; panel(); const v = Info.raider(k, Math.min(S.waves, lands)); $('say').textContent = `${v.name} is on its way to ${S.players[target].name}.${S.sudden ? '' : ` Your pay is now +${Math.round(Sim.income(S.players[ME]) * S.players[ME].boost)} a wave.`}`; bump($('purse'), 'bump'); } });
     }
     paintAll(box); refresh(); steady(box);
   }
@@ -293,7 +293,7 @@ window.startLampblack = ready => {
     } else {
       const v = G.tab === 'foe' ? Info.machine(G.key, wave, playing && S.waves === CFG.QUICK) : Info.raider(G.key, Math.max(2, Math.min(S.waves, S.phase === 'build' ? wave : wave + 1))), mine = playing ? S.players[ME].people : pref.people;
       name = v.name; sub = `${v.boss ? 'Boss. ' : ''}${v.kind}, reach ${v.reach}, aggro ${v.aggro}.${v.fly ? ' Flies.' : ''}`;
-      body = `${v.skill ? `<p class="trick"><b>${v.skill.name}${v.skill.from ? `, from wave ${v.skill.from}` : ''}:</b> ${v.skill.says}</p>` : ''}<p>${v.how}</p><p>${Info.aggroSays(v)}</p>${v.fly ? `<p>${G.tab === 'foe' ? `Your ${Info.cantFly(mine)} can't reach it.` : "Guards and Breakers can't reach it."}</p>` : ''}${G.tab === 'foe' ? `<p><b>Comes in:</b> ${v.waves.length > 1 ? 'waves' : 'wave'} ${v.waves.join(', ')}.</p>` : `<p><b>Price now:</b> ${Sim.raidCost(G.key, wave)}. You get ${v.back} back if it reaches their lamp.</p>`}
+      body = `${v.skill ? `<p class="trick"><b>${v.skill.name}${v.skill.from ? `, from wave ${v.skill.from}` : ''}:</b> ${v.skill.says}</p>` : ''}<p>${v.how}</p><p>${Info.aggroSays(v)}</p>${v.fly ? `<p>${G.tab === 'foe' ? `Your ${Info.cantFly(mine)} can't reach it.` : "Guards and Breakers can't reach it."}</p>` : ''}${G.tab === 'foe' ? `<p><b>Comes in:</b> ${v.waves.length > 1 ? 'waves' : 'wave'} ${v.waves.join(', ')}.</p>` : `<p><b>Price now:</b> ${Sim.raidCost(G.key, wave)}. It adds ${Math.round(Sim.raidCost(G.key, wave) * CFG.TRADE)} to every wave's pay, for good. You get ${v.back} of the price back if it reaches their lamp.</p>`}
         <table><thead><tr><th></th><th>In wave ${v.wave}</th></tr></thead><tbody>${row('Health', v.hp)}${row('Damage', v.dmg)}${v.every ? row('Attacks every', v.every) : ''}${v.plate ? row('Plate', v.plate) : ''}${row('Walks', v.walk + ' tiles a second')}${row('Lamp loses', 'up to ' + v.lamp)}</tbody></table>${v.plate ? `<p class="note">${Info.plateSays}</p>` : ''}`;
     }
     $('guideCard').innerHTML = `<div class="top"><div class="seg">${[['fight', 'Fighters'], ['foe', 'Robots'], ['raid', 'Raiders']].map(([k, t]) => btn(`data-gt="${k}" aria-pressed="${G.tab === k}"`, t)).join('')}</div>${btn('id="guideX"', 'Close')}</div>
@@ -390,19 +390,24 @@ window.startLampblack = ready => {
     const u = unitAt(c);
     if (shardPick) { if (u && S.players[ME].jobs[u.type].length < CFG.SLOTS) { shardJob = u.type; Sound.play('tap'); panel(); } return; } // with a shard in hand, a tap on a fighter picks its job
     if (u) { type = null; picked = picked === u.id ? null : u.id; tab = 'fight'; Sound.play('tap'); panel(); return $('panel').scrollIntoView({ block: 'end' }); }
-    if (type) { const made = send({ k: 'build', type, c: c.c, r: c.r }); if (made.ok) { last = made.id; if (S.players[ME].brass < Sim.cost(type, S.players[ME].people)) type = null; hover = null; panel(); if (!hinted) { hinted = true; store.set('springhold-hinted', true); toast('Nice. Tap a fighter any time to upgrade or sell it.'); } } }
+    if (type) { const made = send({ k: 'build', type, c: c.c, r: c.r }); if (made.ok) { last = made.id; if (S.players[ME].brass < Sim.cost(type, S.players[ME].people)) type = null; hover = null; panel(); if (!hinted) { hinted = true; store.set('springhold-hinted', true); toast('Nice. Tap a fighter to upgrade or sell it, drag it to move it.'); } } }
+    else if (picked && S.phase === 'build') shift(picked, c);
     else if (picked) { picked = null; panel(); }
     else if (S.phase === 'build') toast('Pick a fighter below first.');
   }
-  stage.addEventListener('pointerdown', e => { Sound.start(); if (!playing) return; try { stage.setPointerCapture(e.pointerId); } catch (x) { } touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 1) moved = 0; else { moved = 99; pinch = gap(); } });
+  // A fighter you hold and drag goes along with your finger, and to the tile you let go over. If someone stands there, the two swap.
+  let carry = null;
+  function shift(id, c) { if (!send({ k: 'move', id, c: c.c, r: c.r }).ok) return; if (!pref.met.move) { pref.met = { ...pref.met, move: 1 }; store.set(PREF, pref); } hover = null; panel(); }
+  const hold_ = e => { const up = e.pointerType === 'mouse' ? 0 : 34, p = view.spotAt(e.clientX, e.clientY - up); carry.on = true; carry.cell = view.cell(e.clientX, e.clientY - up); if (p) { carry.x = p.x; carry.y = p.y; } }; // above a finger, so you can see it
+  stage.addEventListener('pointerdown', e => { Sound.start(); if (!playing) return; try { stage.setPointerCapture(e.pointerId); } catch (x) { } touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 1) { moved = 0; const u = S.phase === 'build' && view.spot === 'mine' && !type && !shardPick && !paused && unitAt(cellAt(e)); carry = u ? { id: u.id } : null; } else { moved = 99; pinch = gap(); carry = null; } });
   const gap = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   stage.addEventListener('pointermove', e => {
     if (!playing) return; const t = touches.get(e.pointerId);
     if (!t) { hover = type && e.pointerType === 'mouse' && view.spot === 'mine' ? cellAt(e) : null; if (hover && unitAt(hover)) hover = null; return; }
-    const dx = e.clientX - t.x, dy = e.clientY - t.y; moved += Math.hypot(dx, dy); t.x = e.clientX; t.y = e.clientY;
+    const dx = e.clientX - t.x, dy = e.clientY - t.y; moved += Math.hypot(dx, dy); t.x = e.clientX; t.y = e.clientY; if (carry) { if (moved > 9) hold_(e); return; }
     if (touches.size === 2) { const g = gap(); if (pinch > 0 && g > 0) view.zoom(pinch / g); pinch = g; view.drag(dx / 2, dy / 2); } else if (moved > 9) view.drag(dx, dy);
   });
-  const lift = e => { const t = touches.get(e.pointerId); touches.delete(e.pointerId); if (t && !touches.size && moved <= 9 && e.type === 'pointerup' && playing && $('paused').hidden && $('guide').hidden && S.phase !== 'over') { if (view.spot === 'mine') tapCell(cellAt(e), view.spotAt(e.clientX, e.clientY)); } };
+  const lift = e => { const t = touches.get(e.pointerId), had = carry; touches.delete(e.pointerId); carry = null; if (had && had.on) { if (e.type === 'pointerup' && had.cell && S.phase === 'build') shift(had.id, had.cell); return; } if (t && !touches.size && moved <= 9 && e.type === 'pointerup' && playing && $('paused').hidden && $('guide').hidden && S.phase !== 'over') { if (view.spot === 'mine') tapCell(cellAt(e), view.spotAt(e.clientX, e.clientY)); } };
   stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
   stage.addEventListener('wheel', e => { if (!playing) return; e.preventDefault(); view.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   for (const g of ['gesturestart', 'dblclick']) document.addEventListener(g, e => e.preventDefault());
@@ -452,9 +457,11 @@ window.startLampblack = ready => {
       <li><b>Flyers:</b> ${Info.cantFly(S.players[ME].people)} can't reach them.</li>
       <li><b>Plate:</b> it takes the same amount off every hit, so a few heavy hits beat many small ones.</li>
       <li><b>Neighbors:</b> fighters side by side attack ${Info.pct(CFG.MESH * (PEOPLES[S.players[ME].people].crew || 1))} faster for each ${PEOPLES[S.players[ME].people].crew ? 'living neighbor' : 'neighbor at wave start'}.</li>
+      <li><b>Moving a fighter:</b> between waves, drag it to another tile, or tap it and then a free tile. It's free, and onto another fighter the two swap.</li>
+      <li><b>Oil:</b> pumps and raids both raise every later wave's pay. A raid adds ${Info.pct(CFG.TRADE)} of its price for good, and hits a rival.</li>
       <li><b>Selling:</b> full price in the wave you bought it, ${Info.pct(CFG.SELL)} later.</li>
       <li><b>Winning:</b> the first lamp to go out loses. After wave ${S.waves} comes one last build, then swarms for up to ${CFG.LIMIT / 60} minutes. At the limit the brighter lamp wins. Ties use fewer sudden-death leaks, then match kills and oil earned. Equal scores draw.</li>
-      <li><b>Moving around:</b> drag to look, pinch or scroll to zoom.</li></ul>
+      <li><b>Looking around:</b> drag to look, pinch or scroll to zoom.</li></ul>
       <div class="acts">${btn('class="big" id="goOn"', 'Keep playing')}${btn('class="plain" id="units"', 'Unit details')}${btn('class="plain" id="soundRow"', 'Sound: ' + (pref.sound ? 'on' : 'off'))}${lesson ? '' : btn('class="plain" id="scenesRow"', 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'))}${btn('class="plain" id="quit"', net ? 'Leave the match' : 'Leave the tutorial')}</div>`; $('soundRow').onclick = () => { $('sound').onclick(); $('soundRow').textContent = 'Sound: ' + (pref.sound ? 'on' : 'off'); }; if ($('scenesRow')) $('scenesRow').onclick = () => { pref.scenes = !pref.scenes; store.set(PREF, pref); $('scenesRow').textContent = 'Boss scenes: ' + (pref.scenes ? 'on' : 'off'); }; $('units').onclick = () => guide('fight', 'guard', S.players[ME].people);
     $('goOn').onclick = () => pause(false); $('quit').onclick = () => net ? net.quit() : home(); $('goOn').focus();
   }
@@ -542,7 +549,8 @@ window.startLampblack = ready => {
     if (reel && reel.live && roll(dt)) return;
     let ui = { title: !playing, still };
     if (playing && S.phase === 'build') {
-      ui.picked = picked || (tab === 'fight' && !type && last) || null;
+      ui.picked = carry && carry.on ? carry.id : picked || (tab === 'fight' && !type && last) || null; if (carry && carry.on) ui.carry = carry;
+      if (!type && (ui.carry || picked)) { ui.free = []; for (let c = 0; c < CFG.COLS; c++) for (let r = 0; r < CFG.ROWS; r++) if (!unitAt({ c, r })) ui.free.push({ c, r }); }
       if (type) { const used = new Set(S.units.filter(u => u.f && u.lane === ME).map(u => u.c + ',' + u.r0)); ui.free = []; for (let c = 0; c < CFG.COLS; c++) for (let r = 0; r < CFG.ROWS; r++) if (!used.has(c + ',' + r)) ui.free.push({ c, r }); 
         // Show the reach before buying (on a good free tile for the job, or under the pointer) and right after placing.
         const placed = !hover && last && S.units.find(u => u.id === last && u.type === type), row = { front: 0, strike: 1, back: 3 }[FIGHTERS[type].role];

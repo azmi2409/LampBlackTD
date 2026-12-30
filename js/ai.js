@@ -10,6 +10,9 @@
     normal: { safe: 18, eye: 0.85, dare: 0.5, flare: 0.5, mills: 1, raid: 0.2, ahead: 1, noise: 0.08 },
     hard:   { safe: 0, eye: 1, dare: 0.8, flare: 0.8, mills: 1, raid: 0.1, ahead: 1, noise: 0.04 }
   };
+  // What a computer player leans on. Each match deals these out, so one rival digs in behind pumps while another keeps raiding.
+  const BENT = { even: { mills: 1, raid: 0.3 }, pumps: { mills: 1.25, raid: 0.08 }, raids: { mills: 0.55, raid: 0.6 } };
+  const bentOf = (S, p) => BENT[p.bent] || BENT[Object.keys(BENT)[Math.abs(Math.imul(S.seed ^ (p.id + 1) * 0x9e37, 0x5bd1e995) >> 7) % 3]];
   const ROWS = { front: [1, 0, 2], strike: [2, 1, 3], back: [4, 5, 3, 6] };
   const COLS = [2, 3, 1, 4, 0, 5];
 
@@ -95,7 +98,7 @@
   }
 
   function next(S, pid) {
-    const p = S.players[pid], st = STYLE[p.ai] || STYLE.normal;
+    const p = S.players[pid], st = STYLE[p.ai] || STYLE.normal, bent = bentOf(S, p);
     if (S.sudden && S.phase === 'battle') {
       const foes = S.players.filter(q => q.team !== p.team);
       const target = foes.sort((a, b) => b.stats.leaks - a.stats.leaks)[0].id;
@@ -155,18 +158,18 @@
       if (!m.safe) { m.since++; const c = bestFighterMove(S, pid, st, S.wave); if (c) return c; m.done = true; return null; }
     }
     // 2. Windmills while they still pay back.
-    const goal = Math.round(st.mills * Math.min(CFG.MILL_MAX, 1 + S.wave * 1.1));
+    const goal = Math.min(Sim.millMax(S), Math.round(st.mills * bent.mills * (1 + S.wave * 1.1)));
     if (p.mills < goal && left * CFG.MILL_GAIN > Sim.millCost(p) * 1.15) { if (p.brass >= Sim.millCost(p)) return { k: 'mill' }; }
     // 3. Take the dare, if the lane would stay clean with it.
     if (!m.dared && S.wave >= CFG.DARE.from) {
       m.dared = true;
       if (Sim.rnd(S) < st.dare && Sim.forecast(S, pid, S.wave, undefined, undefined, true).leaks === 0) return { k: 'dare' };
     }
-    // 4. Raid the softer rival with part of what is left.
+    // 4. Raid the softer rival. Early on it's mostly for the pay it brings; later, to break through.
     if (S.wave >= 2) {
       if (m.purse == null) {
-        const saving = left > 3 && p.mills < goal ? 0.5 : 1;
-        m.purse = Sim.rnd(S) < 0.35 + st.raid * 0.4 || left < 4 ? p.brass * st.raid * saving : 0;
+        const pays = Math.min(1.6, left * CFG.TRADE + 0.35);
+        m.purse = Sim.rnd(S) < 0.85 ? p.brass * bent.raid * pays * (0.7 + st.raid) : 0;
         const foes = S.players.filter(q => q.team !== p.team);
         m.target = (st.ahead ? foes.sort((a, b) => worth(Sim.fightersOf(S, a.id), S.wave, S, a.id) - worth(Sim.fightersOf(S, b.id), S.wave, S, b.id))[Sim.rnd(S) < 0.72 ? 0 : 1] : foes[Sim.rnd(S) < 0.5 ? 0 : 1]).id;
         const roll = Sim.rnd(S);
@@ -224,6 +227,6 @@
       if (c) Sim.command(S, p.id, c);
     }
   }
-  root.AI = { text: players.toString(), next, drive, worth, STYLE };
+  root.AI = { text: players.toString(), next, drive, worth, STYLE, BENT, bentOf };
   if (typeof module !== 'undefined') module.exports = root.AI;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

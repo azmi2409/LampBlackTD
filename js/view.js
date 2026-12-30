@@ -180,6 +180,7 @@
         case 'heal': { const a = L.get(e.id), b = L.get(e.to); if (a && b && a.p && b.p) { this.beams.push({ a: a.p.clone().setY(a.p.y + 0.8), b: b.p.clone().setY(b.p.y + 0.6), t: 0.2, dur: 0.2, w: 0.45 }); this.spark({ x: b.p.x, y: b.p.y + 0.5, z: b.p.z }, '#b8f5a0', 4, 0.8, 0.13, 2.6); a.atk = 0.6; } break; }
         case 'zap': { const l = L.get(e.id), c = W.corePos(e.team); if (l && l.p) { c.y = 3; this.beams.push({ a: c, b: l.p.clone().setY(l.p.y + 0.4), t: 0.22, dur: 0.22, w: 1.5 }); this.spark({ x: l.p.x, y: l.p.y + 0.4, z: l.p.z }, '#ffe2a0', 6, 2.4, 0.16); } break; }
         case 'bite': { const c = W.corePos(e.team); c.y = 1.4; this.spark(c, '#ff6a4a', 16, 3.6, 0.24, 4.5); this.wave(c, '#ff8a6a', 4.4, 0.6); if (e.team === 0) this.shake = Math.max(this.shake, 0.14); this.coreHit = this.coreHit || [0, 0]; this.coreHit[e.team] = 1; break; }
+        case 'shift': { this.wave(at(e.x, e.y, 0.3), '#f1e7d2', 1.1, 0.3); const l = L.get(e.id), o = L.get(e.swap); if (l) l.pop = 0.4; if (o) o.pop = 0.4; break; }
         case 'path': case 'build': case 'up': { const p = at(e.x, e.y, 0.3); this.wave(p, e.e === 'up' ? '#ffc86a' : '#f1e7d2', 1.3, 0.4); this.spark(p, e.e === 'up' ? '#ffc86a' : '#c9bda0', e.e === 'up' ? 14 : 6, 2, 0.15, 3.4); const l = L.get(e.id); if (l) l.pop = 0; break; }
         case 'rise': this.wave(at(e.x, e.y), '#ff86a8', 1.5, 0.5); this.spark(at(e.x, e.y, 0.4), '#ff86a8', 12, 1.4, 0.15, 3.6); break;
         case 'dodge': { const l = L.get(e.id); if (l) l.jink = 1; this.wave(at(e.x, e.y), '#d9f7e6', 0.8, 0.25); break; }
@@ -238,6 +239,7 @@
         let fx = u.fx || 0, fy = u.fy == null ? (u.f ? -1 : 1) : u.fy, moving = u.moving && battle;
         if (u.run > 0) { W.bridge(u.lane, u.run, u.rx || 0, v); W.bridge(u.lane, Math.min(1, u.run + 0.03), u.rx || 0, l.p2 || (l.p2 = new T.Vector3())); fx = l.p2.x - v.x; fy = l.p2.z - v.z; if (team) { fx = -fx; fy = -fy; } moving = true; }
         else W.toWorld(u.lane, u.px + (u.x - u.px) * k, u.py + (u.y - u.py) * k, v);
+        const held = ui && ui.carry && ui.carry.id === u.id; if (held && ui.carry.x != null) { W.toWorld(0, ui.carry.x, ui.carry.y, v); v.y += 0.7; }
         let yaw = Math.atan2(fx, fy) + (team ? Math.PI : 0); if (l.yaw == null) l.yaw = yaw; let dy = (yaw - l.yaw) % 6.283; if (dy > 3.1416) dy -= 6.283; if (dy < -3.1416) dy += 6.283; l.yaw += dy * Math.min(1, dt * 11);
         l.walk += ((moving ? 1 : 0) - l.walk) * Math.min(1, dt * 10); const bot = B.has(name) || FG.has(name); if (!bot) l.ph += dt * (moving ? 5 + d.speed * 3.4 : 2.6); else { const go = l.at ? Math.hypot(v.x - l.at.x, v.z - l.at.z) : 0; if (go < 1) l.ph += go * (l.paceAt === (u.lvl || 0) ? l.pace : (l.paceAt = u.lvl || 0, l.pace = (B.has(name) ? B.paceOf(name) : FG.pace(name)) / (u.f ? SIZE[u.lvl - 1] * TALL / (u.helper ? 1 / 0.65 : 1) : B.has(name) ? 1 : 1.14))); (l.at || (l.at = new T.Vector3())).copy(v); if (still) l.clock = (l.clock == null ? u.id * 0.73 : l.clock) + dt; } // robots walk by the ground they cover, so no foot slides l.atk = Math.max(0, l.atk - dt * (d.boss ? 2.6 : 5)); l.flash = Math.max(0, l.flash - dt * 7); l.pop = Math.min(1, l.pop + dt * 4);
         if (l.hop) { l.hop.t += dt / l.hop.dur; if (l.hop.t >= 1 || !battle) l.hop = null; else { const h = l.hop, x = h.x == null ? u.x : h.x + (u.x - h.x) * h.t; W.toWorld(u.lane, x, h.from + (u.y - h.from) * h.t, v); v.y += Math.sin(h.t * Math.PI) * (h.high || 1.7); } }
@@ -308,10 +310,11 @@
       // Free tiles while a fighter is chosen; ring on the picked one
       let n = 0; if (ui && ui.free) for (const c of ui.free) { W.toWorld(0, S_.cellX(c.c), S_.cellY(c.r), v); m4.makeScale(1, 1, 1).setPosition(v.x, 0.13, v.z); this.tiles.setMatrixAt(n++, m4); }
       this.tiles.count = n; this.tiles.instanceMatrix.needsUpdate = true; this.tiles.material.opacity = 0.34 + Math.sin(t * 4) * 0.12;
+      const to = ui && ui.carry && ui.carry.cell; // where the fighter in your hand would land
       const pk = ui && ui.picked && S.units.find(u => u.id === ui.picked); this.pick.visible = !!pk; this.reach.visible = !!pk;
-      if (pk) { const l = look.get(pk.id); if (l) { this.pick.position.set(l.p.x, 0.14, l.p.z); this.pick.scale.setScalar(1 + Math.sin(t * 5) * 0.05); const rr = S_.reach(pk) + pk.r; this.reach.position.set(l.p.x, 0.15, l.p.z); this.reach.scale.setScalar(rr); } }
+      if (pk) { const l = look.get(pk.id); if (l) { this.pick.position.set(l.p.x, 0.14, l.p.z); this.pick.scale.setScalar(1 + Math.sin(t * 5) * 0.05); const rr = S_.reach(pk) + pk.r; this.reach.position.set(l.p.x, 0.15, l.p.z); this.reach.scale.setScalar(rr); if (to) { W.toWorld(0, S_.cellX(to.c), S_.cellY(to.r), v); this.pick.position.set(v.x, 0.14, v.z); this.reach.position.set(v.x, 0.15, v.z); } } }
       else if (ui && ui.ghost && ui.ghost.cell) { const d = S_.FIGHTERS[ui.ghost.type]; W.toWorld(0, S_.cellX(ui.ghost.cell.c), S_.cellY(ui.ghost.cell.r), v); this.reach.visible = true; this.reach.position.set(v.x, 0.15, v.z); this.reach.scale.setScalar(S_.reach({ type: ui.ghost.type, people: S.players[0].people }) + d.r); }
-      const an = pk ? { type: pk.type, c: pk.c, r: pk.r0 } : ui && ui.ghost && ui.ghost.cell ? { type: ui.ghost.type, c: ui.ghost.cell.c, r: ui.ghost.cell.r } : null; this.aggro.visible = !!an && !S_.FIGHTERS[an.type].shot;
+      const an = pk ? { type: pk.type, c: to ? to.c : pk.c, r: to ? to.r : pk.r0 } : ui && ui.ghost && ui.ghost.cell ? { type: ui.ghost.type, c: ui.ghost.cell.c, r: ui.ghost.cell.r } : null; this.aggro.visible = !!an && !S_.FIGHTERS[an.type].shot;
       if (this.aggro.visible) { W.toWorld(0, S_.cellX(an.c), S_.cellY(an.r), v); this.aggro.position.set(v.x, 0.145, v.z); this.aggro.scale.setScalar(S_.aggroOf(S_.FIGHTERS[an.type], true)); }
 
       const sets = { gun: [this.corks, 0], glow: [this.orbs, 0], ring: [this.notes, 0], spool: [this.spools, 0], crate: [this.crates, 0] };

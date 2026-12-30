@@ -8,7 +8,7 @@
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }, keep = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { } };
   let mode = read().mode || 'normal', how = 'new';
   const acts = document.querySelector('#menu .acts'), mine = document.createElement('div'); acts.style.display = 'none'; $('menuSay').style.display = 'none';
-  mine.innerHTML = `<p class="rule" id="trialSay"><b>Test version.</b> New: pick salvage as you go, find what fuses, and expect waves with a twist. Computer players fill the other seats, and nothing here counts.</p>
+  mine.innerHTML = `<p class="rule" id="trialSay"><b>Test version.</b> New: dear fighters are worth their price, raids raise your pay for good, and you can drag a fighter to another tile. Computer players fill the other seats, and nothing here counts.</p>
     <div class="seg" role="group" aria-label="How hard the rivals play">${Object.entries(Sim.MODES).map(([k, m]) => btn(`data-mode="${k}"`, m.name)).join('')}</div>
     ${btn('id="foundB" aria-haspopup="dialog"', '')}
     <div class="acts" id="trialActs">${btn('class="big" id="fromStart"', 'Play from wave 1')}${btn('class="plain" id="jumpIn"', 'Jump in at wave 7')}</div>`;

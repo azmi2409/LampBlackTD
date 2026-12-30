@@ -14,14 +14,14 @@
     QUICK: 15, FIRST_BUILD: 45, BUILD: 30, QUICK_BUILD: 28, QUICK_HP: 0.05, BOLT_AT: 70, CORE: 2000,
     SLOTS: 2, BOSS_STEP: 0.25, STRONG: 1.5, WEAK: 0.65, BLOCK: 5,
     EQUALIZE: false, INTERVAL: 15, SWARM_GROW: 1.1, SWARM_SIZE: 8, LIMIT: 300,
-    EARLY: 0.7, START: 240, BASE_INCOME: 60, MILL_GAIN: 16, MILL_COST: 70, MILL_STEP: 14, MILL_MAX: 10,
-    LEVEL: [1, 1.85, 3.5, 5.1, 7], PLATE_LVL: 0.9, PLATE_MIN: 0.25, SLOW_MOVE: 0.6, SLOW_CD: 1.3, WARD_CUT: 0.2, AROUND: 0.6,
+    EARLY: 0.7, START: 240, BASE_INCOME: 60, MILL_GAIN: 16, MILL_COST: 70, MILL_STEP: 14, MILL_MAX: 10, QUICK_MILLS: 6, TRADE: 0.1,
+    LEVEL: [1, 2, 4, 6.4, 9.4], PLATE_LVL: 0.9, PLATE_MIN: 0.25, SLOW_MOVE: 0.6, SLOW_CD: 1.3, WARD_CUT: 0.2, AROUND: 0.6,
     // Aggro: how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground.
     // Two exceptions keep them from standing idle: an enemy level with their tile (PASS in front of it) is chased anywhere on the deck,
     // and a melee fighter answers when it, or a fighter within HELP of it or of its tile, is hit.
     // Ranged fighters answer shooters: when one hits anybody on their roof, those with nothing in range walk up until they can shoot back.
     AGGRO: { fighterMelee: 2.6, fighterRanged: 5.4, foeMelee: 3.25, foeRanged: 4.8 }, PASS: 1.3, HELP: 1.95, HELP_TIME: 1.5,
-    UP_COST: [1, 2.1, 2.2, 2.7], MESH: 0.06, SELL: 0.75, PLUNDER: 0.9, BRIDGE: 7,
+    UP_COST: [1, 2.1, 2.2, 2.7], MESH: 0.06, SELL: 0.75, PLUNDER: 0.5, BRIDGE: 7,
     // Your one act during a wave. In the last `perfect` seconds before a boss strikes, it staggers the boss, which then takes `more` damage.
     // A team `behind` by this much lamp health gets a second one. In sudden death a new one comes every `swarms` swarms, up to two in hand.
     FLARE: { edge: 4.5, rad: 2.1, stun: 1.2, boss: 0.5, perfect: 0.8, stagger: 2.5, more: 0.5, behind: 300, swarms: 2, most: 2 },
@@ -70,11 +70,11 @@
       crit: { every: 4, mult: 3 } },
     gun: { job: 'Gunner', cost: 55, hp: 85, dmg: 22, cd: 1.0, range: 5.2, speed: 2.2, plate: 0, r: 0.38, role: 'back', air: true, shot: 'gun',
       second: { mult: 0.75, far: 1 } },
-    burst: { job: 'Burster', cost: 90, hp: 105, dmg: 17, cd: 1.5, range: 4.4, speed: 2.2, plate: 0, r: 0.4, role: 'back', air: true, shot: 'ring', splash: 1.7,
+    burst: { job: 'Burster', cost: 70, hp: 105, dmg: 17, cd: 1.5, range: 4.4, speed: 2.2, plate: 0, r: 0.4, role: 'back', air: true, shot: 'ring', splash: 1.7,
       slow: 1.6 },
-    mender: { job: 'Mender', cost: 80, hp: 100, dmg: 9, cd: 1.1, range: 4.6, speed: 2.3, plate: 0, r: 0.36, role: 'back', air: true, shot: 'glow', heal: 21,
+    mender: { job: 'Mender', cost: 65, hp: 100, dmg: 9, cd: 1.1, range: 4.6, speed: 2.3, plate: 0, r: 0.36, role: 'back', air: true, shot: 'glow', heal: 21,
       ward: 2 },
-    breaker: { job: 'Breaker', cost: 110, hp: 290, dmg: 46, cd: 1.6, range: 0.8, speed: 3.0, plate: 2, r: 0.5, role: 'strike',
+    breaker: { job: 'Breaker', cost: 85, hp: 290, dmg: 46, cd: 1.6, range: 0.8, speed: 3.0, plate: 2, r: 0.5, role: 'strike',
       stun: { every: 3, time: 0.9, boss: 0.3, rad: 1.9 } }
   };
 
@@ -252,7 +252,7 @@
     { u: [['tick', 21], ['shutter', 8], ['stamp', 4]], trait: 'Swarm', tip: 'Bursters for the huddle, Breakers for the shells.' },
     { u: [['auditor', 1], ['eviction', 1], ['runner', 5], ['stamp', 2]], trait: 'Boss', tip: 'One throws you together, the other stuns the crowd.' }
   ];
-  const HP_GROW = 1.18, DMG_GROW = 1.125, LATE = 1.06;
+  const HP_GROW = 1.215, DMG_GROW = 1.14, LATE = 1.06;
 
   const hpScale = w => raise(HP_GROW, Math.min(14, w - 1)) * raise(LATE, Math.max(0, w - 15)), dmgScale = w => raise(DMG_GROW, Math.min(14, w - 1)) * raise(LATE, Math.max(0, w - 15));
   const plateScale = w => 1 + (w - 1) * 0.16;
@@ -261,7 +261,10 @@
   const cost = (type, people) => Math.round(FIGHTERS[type].cost * (PEOPLES[people]?.cost || 1));
   const upCost = f => f.lvl >= CFG.LEVEL.length ? Infinity : Math.round(cost(f.type, f.people) * CFG.UP_COST[f.lvl - 1]);
   const bountyPool = w => 50 + 9 * w;
-  const income = p => CFG.BASE_INCOME + p.mills * CFG.MILL_GAIN;
+  const millMax = S => S.waves === CFG.QUICK ? CFG.QUICK_MILLS : CFG.MILL_MAX;
+  // Every raid you send opens a route for your oil: part of its price comes back with each wave's pay, for good.
+  const tradeOf = (type, w) => Math.max(1, Math.round(raidCost(type, w) * CFG.TRADE));
+  const income = p => CFG.BASE_INCOME + p.mills * CFG.MILL_GAIN + (p.trade || 0);
 
   function rnd(S) { // mulberry32, state kept in S
     let t = (S.rng = (S.rng + 0x6D2B79F5) | 0);
@@ -308,7 +311,7 @@
       v: 5, seed, waves, ground: [], offers: offers(seed, waves), twists: twists(seed, waves), elements: schedule(seed, waves), sudden: false, swarm: 0, rng: seed | 0, tick: 0, phase: 'build', wave: 1, clock: CFG.FIRST_BUILD, battleT: 0, nextId: 1,
       teams: [0, 1].map(() => ({ core: CFG.CORE, max: CFG.CORE, leaks: 0, zap: 0 })),
       players: players.map((p, i) => ({
-        id: i, team: i >> 1, name: p.name, people: p.people || Object.keys(PEOPLES)[i], ai: p.ai || null, boost: (p.boost || 1) * (waves === CFG.QUICK && PEOPLES[p.people || Object.keys(PEOPLES)[i]].quick || 1), brass: CFG.START, mills: 0, ready: false, flares: 0, dare: false, dares: 0, held: 0,
+        id: i, team: i >> 1, name: p.name, people: p.people || Object.keys(PEOPLES)[i], ai: p.ai || null, boost: (p.boost || 1) * (waves === CFG.QUICK && PEOPLES[p.people || Object.keys(PEOPLES)[i]].quick || 1), brass: CFG.START, mills: 0, trade: 0, ready: false, flares: 0, dare: false, dares: 0, held: 0,
         incoming: [], stats: { built: 0, kills: 0, leaks: 0, raids: 0, plunder: 0, earned: 0 }
       })),
       units: [], shots: [], queue: [], result: null, events: []
@@ -335,6 +338,7 @@
     f.rage = 0; f.shield = 0; f.nursed = false; f.chain = 0;
     f.cdT = 0; f.tid = 0; f.stun = 0; f.slow = 0; f.guard = 0; f.hits = 0; f.look = 0; f.moving = false; f.rose = false; f.call = 0; f.callT = 0; f.sing = 0; f.dodged = 0; f.lit = 0; f.ashes = false;
   }
+  const place = f => { f.x = f.px = cellX(f.c); f.y = f.py = cellY(f.r0); };
   const fightersOf = (S, pid) => S.units.filter(u => u.f && u.lane === pid);
 
   function command(S, pid, cmd) {
@@ -367,6 +371,19 @@
       emit(S, { e: 'build', id: f.id, lane: pid, x: f.x, y: f.y });
       return { ok: true, id: f.id };
     }
+    // Between waves a fighter goes to any tile of yours, for free. If somebody stands there, the two swap.
+    if (cmd.k === 'move') {
+      const f = S.units.find(u => u.id === cmd.id && u.f && u.lane === pid), { c, r } = cmd;
+      if (!f) return no('That fighter is gone.');
+      if (S.phase !== 'build') return no('You can move fighters between waves.');
+      if (!(c >= 0 && c < CFG.COLS && r >= 0 && r < CFG.ROWS) || c % 1 || r % 1) return no('Pick a tile on your deck.');
+      const other = S.units.find(u => u.f && u.lane === pid && u.c === c && u.r0 === r);
+      if (other === f) return { ok: true };
+      if (other) { other.c = f.c; other.r0 = f.r0; place(other); }
+      f.c = c; f.r0 = r; place(f);
+      emit(S, { e: 'shift', id: f.id, lane: pid, x: f.x, y: f.y, swap: other ? other.id : 0 });
+      return { ok: true };
+    }
     if (cmd.k === 'up' || cmd.k === 'sell' || cmd.k === 'path') {
       const f = S.units.find(u => u.id === cmd.id && u.f && u.lane === pid);
       if (!f) return no('That fighter is gone.');
@@ -397,7 +414,7 @@
     }
     if (cmd.k === 'mill') {
       if (S.sudden) return no('No more income.');
-      if (p.mills >= CFG.MILL_MAX) return no('All your pumps are built.');
+      if (p.mills >= millMax(S)) return no('All your pumps are built.');
       if (!pay(millCost(p))) return no('Not enough oil.');
       p.mills++; emit(S, { e: 'mill', lane: pid });
       return { ok: true };
@@ -413,7 +430,7 @@
       if (!pay(cost)) return no('Not enough oil.');
       if (instant) S.units.push({ ...makeFoe(S, t.id, cmd.type, S.wave, pid), cost });
       else t.incoming.push({ type: cmd.type, from: pid, cost });
-      p.stats.raids++;
+      p.stats.raids++; if (!S.sudden) p.trade += tradeOf(cmd.type, S.wave);
       emit(S, { e: 'raid', from: pid, to: cmd.target, type: cmd.type });
       return { ok: true };
     }
@@ -1263,6 +1280,6 @@
     S.units = S.units.filter(u => u.f); S.units.forEach(u => { u.type = map[u.type] || u.type; u.people = keys[u.lane]; setStats(u); rest(u); }); S.shots = []; S.queue = []; S.v = 2; return upgrade(S);
   }
 
-  root.Sim = { text: rules.toString(), FUSE, OVER, COMBO, SALVAGE, SETS, TWISTS, PICKS, picksAt, twistOf, count: (p, set) => count(p, set), REACT, darePay, PATHS, reach, FX, cost, bossScale, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, income, millCost, upCost, raidCost, refund, fightersOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
+  root.Sim = { text: rules.toString(), FUSE, OVER, COMBO, SALVAGE, SETS, TWISTS, PICKS, picksAt, twistOf, count: (p, set) => count(p, set), REACT, darePay, PATHS, reach, FX, cost, bossScale, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, income, millCost, upCost, raidCost, refund, fightersOf, millMax, tradeOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

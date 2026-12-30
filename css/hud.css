@@ -221,3 +221,5 @@
 .menu #over-b, .menu #combo, .reel #over-b, .reel #combo { visibility: hidden; }
 @media (max-width: 640px) { #over-b { left: 6px; bottom: calc(var(--dock, 230px) + 90px); } }
 @media (max-height: 520px) and (min-width: 560px) { #over-b { bottom: calc(8px + var(--sb)); left: calc(90px + var(--sl)); } }
+
+.gain { display: block; margin-top: 1px; font: 700 12px/1.2 Barlow, system-ui, sans-serif; color: #b8e08a; white-space: nowrap; }

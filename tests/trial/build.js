@@ -9,8 +9,8 @@ const swap = (s, a, b) => { if (!s.includes(a)) throw new Error('not found: ' + 
 let boot = fs.readFileSync(path.join(root, 'js/boot.js'), 'utf8'); boot = swap(boot, "'match', 'daily', 'net', 'info'", "'info'"); boot = swap(boot, "'game', 'online']", "'game', 'trial']"); fs.writeFileSync(path.join(out, 'js/boot.js'), boot);
 let page = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 page = page.split('\n').filter(l => !/css\/app\/|rel="manifest"|og:|twitter:|js\/app\.js/.test(l)).join('\n');
-page = swap(page, '<title>Lampblack</title>', '<title>Lampblack test: salvage and twists</title>');
-page = page.replace(/<meta name="claude:search" content="[^"]*">/, '<meta name="claude:search" content="A test version of Lampblack, a dark 3D lane defense game: hold a rooftop against waves of robots. This one adds salvage, where you pick one of three upgrades as you go, and waves with a twist such as a blackout or one giant robot. Plays against computer players on a phone or a computer. Smoky red city, lamplight. Also: tower defense, auto battler, prototype.">');
+page = swap(page, '<title>Lampblack</title>', '<title>Lampblack test</title>');
+page = page.replace(/<meta name="claude:search" content="[^"]*">/, '<meta name="claude:search" content="A test version of Lampblack, a dark 3D lane defense game: hold a rooftop against waves of robots. Fighters you can move, raids that raise your pay, upgrades to pick as you go, and waves with a twist such as a blackout or one giant robot. Plays against computer players on a phone or a computer. Smoky red city, lamplight. Also: tower defense, auto battler, prototype.">');
 page = swap(page, '</head>', '<style>#trial > .seg { margin-bottom: 10px; background: var(--tray); } #trialSay b { color: var(--lit); } #foundB { width: 100%; margin-bottom: 8px; background: var(--cream2); }</style>\n</head>');
 fs.writeFileSync(path.join(out, 'index.html'), page);
 // Matches that computers have carried to wave 7, three for each people, with different salvage in seat 0.
