@@ -32,7 +32,7 @@
     const group = Math.min(3.4, 1 + n / 7), opponent = S && Sim.waveElement(S, pid, wave);
     const { Fire, Leaf, Rock, Water, Air, Thunder } = Sim.FX;
     for (const f of list) {
-      const people = f.people || (S && S.players[pid].people), d = Sim.jobOf({ type: f.type, people }), who = Sim.PEOPLES[people] || {}, m = CFG.LEVEL[f.lvl - 1];
+      const people = f.people || (S && S.players[pid].people), d = Sim.jobOf({ type: f.type, people }), who = Sim.PEOPLES[people] || {}, m = Sim.rankOf(f.type, f.lvl);
       const path = Sim.PATHS[f.people || (S && S.players[pid].people)]?.[f.type]?.[f.path - 1];
       const elements = f.element || (S && S.players[pid].jobs[f.type]);
       let force = 1, staying = 1;
@@ -115,7 +115,7 @@
   function suits(S, f, k) {
     const pair = Sim.FUSED[k], base = pair ? SUIT(pair.of[0], f) + SUIT(pair.of[1], f) : SUIT(k, f), mate = Sim.pairOn(S, f, k);
     if (!mate && f.items.length >= CFG.WEAR || !mate && f.gear[k]) return 0;
-    return base * CFG.LEVEL[f.lvl - 1] * (mate ? 2.2 : 1) / (1 + f.items.length * 0.15);
+    return base * Sim.rankOf(f.type, f.lvl) * (mate ? 2.2 : 1) / (1 + f.items.length * 0.15);
   }
   function outfit(S, p, mine) {
     let best = null, most = 0;

@@ -21,8 +21,9 @@ for (const people of Object.keys(Sim.PEOPLES)) {
     const S = Sim.solo(seed * 7919, 'normal', people, Sim.CFG.QUICK); S.players[0].ai = 'hard'; S.players[0].boost *= 1.05;
     while (S.phase !== 'over' && !(S.wave === 7 && S.phase === 'build')) { Sim.step(S, AI.drive); S.events.length = 0; }
     const worn = S.units.filter(u => u.f && u.lane === 0 && !u.helper).flatMap(u => u.items), key = worn.slice().sort().join(), near = Math.abs(S.teams[0].core - S.teams[1].core) < 350;
-    if (S.phase === 'over' || !near || seen.has(key) || worn.length < 4) continue; seen.add(key);
+    if (S.phase === 'over' || !near || seen.has(key) || worn.length < 4 || !(Sim.championOf(S, 0)?.lvl >= 3)) continue; seen.add(key);
     for (const f of S.units) { const k = f.lane === 0 && !S.players[0].bag.length && f.items.find(q => Sim.ITEMS[q]); if (k) Sim.command(S, 0, { k: 'strip', id: f.id, item: k }); } // one to put on yourself
+    const c = Sim.championOf(S, 0); if (c) c.path = 0; // the choice is yours
     for (const p of S.players) delete p.mind; jump[people].push(S); console.log(people, 'seed', seed * 7919, 'wears', worn.join(', '), 'shop', S.players[0].shop.join(', '), 'next twist', S.twists[8]);
   }
 }

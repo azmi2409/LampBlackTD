@@ -16,7 +16,7 @@ button { font: 700 15px/1.1 Barlow, system-ui, sans-serif; color: var(--ink); ba
 button:focus-visible, canvas:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 button:active { transform: translateY(1px); }
 button:disabled { cursor: default; opacity: .5; }
-.menu #top, .menu #info, .menu #dock, .menu #views, .menu #viewB, .menu #flare, .menu #dare, .menu #toasts { display: none; }
+.menu #top, .menu #info, .menu #dock, .menu #views, .menu #viewB, .menu #flare, .menu #hero, .menu #dare, .menu #toasts { display: none; }
 
 @keyframes bump { 30% { transform: translateX(-4px) scale(1.03); } 60% { transform: translateX(3px); } }
 
@@ -89,7 +89,7 @@ h1 img { width: .94em; flex: none; filter: drop-shadow(0 0 9px #f58c263d); }
 #guideCard .top { position: sticky; top: 0; background: #252023; padding: 12px 0 8px; display: flex; gap: 8px; z-index: 1; } #guideCard .top .seg { flex: 1; } #guideX { background: var(--press); box-shadow: var(--under); color: var(--night); }
 .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--cream2); border-radius: 12px; } .seg.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 8px; } .seg button { background: none; padding: 0 4px; } .seg [aria-pressed=true], .seg [aria-selected=true] { background: var(--ink); color: var(--night); }
 .sheet .seg { background: var(--tray); border-radius: 6px; padding: 3px; } .sheet .seg button { color: var(--soft); } .sheet .seg [aria-pressed=true], .sheet .seg [aria-selected=true] { color: var(--lit); background: #3c2e25; box-shadow: var(--tab); }
-.faces { display: grid; gap: 6px; margin-bottom: 12px; } .n6 { grid-template-columns: repeat(6, minmax(0, 1fr)); } .n8, .n4, .n12 { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 380px; } .faces button { padding: 3px; background: var(--card); box-shadow: var(--rim); } .faces canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 5px; } .faces [aria-pressed=true] { background: var(--picked); box-shadow: var(--ring); }
+.faces { display: grid; gap: 6px; margin-bottom: 12px; } .n6, .n7 { grid-template-columns: repeat(6, minmax(0, 1fr)); } .n7 { grid-template-columns: repeat(7, minmax(0, 1fr)); } .n8, .n4, .n12 { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 380px; } .faces button { padding: 3px; background: var(--card); box-shadow: var(--rim); } .faces canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 5px; } .faces [aria-pressed=true] { background: var(--picked); box-shadow: var(--ring); }
 #guideCard h2 { margin: 0; font-size: 24px; } #guideCard p { margin: 6px 0 0; font-size: 15px; } #guideCard .sub { font-weight: 700; color: var(--lit); } #guideCard .note { color: var(--soft); font-size: 14px; } #guideCard table { margin: 10px 0 4px; } #guideCard tbody th { font-size: 14px; }
 #kinMore { background: var(--cream2); width: 100%; margin-bottom: 8px; }
 #menu .acts::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; background: linear-gradient(transparent, var(--foot)); pointer-events: none; } /* the text below fades out under the buttons */
@@ -146,7 +146,7 @@ button { transition: background-color .16s, border-color .16s, box-shadow .16s; 
 #reelSay { position: absolute; bottom: max(calc(var(--bar) * .14), var(--sb)); padding: 0 16px; font-weight: 500; font-size: clamp(16px, 2.6vmin, 24px); line-height: 1.25; color: var(--ink); opacity: 0; transition: opacity .15s; } .say #reelSay { opacity: 1; }
 #reelDark, #veil { position: absolute; inset: 0; background: #0b0809; opacity: 0; pointer-events: none; } #veil { z-index: 4; animation: lift .4s both; }
 @keyframes lift { from { opacity: 1; } to { opacity: 0; } }
-.reel #top, .reel #info, .reel #wavePreview, .reel #roofShards, .reel #toasts, .reel #views, .reel #viewB, .reel #flare, .reel #dare, .reel #dock, .reel #menu, .reel #paused, .reel #guide, .reel #hear { visibility: hidden; }
+.reel #top, .reel #info, .reel #wavePreview, .reel #roofShards, .reel #toasts, .reel #views, .reel #viewB, .reel #flare, .reel #hero, .reel #dare, .reel #dock, .reel #menu, .reel #paused, .reel #guide, .reel #hear { visibility: hidden; }
 @media (max-height: 520px) { #reel { --bar: 54px; } #reelSkip { bottom: 5px; } #reelClock { bottom: 16px; } #reelName { bottom: 10px; left: max(24px, var(--sl)); right: auto; white-space: nowrap; font-size: min(34px, 4.6vw); } #reelKick { top: auto; bottom: calc(var(--bar) + 6px); left: max(24px, var(--sl)); color: var(--ink); text-shadow: 0 1px 6px #000, 0 0 2px #000; } #reelSay { bottom: max(12px, var(--sb)); left: 50%; right: max(12px, var(--sr)); text-align: right; padding: 0; } }
 /* As an app (js/app.js): the line about installing, and the one about a new version over the buttons. */
 #install { display: flex; align-items: center; gap: 8px; margin-right: -8px; } #install span { flex: 1; } #install button, #fresh button { flex: none; } #installB { background: var(--cream2); } #installX { min-width: 44px; padding: 0; background: none; color: var(--soft); }

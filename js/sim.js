@@ -84,17 +84,17 @@
     kiln: { name: 'Kiln Union', kin: 'Orcs', jobs: ['gun', 'breaker'], cost: 1.32, hp: 1.36, melee: 1.25, quick: 1.09,
       kit: { guard: 'Water', blade: 'Thunder', gun: 'Fire', burst: 'Air', mender: 'Leaf', breaker: 'Rock', champ: 'Fire' },
       rage: 0.04, rageMax: 0.4, flyers: 0.65, ground: { rad: 1.6, time: 3, mult: 0.15 }, slam: { rad: 1.8, mult: 0.6 }, shield: 1.5, story: 'Foundry orcs who walked off the job and took their furnaces with them.',
-      units: { guard: 'Grate Guard', blade: 'Rivet Hook', gun: 'Slag Slinger', burst: 'Bellows Hand', mender: 'Tea Boiler', breaker: 'Hammer Boss' } },
+      units: { guard: 'Grate Guard', blade: 'Rivet Hook', gun: 'Slag Slinger', burst: 'Bellows Hand', mender: 'Tea Boiler', breaker: 'Hammer Boss', champ: 'Bessemer' } },
     glass: { name: 'Vitrine', kin: 'Elves', jobs: ['gun', 'guard'], hp: 0.84, guardHp: 0.98, swift: 1.25, dodge: 5, cost: 1.12, dmg: 1.14,
       kit: { guard: 'Water', blade: 'Air', gun: 'Leaf', burst: 'Fire', mender: 'Thunder', breaker: 'Rock', champ: 'Air' }, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
-      units: { guard: 'Pane Bearer', blade: 'Shard Dancer', gun: 'Lens Shot', burst: 'Bowl Singer', mender: 'Stem Grafter', breaker: 'Long Cutter' } },
+      units: { guard: 'Pane Bearer', blade: 'Shard Dancer', gun: 'Lens Shot', burst: 'Bowl Singer', mender: 'Stem Grafter', breaker: 'Long Cutter', champ: 'Cullet' } },
     night: { name: 'Night Shift', kin: 'Humans', jobs: ['burst', 'breaker'], hp: 0.92, reach: 1.3, mill: 0.8, crew: 2,
       kit: { guard: 'Leaf', blade: 'Air', gun: 'Fire', burst: 'Thunder', mender: 'Water', breaker: 'Rock', champ: 'Thunder' }, aura: { rad: 4.9, haste: 0.40, hit: 0.7 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
-      units: { guard: 'Door Warden', blade: 'Track Runner', gun: 'Flare Gunner', burst: 'Siren Crank', mender: 'Shift Medic', breaker: 'Drill Hand' } },
+      units: { guard: 'Door Warden', blade: 'Track Runner', gun: 'Flare Gunner', burst: 'Siren Crank', mender: 'Shift Medic', breaker: 'Drill Hand', champ: 'Captain Fuse' } },
     due: { name: 'The Overdue', kin: 'Undead', jobs: ['burst', 'mender'], cost: 0.77, hp: 0.72, dmg: 1, quick: 1.1,
       kit: { guard: 'Air', blade: 'Water', gun: 'Thunder', burst: 'Rock', mender: 'Leaf', breaker: 'Fire', champ: 'Water' },
       helper: { rad: 4, time: 6, cap: 4, power: 0.35 }, nurse: { cost: 0.2, hp: 0.35 }, rise: 0.2, story: 'The dead who still owed money. They were dug up to work it off, and quit.',
-      units: { guard: 'Lid Porter', blade: 'Page Cutter', gun: 'Nail Clerk', burst: 'Toll Ringer', mender: 'Wax Nurse', breaker: 'Spade Hand' } }
+      units: { guard: 'Lid Porter', blade: 'Page Cutter', gun: 'Nail Clerk', burst: 'Toll Ringer', mender: 'Wax Nurse', breaker: 'Spade Hand', champ: 'Mister Arrears' } }
   };
 
   const PATHS = {
@@ -117,21 +117,23 @@
   };
   /* ---- champions: one to a roof, called for oil. A champion grows by fighting instead of by oil, and has one skill, which you aim yourself. ---- */
   const CHAMPS = {
-    kiln: { job: 'Champion', name: 'Bessemer', cost: 140, hp: 520, dmg: 46, cd: 1.3, range: 0.9, speed: 3.0, plate: 3, r: 0.56, role: 'strike', air: true,
-      skill: { kind: 'leap', name: 'Hammerfall', wait: 15, time: 0.45, rad: 2.3, mult: 2.4, stun: 1.2, boss: 0.6 } },
+    kiln: { job: 'Champion', name: 'Bessemer', cost: 140, hp: 520, dmg: 50, cd: 1.3, range: 0.9, speed: 3.0, plate: 3, r: 0.56, role: 'strike', air: true,
+      skill: { kind: 'leap', name: 'Hammerfall', wait: 15, time: 0.45, rad: 2.1, mult: 3.4, stun: 1.2, boss: 0.6 } },
     glass: { job: 'Champion', name: 'Cullet', cost: 140, hp: 330, dmg: 30, cd: 0.65, range: 0.95, speed: 3.8, plate: 0, r: 0.42, role: 'strike', air: true,
-      skill: { kind: 'dash', name: 'Clean Line', wait: 14, time: 0.28, len: 9, wide: 0.55, mult: 4, back: 2 } },
-    night: { job: 'Champion', name: 'Captain Fuse', cost: 140, hp: 260, dmg: 44, cd: 1.15, range: 5, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'gun',
-      skill: { kind: 'drop', name: 'Powder Drop', wait: 16, delay: 0.9, rad: 1.9, mult: 4.5, pinned: 1.5 } },
-    due: { job: 'Champion', name: 'Mister Arrears', cost: 140, hp: 380, dmg: 34, cd: 1.1, range: 4.4, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'glow',
-      skill: { kind: 'raise', name: 'Back to Work', wait: 17, rad: 2.6, n: 6, ago: 9, time: 9, hp: 0.4, dmg: 0.45, wake: 0.4 } }
+      skill: { kind: 'dash', name: 'Clean Line', wait: 14, time: 0.28, len: 9, wide: 0.5, mult: 5, back: 2 } },
+    night: { job: 'Champion', name: 'Captain Fuse', cost: 140, hp: 300, dmg: 46, cd: 1.15, range: 5, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'gun',
+      skill: { kind: 'drop', name: 'Powder Drop', wait: 16, delay: 0.9, rad: 1.9, mult: 6.5, pinned: 1.5 } },
+    due: { job: 'Champion', name: 'Mister Arrears', cost: 140, hp: 400, dmg: 44, cd: 1.1, range: 4.4, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'glow',
+      skill: { kind: 'raise', name: 'Back to Work', wait: 17, rad: 2.7, n: 7, ago: 10, time: 10, hp: 0.65, dmg: 0.9, wake: 0.5 } }
   };
   Object.assign(PATHS.kiln, { champ: [{ name: 'Aftershock', desc: 'A second blow follows, with 60% of the damage.', again: 0.6 }, { name: 'Stand Ground', desc: 'For 4 seconds robots go for him, and he takes 60% less.', brace: 4, cut: 0.6 }] });
   Object.assign(PATHS.glass, { champ: [{ name: 'There and Back', desc: 'She cuts the same line again on the way back.', twice: true }, { name: 'Weak Point', desc: 'Robots below 30% health fall at once. Not bosses.', under: 0.3 }] });
   Object.assign(PATHS.night, { champ: [{ name: 'Second Barrel', desc: 'Another lands on the same spot a second later.', again: 1 }, { name: 'Burning Tar', desc: 'The ground burns for 5 seconds.', tar: 5, share: 0.05 }] });
-  Object.assign(PATHS.due, { champ: [{ name: 'Overtime', desc: 'The raised ones stay twice as long.', time: 18 }, { name: 'Final Notice', desc: 'The raised ones blow up when they go.', fuse: 1.1 }] });
+  Object.assign(PATHS.due, { champ: [{ name: 'Overtime', desc: 'The raised ones stay twice as long.', time: 20 }, { name: 'Final Notice', desc: 'The raised ones blow up when they go.', fuse: 1.1 }] });
   // Experience: each wave's robots share out 1 point, double for what the champion beats itself. GROW: the points each level takes.
-  const GROW = [0, 1.8, 5, 9.5, 15], RAID_XP = 0.03, FIRST_WAIT = 3;
+  const GROW = [0, 1.5, 4.2, 8, 12.5], RAID_XP = 0.03, FIRST_WAIT = 3;
+  // What each level multiplies. A champion starts below a fighter of its price and ends above one.
+  const HEROIC = [0.8, 1.5, 2.8, 5.2, 9], rankOf = (type, lvl) => (type === 'champ' ? HEROIC : CFG.LEVEL)[lvl - 1];
   const jobOf = u => u.type === 'champ' ? CHAMPS[u.people] : FIGHTERS[u.type];
   const basePath = {};
   const pathOf = f => f.path ? PATHS[f.people][f.type][f.path - 1] : basePath;
@@ -352,7 +354,7 @@
 
   // One place that works out what a fighter or a machine is worth. The rules and the descriptions both use it.
   function fighterStats(type, people, lvl) {
-    const d = jobOf({ type, people }), m = CFG.LEVEL[lvl - 1], who = PEOPLES[people];
+    const d = jobOf({ type, people }), m = rankOf(type, lvl), who = PEOPLES[people];
     return { hp: Math.round(d.hp * m * (type === 'guard' && who.guardHp || who.hp || 1)), dmg: d.dmg * m * (who.dmg || 1) * (d.shot ? 1 : who.melee || 1) * (type === 'burst' && who.aura ? who.aura.hit : 1), plate: d.plate * (1 + (lvl - 1) * CFG.PLATE_LVL), haste: who.swift || 1, heal: (d.heal || 0) * m };
   }
   // A Quick match leaves its oil for fighters instead of pumps, so from wave 6 its robots toughen up faster.
@@ -1466,6 +1468,6 @@
     S.units = S.units.filter(u => u.f); S.units.forEach(u => { u.type = map[u.type] || u.type; u.people = keys[u.lane]; setStats(u); rest(u); }); S.shots = []; S.queue = []; S.v = 2; return upgrade(S);
   }
 
-  root.Sim = { text: rules.toString(), CHAMPS, GROW, jobOf, championOf, skillOf, aim, worthIt, dashTo, bodies, ITEMS, FUSED, GEAR, gearBy, loot, owns, pairOn, SHOP, SWARM, itemOf, fuses, gearOf, shopCost, lootOf, OVER, COMBO, TWISTS, twistOf, REACT, darePay, dareFoes, PATHS, reach, FX, cost, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, rehearse, income, millCost, upCost, raidCost, refund, fightersOf, millMax, tradeOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
+  root.Sim = { text: rules.toString(), CHAMPS, GROW, rankOf, jobOf, championOf, skillOf, aim, worthIt, dashTo, bodies, ITEMS, FUSED, GEAR, gearBy, loot, owns, pairOn, SHOP, SWARM, itemOf, fuses, gearOf, shopCost, lootOf, OVER, COMBO, TWISTS, twistOf, REACT, darePay, dareFoes, PATHS, reach, FX, cost, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, rehearse, income, millCost, upCost, raidCost, refund, fightersOf, millMax, tradeOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

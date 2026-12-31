@@ -29,17 +29,19 @@
     players: S.players.map(p => ({
       id: p.id, team: p.team, people: p.people, ai: yes(p.ai), boost: p.boost, brass: p.brass, mills: p.mills, trade: n(p.trade), ready: yes(p.ready), flares: p.flares, dare: yes(p.dare), dares: p.dares, held: p.held,
       incoming: p.incoming.map(q => [q.type, q.from, q.cost]), stats: ['built', 'kills', 'leaks', 'raids', 'plunder', 'earned', 'items'].map(k => p.stats[k]), jobs: Object.keys(FIGHTERS).map(k => p.jobs[k]), pick: p.pick || '', bossesLeft: p.bossesLeft,
-      waveCount: n(p.waveCount), purse: n(p.purse), bag: p.bag, shop: p.shop, glow: p.glow, charge: p.charge, over: p.over
+      waveCount: n(p.waveCount), purse: n(p.purse), bag: p.bag, shop: p.shop, glow: p.glow, charge: p.charge, over: p.over, wait: p.wait, casts: p.casts
     })),
     units: S.units.map(u => ({
       id: u.id, f: yes(u.f), lane: u.lane, type: u.type, people: u.people || '', element: list(u.element), items: list(u.items), gear: Object.keys(u.gear || {}).sort(), off: yes(u.off), c: n(u.c), r0: n(u.r0), lvl: u.lvl || 1, path: n(u.path), born: n(u.born), fresh: n(u.fresh), spent: n(u.spent),
       from: u.from ?? -1, cost: n(u.cost), x: u.x, y: u.y, px: u.px, py: u.py, r: u.r, fx: n(u.fx), fy: n(u.fy), moving: yes(u.moving), dead: yes(u.dead), hp: u.hp, max: u.max, haste: u.haste || 1, dmg: u.dmg, plate: u.plate, shield: n(u.shield), rage: n(u.rage), nursed: yes(u.nursed), rose: yes(u.rose),
       cdT: u.cdT, tid: n(u.tid), stun: n(u.stun), slow: n(u.slow), guard: n(u.guard), hits: n(u.hits), chain: n(u.chain), count: n(u.count), look: u.look, call: n(u.call), callT: n(u.callT), sing: n(u.sing), mesh: n(u.mesh), run: n(u.run), rx: n(u.rx), ringT: n(u.ringT), wet: n(u.wet), chill: n(u.chill),
       burns: (u.burns || []).map(b => [b.left, b.next, b.dmg]), helper: yes(u.helper), life: n(u.life), dodged: n(u.dodged), lit: n(u.lit), used: yes(u.used), open: n(u.open), wind: n(u.wind), wx: n(u.wx), wy: n(u.wy),
-      big: n(u.big), toll: n(u.toll), gold: n(u.gold), worth: u.worth ?? 1, pace: u.pace || 1, bold: yes(u.bold), ice: n(u.ice), jam: n(u.jam), pullT: n(u.pullT), iceT: n(u.iceT), pealT: n(u.pealT), relit: n(u.relit), arcs: n(u.arcs), q: n(u.q), shade: n(u.shade), dim: yes(u.dim)
+      big: n(u.big), toll: n(u.toll), gold: n(u.gold), worth: u.worth ?? 1, pace: u.pace || 1, bold: yes(u.bold), ice: n(u.ice), jam: n(u.jam), pullT: n(u.pullT), iceT: n(u.iceT), pealT: n(u.pealT), relit: n(u.relit), arcs: n(u.arcs), q: n(u.q), shade: n(u.shade), dim: yes(u.dim),
+      xp: n(u.xp), brace: n(u.brace), fuse: n(u.fuse), risen: u.risen || '', act: u.act ? [u.act.k, n(u.act.fx), n(u.act.fy), u.act.x, u.act.y, u.act.left, n(u.act.time), u.act.hit || [], yes(u.act.back)] : []
     })),
     shots: S.shots.map(s => ({ id: s.id, lane: s.lane, f: yes(s.f), kind: s.kind, x: s.x, y: s.y, px: s.px, py: s.py, tid: s.tid, tx: s.tx, ty: s.ty, dmg: s.dmg, lvl: s.lvl, src: s.src, element: list(s.element), sp: s.sp, rad: n(s.rad) })),
     ground: S.ground.map(g => ({ lane: g.lane, x: g.x, y: g.y, rad: g.rad, left: g.left, dmg: g.dmg, element: list(g.element), share: n(g.share) })),
+    falls: S.falls.map(q => [q.lane, q.x, q.y, q.left, q.src, q.mult]), graves: S.graves.map(g => [g.lane, g.x, g.y, g.at, g.type]),
     queue: S.queue.map(q => ({ at: q.at, lane: q.lane, type: q.type, from: q.from ?? -1, cost: q.cost, mod: q.mod && q.mod.sum ? 'sum' : q.mod || '' }))
   });
   const print = S => hash(JSON.stringify(digest(S)));

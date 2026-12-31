@@ -64,8 +64,18 @@
     return { name, from: from > 1 ? from : 0, says: says + (d.boss ? ` It does this about every ${sec(d.move.every)}. A Breaker's stun breaks it off.` : '') };
   }
 
+  // What a champion's skill does, with the numbers of this level.
+  function deed(people, lvl, path) {
+    const m = Sim.skillOf({ people, path, type: 'champ' }), v = Sim.fighterStats('champ', people, lvl, path), hit = n0(v.dmg * (m.mult || 0)), wait = `Ready every ${sec(m.wait)}.`;
+    return { name: Sim.CHAMPS[people].skill.name, wait: m.wait, verb: { leap: 'Slam', dash: 'Dash', drop: 'Drop', raise: 'Raise' }[m.kind], where: { leap: 'Tap your roof where he should land', dash: 'Tap your roof: she cuts the line to it', drop: 'Tap your roof where the powder should land', raise: 'Tap where robots or fighters have fallen' }[m.kind], says: {
+      leap: `He jumps to the spot you pick and strikes everything within ${tiles(m.rad)} for ${hit} damage. It stuns for ${sec(m.stun)}, bosses for ${sec(m.boss)}, and breaks off a boss's move.`,
+      dash: `She cuts along the line you draw, up to ${tiles(m.len)} long, for ${hit} damage. Each robot that falls to it brings the skill back ${sec(m.back)} sooner.`,
+      drop: `A powder keg lands on the spot you pick ${sec(m.delay)} later: ${hit} damage within ${tiles(m.rad)}, and ${m.pinned} times that on stunned robots.`,
+      raise: `Up to ${m.n} robots that fell within ${tiles(m.rad)} in the last ${sec(m.ago)} get up and fight for you for ${sec(m.time)}. Your own fallen fighters there get up too, at ${pct(m.wake)} health.` }[m.kind] + ' ' + wait };
+  }
+
   function fighter(type, people, lvl, path) {
-    const d = FIGHTERS[type], v = Sim.fighterStats(type, people, lvl, path), top = Sim.fighterStats(type, people, Math.max(3, lvl));
+    const d = Sim.jobOf({ type, people }), v = Sim.fighterStats(type, people, lvl, path), top = Sim.fighterStats(type, people, Math.max(3, lvl));
     const who = PEOPLES[people], choice = Sim.PATHS[people]?.[type]?.[path - 1];
     const spec = base => choice && base ? { ...base, ...choice } : base;
     const ground = spec(who.ground), slam = spec(who.slam), helper = spec(who.helper), nurse = spec(who.nurse);
@@ -82,6 +92,7 @@
     if (d.slow) skill = `Robots it hits move ${pct(1 - CFG.SLOW_MOVE)} slower and wait ${pct(CFG.SLOW_CD - 1)} longer between attacks for ${sec(d.slow)}.`;
     if (d.ward) skill = `Fighters it ${who.shield ? 'shields' : 'heals'} take ${pct(CFG.WARD_CUT)} less damage for ${sec(d.ward)}.`;
     if (d.stun) skill = `The stun spreads to every robot within ${tiles(d.stun.rad)}, except bosses.`;
+    if (type === 'champ') { how = `Your one champion. Called once for oil, then grows by fighting: every robot beaten on your roof counts, and double if your champion beat it.${d.shot ? '' : ' Hits one robot at a time.'}`; const s = deed(people, lvl, path); skill = `<b>${s.name}.</b> ${s.says}`; }
     if (who.rage) {
       how += ` Each hit taken adds ${pct(who.rage)} damage, up to ${pct(who.rageMax)}.`;
       if (d.second && ground) how += ` Shots burn ground within ${tiles(ground.rad)} for ${pct(ground.mult)} shot damage per second for ${sec(ground.time)}.`;
@@ -97,7 +108,7 @@
     if (path && Sim.PATHS[people]?.[type]) how += ` ${Sim.PATHS[people][type][path - 1].name}: ${Sim.PATHS[people][type][path - 1].desc}`;
     return {
       name: `${PEOPLES[people].units[type]} (${d.job})`, job: d.job, kind: d.shot ? 'Ranged' : 'Melee', reach: tiles(Sim.reach({ type, people, lvl, path })), aggro: tiles(Math.max(Sim.aggroOf(d, true), d.shot ? Sim.reach({ type, people, path }) + d.r : 0)), stands: !d.shot, hits: d.air ? 'Ground and flyers' : 'Ground only',
-      hp: v.hp, dmg: n0(v.dmg), heal: d.heal && !who.shield ? n0(v.heal) : null, shield: d.heal && who.shield ? n0(v.heal * who.shield) : null, every: sec(d.cd / v.haste), plate: n1(v.plate), how, skill, hasSkill: lvl >= 3
+      hp: v.hp, dmg: n0(v.dmg), heal: d.heal && !who.shield ? n0(v.heal) : null, shield: d.heal && who.shield ? n0(v.heal * who.shield) : null, every: sec(d.cd / v.haste), plate: n1(v.plate), how, skill, hasSkill: lvl >= 3 || type === 'champ'
     };
   }
 
@@ -165,6 +176,6 @@
   // The two short lines under the dare button. It gets harder with each one won in a row.
   const dare = p => { const q = Sim.dareFoes(p); return p.dare ? `Any that get past cost ${CFG.DARE.lamp} times as much` : `Robots: ${pct(q.hp - 1)} more health, hit ${pct(q.dmg - 1)} harder`; };
   const effect = element => effects[element];
-  root.Info = { beat, dare, item, twist, edge, gift, skill, effect, react, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
+  root.Info = { deed, beat, dare, item, twist, edge, gift, skill, effect, react, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
   if (typeof module !== 'undefined') module.exports = root.Info;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

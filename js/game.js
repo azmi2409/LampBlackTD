@@ -27,7 +27,7 @@ window.startLampblack = ready => {
       const bot = Robots.has(n), live = Figures.has(n), g = (bot ? Robots : live ? Figures : Models).model(n, 1).clone(), one = (a) => new T.InstancedBufferAttribute(new Float32Array(a), 4); g.setAttribute('iAnim', one([0.6, bot ? 0.7 : live ? 0 : 0.4, 0, live ? 2 : 0])); const who = n.split('_')[0], own = PEOPLES[who], team = own ? [0.72, 0.78, 0.8] : [0.31, 0.7, 0.63]; g.setAttribute('iTint', one([...team, 1]));
       const grp = new T.Group(); for (const m of bot ? [view.metal] : live ? [Figures.skin(n).mat] : [view.ink, view.mat]) { const q = new T.InstancedMesh(g, m, 1); q.setMatrixAt(0, new T.Matrix4().makeRotationY(0.55)); q.frustumCulled = false; grp.add(q); }
       sc.add(grp); sc.background = new T.Color(BG[who] || (FOES[n] ? '#4a2020' : '#3b3436'));
-      const h = own ? { glass: 1.62, night: 1.45, kiln: 1.3, due: 1.4 }[who] : tall[n] || 0.9, mid = n === 'bat' || n === 'eye' ? 0.68 : own ? h * 0.52 : h * 0.47; const far = own ? 2.35 : 2.75; cam.position.set(0, mid + h * (own ? 0.62 : 0.9), h * far); cam.lookAt(0, mid, 0);
+      const h = own ? { glass: 1.62, night: 1.45, kiln: 1.3, due: 1.4 }[who] : tall[n] || 0.9, mid = n === 'bat' || n === 'eye' ? 0.68 : own ? h * 0.52 : h * 0.47; const far = own ? 2.35 : 2.75; if (/_champ$/.test(n)) { cam.position.set(0, h * 1.02, h * 1.6); cam.lookAt(0, h * 0.82, 0.06); } else { cam.position.set(0, mid + h * (own ? 0.62 : 0.9), h * far); cam.lookAt(0, mid, 0); }
       r.render(sc, cam); const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); if (x) x.imageSmoothingQuality = 'high', x.drawImage(stage, 0, 0, size, size); pics[n] = c; sc.remove(grp);
     }
   }
@@ -63,7 +63,7 @@ window.startLampblack = ready => {
   function send(cmd, quiet) {
     const r = net ? net.send(cmd) : Sim.command(S, ME, cmd); if (net) S = net.view;
     if (!r.ok) { if (!quiet) { toast(r.why, 'bad'); Sound.play('no'); if (/oil/.test(r.why)) bump($('purse'), 'short'); } }
-    else if (cmd.k !== 'flare' && cmd.k !== 'dare') { Sound.play({ build: 'build', up: 'up', sell: 'sell', move: 'build', mill: 'mill', raid: 'raid', ready: 'tap', boss: 'tap', buy: 'pay', wear: 'up', strip: 'tap', path: 'up' }[cmd.k]); }
+    else if (cmd.k !== 'flare' && cmd.k !== 'dare') { Sound.play({ build: 'build', up: 'up', sell: 'sell', move: 'build', mill: 'mill', raid: 'raid', ready: 'tap', boss: 'tap', buy: 'pay', wear: 'up', strip: 'tap', path: 'up', skill: 'tap' }[cmd.k]); }
     drain(); if (lesson) teach(); refresh(); return r;
   }
 
@@ -102,7 +102,7 @@ window.startLampblack = ready => {
         case 'atk': if (near && !demo && view.look.has(e.id)) { const u = e.type === 'gun' && S.units.find(q => q.id === e.id), s = u && u.people ? 'gun_' + u.people : { blade: 'stab', gun: 'gun', burst: 'chime', breaker: 'thud', guard: 'thud', bailiff: 'slam', eviction: 'slam', auditor: 'slam', wrecker: 'slam', mortar: 'blast', puller: 'thud' }[e.type]; if (s) Sound.play(s); } break;
         case 'heal': if (near && !demo) Sound.play('heal'); break;
         case 'zap': if (e.team === 0 && heard) Sound.play('zap'); break;
-        case 'die': if (e.lane === ME && !demo) { if (heard) Sound.play(e.boss ? 'bossdie' : 'die'); if (e.boss && !e.run && !S.sudden) fallen.push(e.type); } break;
+        case 'die': if (e.lane === ME && !demo) { if (heard) Sound.play(e.boss ? 'bossdie' : 'die'); if (e.f && e.type === 'champ') toast(`${heroName()} is down until the next wave`, 'bad'); if (e.boss && !e.run && !S.sudden) fallen.push(e.type); } break;
         case 'wind': if (e.lane === ME && heard) Sound.play('wind'); if (e.lane === ME && !demo && S.players[ME].flares > 0 && !pref.met.flare) toast('Press Flare when the mark turns gold'); break;
         case 'move': if (e.lane === ME && heard) Sound.play(e.kind === 'alarm' ? 'wave' : 'slam'); break;
         case 'flare': if (e.lane === ME && !demo) { if (!reel) Sound.play(e.perfect ? 'perfect' : 'flare'); if (e.perfect) { bump($('flare'), 'bump'); toast(`Perfect! ${Info.pct(CFG.FLARE.more)} more damage for ${CFG.FLARE.stagger} seconds`, 'good'); } } break;
@@ -112,6 +112,10 @@ window.startLampblack = ready => {
         case 'sky': if (near && heard) Sound.play('zap'); break;
         case 'leap': if (near && heard) Sound.play('slam'); break;
         case 'breach': if (near && heard) Sound.play('thud'); break;
+        case 'skill': if (near && heard) Sound.play({ leap: 'wind', dash: 'stab', drop: 'gun', raise: 'rise' }[e.kind]); break;
+        case 'land': if (near && heard) Sound.play('slam'); if (e.lane === ME && !demo && !e.again) hold = 0.06; break;
+        case 'skill-ready': if (e.lane === ME && !demo && S.phase === 'battle') { if (heard) Sound.play('up'); bump($('hero'), 'bump'); } break;
+        case 'grown': if (e.lane === ME && !demo) { const f = Sim.championOf(S, ME); toast(`${heroName()} is now level ${e.lvl}${f && f.lvl >= 3 && !f.path ? '. Choose what the skill becomes' : ''}`, 'good'); bump($('hero'), 'bump'); } break;
         case 'refill': if (e.lane === ME && !demo) { bump($('flare'), 'bump'); if (heard) Sound.play('up'); toast('Your flare is back', 'good'); } break;
         case 'gold': if (e.lane === ME && !demo) { if (heard) Sound.play('pay'); toast(`Oil carrier stopped: +${e.got} oil`, 'good'); } break;
         case 'away': if (e.lane === ME && !demo) toast(`An oil carrier got away: your rivals split its oil`, 'bad'); break;
@@ -127,7 +131,7 @@ window.startLampblack = ready => {
         case 'freeze': if (near && heard) Sound.play('zap'); break;
         case 'hook': case 'sink': if (near && heard) Sound.play('thud'); break;
         case 'dare': if (e.lane === ME && !demo) toast(e.won ? `Dare won: +${e.got} oil` : 'Dare lost: some got past you', e.won ? 'good' : 'bad'); break;
-        case 'broke': if (e.flare) { if (e.lane === ME && !demo) toast('Your flare stopped it', 'good'); break; } if (e.lane === ME && !demo) { if (heard) Sound.play('up'); toast('Your Breaker stopped it', 'good'); } break;
+        case 'broke': if (e.champ) { if (e.lane === ME && !demo) { if (heard) Sound.play('up'); toast(`${heroName()} stopped it`, 'good'); } break; } if (e.flare) { if (e.lane === ME && !demo) toast('Your flare stopped it', 'good'); break; } if (e.lane === ME && !demo) { if (heard) Sound.play('up'); toast('Your Breaker stopped it', 'good'); } break;
         case 'rise': if (e.lane === ME && heard) Sound.play('rise'); break;
         case 'blast': if (e.lane === ME && !reel) Sound.play('blast'); break;
         case 'wave': if (demo) break; if (S.players[ME].flares > 1 && !S.sudden) toast('Your lamp is behind, so you get two flares'); if (reel && reel.auto) end(); fallen = []; wonItem = held = null; { const w = WAVES[e.wave - 1], bosses = S.sudden ? [] : w.u.flatMap(q => FOES[q[0]].boss ? Array(q[1]).fill(q[0]) : []); Sound.near = S.teams[0].core < CFG.CORE / 4; Sound.tense = 1; if (bosses.length && free()) { view.prepare(new Set(bosses)); watch(bosses, { auto: true, full: bosses.length < 2 && !pref.met[bosses[0]] }); if (!pref.met[bosses[0]]) { pref.met = { ...pref.met, [bosses[0]]: 1 }; store.set(PREF, pref); } } else { Sound.play(S.sudden || w.trait === 'Boss' ? 'boss' : 'wave'); const tw = Sim.twistOf(S); if (tw) banner(Sim.TWISTS[tw].name, Info.twist[tw].cry, tw); else toast(S.sudden ? `Sudden death: swarm ${S.swarm}` : w.trait === 'Boss' ? FOES[w.u[0][0]].name + ' is here' : 'Wave ' + e.wave + ' is here'); } } last = 0; picked = null; type = null; carry = null; hover = cursor = null; if (tab === 'gear') tab = 'fight'; panel(); break;
@@ -137,7 +141,7 @@ window.startLampblack = ready => {
         case 'plunder': if (e.lane === ME && !demo) toast('Your raider hit their lamp: +' + e.got + ' oil', 'good'); break;
         case 'pay': if (e.lane === ME && !demo) { toast('Wave pay: +' + e.got + ' oil', 'good'); Sound.play('pay'); } break;
         case 'bolt': if (!demo) toast('Time is up. What is left runs for the lamp.'); break;
-        case 'build-phase': armed = false; if (!demo) { const tw = Sim.twistOf(S), did = Object.entries(S.players[ME].did || {}).filter(q => q[1] >= 1).sort((a, b) => b[1] - a[1])[0]; if (tw) banner('Next: ' + Sim.TWISTS[tw].name, Info.twist[tw].says, tw + ' next'); else if (did) toast(`${itemName(did[0])} did ${num(did[1]).toLocaleString('en-US')} damage`, 'good'); } if (!demo) Best.wave(S); Sound.tense = 0; $('dockBody').scrollTop = 0; if (!demo) { if (S.sudden) toast('Last build. Sudden death starts next: finish your upgrades and put your items on.', 'bad'); panel(); const down = fallen; fallen = []; if (down.length && free()) watch(down, { auto: true, fall: true, says: wonItem ? `It dropped the ${itemName(wonItem)}.` : '' }); } break;
+        case 'build-phase': armed = ready_ = false; goal = null; if (!demo) { const tw = Sim.twistOf(S), did = Object.entries(S.players[ME].did || {}).filter(q => q[1] >= 1).sort((a, b) => b[1] - a[1])[0]; if (tw) banner('Next: ' + Sim.TWISTS[tw].name, Info.twist[tw].says, tw + ' next'); else if (did) toast(`${did[0] === 'champ' ? heroName() : itemName(did[0])} did ${num(did[1]).toLocaleString('en-US')} damage`, 'good'); } if (!demo) Best.wave(S); Sound.tense = 0; $('dockBody').scrollTop = 0; if (!demo) { if (S.sudden) toast('Last build. Sudden death starts next: finish your upgrades and put your items on.', 'bad'); panel(); const down = fallen; fallen = []; if (down.length && free()) watch(down, { auto: true, fall: true, says: wonItem ? `It dropped the ${itemName(wonItem)}.` : '' }); } break;
         case 'over': if (reel && reel.auto) end(); if (!demo) setTimeout(finish, 900); break;
       }
     }
@@ -212,20 +216,21 @@ window.startLampblack = ready => {
     const box = $('panel'), p = S.players[ME], f = picked && S.units.find(u => u.id === picked && u.f);
     document.querySelectorAll('#tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.t === tab));
     if (f && tab === 'fight') {
-      const up = Sim.upCost(f), L = f.lvl;
-      const v = Info.fighter(f.type, p.people, L, f.path), nx = L < CFG.LEVEL.length && Info.fighter(f.type, p.people, L + 1, f.path), paths = Sim.PATHS[p.people]?.[f.type], needsPath = paths && !f.path && L >= 2;
+      const hero = f.type === 'champ', up = hero ? 0 : Sim.upCost(f), L = f.lvl;
+      const v = Info.fighter(f.type, p.people, L, f.path), nx = L < CFG.LEVEL.length && Info.fighter(f.type, p.people, L + 1, f.path), paths = Sim.PATHS[p.people]?.[f.type], needsPath = paths && !f.path && L >= (hero ? 3 : 2);
       const stat = (k, now, then) => `<div><dt>${k}</dt><dd>${now}${then && then !== now ? ` <ins>${then}</ins>` : ''}</dd></div>`, power = q => q.shield ? ['Shields', q.shield] : q.heal ? ['Heals', q.heal] : ['Damage', q.dmg];
       const big = f.gear?.heart ? Sim.ITEMS.heart : { hp: 1, dmg: 1 }, hit = q => { const [k, n] = power(q); return k === 'Damage' ? num(n * big.dmg) : n; };
       const stats = `<dl class="stats">${stat('Health', num(v.hp * big.hp), nx && num(nx.hp * big.hp))}${stat(power(v)[0], hit(v), nx && hit(nx))}${stat('Every', v.every)}${stat(`${v.kind}, reach`, v.reach.replace(/ tiles?/, ''))}</dl>`;
-      box.className = 'pick'; box.innerHTML = `<div class="one">${pic(p.people + '_' + f.type, 168)}<div><h2>${PEOPLES[p.people].units[f.type]} <span class="pips" role="img" aria-label="level ${L} of ${CFG.LEVEL.length}">${CFG.LEVEL.map((_, i) => `<i class="${i < L ? 'on' : ''}"></i>`).join('')}</span></h2><p class="who">${d_(f.type)}${f.path ? ', ' + paths[f.path - 1].name : ''} ${[].concat(f.element || []).map(badge).join(' ')}</p>${stats}</div></div>
+      box.className = 'pick'; box.innerHTML = `<div class="one">${pic(p.people + '_' + f.type, 168)}<div><h2>${PEOPLES[p.people].units[f.type]} <span class="pips" role="img" aria-label="level ${L} of ${CFG.LEVEL.length}">${CFG.LEVEL.map((_, i) => `<i class="${i < L ? 'on' : ''}"></i>`).join('')}</span></h2><p class="who">${hero ? 'Champion' : d_(f.type)}${f.path ? ', ' + paths[f.path - 1].name : ''} ${[].concat(f.element || []).map(badge).join(' ')}</p>${stats}</div></div>
         ${S.phase === 'build' && (f.items.length || p.bag.length) ? `<div class="gear">${f.items.map(k => btn(`data-off="${k}" aria-label="Take off the ${itemName(k)}"`, `${chipOf(k)}<span><b>${itemName(k)}</b><small>Take off</small></span>`)).join('')}${[...new Set(p.bag)].filter(k => fits(f, k)).map(k => btn(`data-on="${k}" class="${Sim.pairOn(S, f, k) ? 'mix' : ''}" aria-label="Put on the ${itemName(k)}: ${Info.item[k]}"`, `${chipOf(k)}<span><b>${itemName(k)}</b><small>Put on</small></span>`)).join('')}</div>` : ''}
-        <p class="skill">${pref.met.move || S.phase !== 'build' ? '' : '<b>Drag it to another tile to move it.</b> '}${L === 1 ? `Level 3 adds a skill. ${v.skill}` : L === 2 ? `Next: ${v.skill}` : v.skill}</p>
+        <p class="skill">${pref.met.move || S.phase !== 'build' ? '' : '<b>Drag it to another tile to move it.</b> '}${hero ? v.skill : L === 1 ? `Level 3 adds a skill. ${v.skill}` : L === 2 ? `Next: ${v.skill}` : v.skill}</p>
         ${needsPath ? `<fieldset class="path-options" id="pathChoices"><legend>${L === 2 ? 'Level 3: choose a path for good' : 'Choose a path for good. It\'s free'}</legend>${paths.map((q, i) => btn(`data-path="${i + 1}" data-cost="${L === 2 ? up : 0}"`, `<b>${q.name}</b><small>${q.desc}</small>${L === 2 ? `<em>${price(up)}</em>` : ''}`)).join('')}</fieldset>` : ''}
-        <div class="row">${needsPath ? '' : btn(`class="main" id="upB" data-cost="${L < CFG.LEVEL.length ? up : ''}" ${L >= CFG.LEVEL.length ? 'disabled' : ''}`, L < CFG.LEVEL.length ? `Upgrade ${price(up)}` : 'Top level')}${btn('id="sellB"', `Sell ${price(Sim.refund(S, f))}`)}${btn('id="moreB" aria-haspopup="dialog"', 'Details')}${btn('id="backB"', 'Done')}</div>`;
+        ${hero && !needsPath ? `<p class="xp" style="--p:${heroGrown(f).toFixed(3)}"><span>${L < CFG.LEVEL.length ? `Level ${L + 1} comes from fighting${L === 1 ? '. At level 3 you choose what the skill becomes' : ''}` : 'Top level'}</span></p>` : ''}
+        <div class="row">${needsPath || hero ? '' : btn(`class="main" id="upB" data-cost="${L < CFG.LEVEL.length ? up : ''}" ${L >= CFG.LEVEL.length ? 'disabled' : ''}`, L < CFG.LEVEL.length ? `Upgrade ${price(up)}` : 'Top level')}${btn('id="sellB"', `Sell ${price(Sim.refund(S, f))}`)}${btn('id="moreB" aria-haspopup="dialog"', 'Details')}${btn('id="backB"', 'Done')}</div>`;
       $('moreB').onclick = () => guide('fight', f.type, p.people);
       box.querySelectorAll('[data-on]').forEach(b => b.onclick = () => give(f, b.dataset.on)); box.querySelectorAll('[data-off]').forEach(b => b.onclick = () => { send({ k: 'strip', id: f.id, item: b.dataset.off }); panel(); });
       box.querySelectorAll('[data-path]').forEach(b => b.onclick = () => { if (send({ k: L === 2 ? 'up' : 'path', id: f.id, path: +b.dataset.path }).ok) panel(); });
-      if (!needsPath) $('upB').onclick = () => { send({ k: 'up', id: f.id }); panel(); }; $('sellB').onclick = () => { send({ k: 'sell', id: f.id }); last = 0; picked = null; panel(); }; $('backB').onclick = () => { last = 0; picked = null; panel(); };
+      if ($('upB')) $('upB').onclick = () => { send({ k: 'up', id: f.id }); panel(); }; $('sellB').onclick = () => { send({ k: 'sell', id: f.id }); last = 0; picked = null; panel(); }; $('backB').onclick = () => { last = 0; picked = null; panel(); };
     } else if (tab === 'fight') {
       box.className = 'fight'; const fighting = S.phase === 'battle';
       box.innerHTML = `<div class="cards">${Object.entries(FIGHTERS).map(([k, d]) => btn(`class="card${type === k ? ' on' : ''}" data-f="${k}" data-cost="${Sim.cost(k, p.people)}" aria-pressed="${type === k}"`, `${pic(p.people + '_' + k)}<span><i class="name">${PEOPLES[p.people].units[k]}</i><i class="job">${d.job}<em>, ${Info.fighter(k, p.people, 1).kind.toLowerCase()}</em></i><b>${price(Sim.cost(k, p.people))}</b></span>${signs(p.jobs[k])}`)).join('')}</div>
@@ -252,7 +257,7 @@ window.startLampblack = ready => {
     }
     paintAll(box); refresh(); steady(box);
   }
-  const d_ = k => FIGHTERS[k].job;
+  const d_ = k => k === 'champ' ? 'Champion' : FIGHTERS[k].job;
   // The first robot of the coming wave that has a skill, named before you build.
   const heads = () => { const tw = Sim.twistOf(S); if (tw) return `<b class="twist">${Sim.TWISTS[tw].name}.</b> ${Info.twist[tw].says}`; const w = WAVES[S.wave - 1], k = !S.sudden && w.u.map(q => Info.skill(q[0])).find(q => S.wave >= q.from); return k ? `<b>${k.name}.</b> ${w.tip}` : ''; };
   const numbers = v => `${v.hp} health, ${v.shield ? `shields ${v.shield}` : v.heal ? `heals ${v.heal}` : `${v.dmg} damage`} every ${v.every}.${v.hits === 'Ground only' ? ' No flyers.' : ''}`;
@@ -267,16 +272,16 @@ window.startLampblack = ready => {
   }
   function closeGuide() { $('guide').hidden = true; paused = !$('paused').hidden; }
   function drawGuide() {
-    const wave = playing ? S.wave : 1, list = { fight: Object.keys(FIGHTERS), foe: Object.keys(FOES), raid: Object.keys(RAIDERS) }[G.tab], K = PEOPLES[G.people]; if (!list.includes(G.key)) G.key = list[0];
+    const wave = playing ? S.wave : 1, list = { fight: [...Object.keys(FIGHTERS), 'champ'], foe: Object.keys(FOES), raid: Object.keys(RAIDERS) }[G.tab], K = PEOPLES[G.people]; if (!list.includes(G.key)) G.key = list[0];
     const row = (k, ...v) => `<tr><th>${k}</th>${v.map(q => `<td>${q}</td>`).join('')}</tr>`, face = k => G.tab === 'fight' ? G.people + '_' + k : k;
     let name, sub, body;
     if (G.tab === 'fight') {
       const current = playing && picked && S.units.find(f => f.id === picked && f.people === G.people && f.type === G.key);
-      const L = CFG.LEVEL.map((_, i) => Info.fighter(G.key, G.people, i + 1, current?.path)), v = L[0], d = FIGHTERS[G.key], up = L.slice(1).map((_, i) => Sim.upCost({ type: G.key, people: G.people, lvl: i + 1 }));
+      const L = CFG.LEVEL.map((_, i) => Info.fighter(G.key, G.people, i + 1, current?.path)), v = L[0], hero = G.key === 'champ', d = Sim.jobOf({ type: G.key, people: G.people }), up = hero ? [] : L.slice(1).map((_, i) => Sim.upCost({ type: G.key, people: G.people, lvl: i + 1 }));
       const selected = current;
       name = v.name; sub = `${v.kind}, reach ${v.reach}, aggro ${v.aggro}. ${v.hits}.${selected?.path ? ' Path: ' + Sim.PATHS[G.people][G.key][selected.path - 1].name + '.' : ''}`;
-      body = `<p>${v.how}</p><p>${Info.aggroSays(v)}</p><p><b>Level 3 skill (kept through level ${CFG.LEVEL.length}):</b> ${v.skill}</p><p><b>${K.name}:</b> ${Info.edge(G.people)}</p>
-        <table><thead><tr><th></th>${L.map((_, i) => `<th>Level ${i + 1}</th>`).join('')}</tr></thead><tbody>${row('Health', ...L.map(q => q.hp))}${v.shield ? row('Shield', ...L.map(q => q.shield)) : d.heal ? row('Heals', ...L.map(q => q.heal)) : ''}${row(v.kind === 'Support' ? 'Pulse strength' : 'Damage', ...L.map(q => q.dmg))}${row(d.heal || v.kind === 'Support' ? 'Acts every' : 'Attacks every', ...L.map(q => q.every))}${d.plate ? row('Plate', ...L.map(q => q.plate)) : ''}${row('Price', Sim.cost(G.key, G.people), ...up.map(n => '+' + n))}</tbody></table>${d.plate ? `<p class="note">${Info.plateSays}</p>` : ''}`;
+      body = `<p>${v.how}</p><p>${Info.aggroSays(v)}</p>${hero ? `<p>${v.skill}</p>` : `<p><b>Level 3 skill (kept through level ${CFG.LEVEL.length}):</b> ${v.skill}</p>`}<p><b>${K.name}:</b> ${Info.edge(G.people)}</p>
+        <table><thead><tr><th></th>${L.map((_, i) => `<th>Level ${i + 1}</th>`).join('')}</tr></thead><tbody>${row('Health', ...L.map(q => q.hp))}${v.shield ? row('Shield', ...L.map(q => q.shield)) : d.heal ? row('Heals', ...L.map(q => q.heal)) : ''}${row(v.kind === 'Support' ? 'Pulse strength' : 'Damage', ...L.map(q => q.dmg))}${row(d.heal || v.kind === 'Support' ? 'Acts every' : 'Attacks every', ...L.map(q => q.every))}${d.plate ? row('Plate', ...L.map(q => q.plate)) : ''}${row('Price', Sim.cost(G.key, G.people), ...hero ? L.slice(1).map(() => 'free') : up.map(n => '+' + n))}</tbody></table>${d.plate ? `<p class="note">${Info.plateSays}</p>` : ''}`;
     } else {
       const v = G.tab === 'foe' ? Info.machine(G.key, wave, playing && S.waves === CFG.QUICK) : Info.raider(G.key, Math.max(2, Math.min(S.waves, S.phase === 'build' ? wave : wave + 1))), mine = playing ? S.players[ME].people : pref.people;
       name = v.name; sub = `${v.boss ? 'Boss. ' : ''}${v.kind}, reach ${v.reach}, aggro ${v.aggro}.${v.fly ? ' Flies.' : ''}`;
@@ -285,7 +290,7 @@ window.startLampblack = ready => {
     }
     $('guideCard').innerHTML = `<div class="top"><div class="seg">${[['fight', 'Fighters'], ['foe', 'Robots'], ['raid', 'Raiders']].map(([k, t]) => btn(`data-gt="${k}" aria-pressed="${G.tab === k}"`, t)).join('')}</div>${btn('id="guideX"', 'Close')}</div>
       ${G.tab === 'fight' ? `<div class="seg four">${Object.entries(PEOPLES).map(([k, q]) => btn(`data-gp="${k}" aria-pressed="${G.people === k}"`, q.kin)).join('')}</div>` : ''}
-      <div class="faces n${list.length}">${list.map(k => btn(`data-gk="${k}" aria-pressed="${G.key === k}" aria-label="${(G.tab === 'fight' ? K.units[k] + ' (' + FIGHTERS[k].job + ')' : (FOES[k] || RAIDERS[k]).name)}"`, pic(face(k), 120))).join('')}</div>
+      <div class="faces n${list.length}">${list.map(k => btn(`data-gk="${k}" aria-pressed="${G.key === k}" aria-label="${(G.tab === 'fight' ? K.units[k] + ' (' + d_(k) + ')' : (FOES[k] || RAIDERS[k]).name)}"`, pic(face(k), 120))).join('')}</div>
       <h2>${name}</h2><p class="sub">${sub}</p>${G.tab === 'foe' && Reel.SCENES[G.key] ? `<div class="scenes">${btn('class="plain" id="watch"', 'Watch it arrive')}${btn('class="plain" id="watchEnd"', 'Watch it fall')}</div>` : ''}${G.tab !== 'foe' ? `<p>${matchup(G.tab === 'fight' ? (playing && S.players[ME].people === G.people ? S.players[ME].jobs[G.key] : [PEOPLES[G.people].kit[G.key]]) : Sim.DEFAULT[G.key])}</p>` : ''}${body}<section class="element-circle" aria-label="The three sides"><h3>The three sides</h3><p>${Sim.SIDES.map(sideOf).join(' beats ')} beats ${sideOf(Sim.SIDES[0])}</p><p>Forge is Fire and Rock, Wild is Leaf and Thunder, Tide is Air and Water. The stronger side does ${CFG.STRONG}× damage, the weaker one ${CFG.WEAK}×, both ways. All waves up to a boss share one side, and you choose the boss's.</p><p>Every job has its own element, and it never changes. Healing ignores sides.</p>${Sim.ELEMENTS.map(e => `<p>${badge(e)} · ${Info.effect(e)}</p>`).join('')}<p>Support actions pulse offensive effects onto nearby enemies using base damage, without direct damage except Thunder.</p></section>`;
     if (G.tab === 'fight' && Sim.PATHS[G.people]?.[G.key]) $('guideCard').insertAdjacentHTML('beforeend', `<section class="path-details"><h3>Permanent level 3 paths</h3>${Sim.PATHS[G.people][G.key].map((q, i) => `<p><b>${i + 1}. ${q.name}</b> — ${q.desc}</p>`).join('')}</section>`);
     paintAll($('guideCard')); $('guideX').onclick = closeGuide; if ($('watch')) { $('watch').onclick = () => { Sound.start(); watch([G.key]); }; $('watchEnd').onclick = () => { Sound.start(); watch([G.key], { fall: true }); }; }
@@ -297,7 +302,8 @@ window.startLampblack = ready => {
   };
   $('nextUp').onclick = () => guide('foe', WAVES[Math.min(S.wave, S.waves) - 1].u[0][0]); $('kinMore').onclick = () => guide('fight', 'guard', pref.people);
 
-  const unit = k => `${PEOPLES[S.players[ME].people].units[k]} (${FIGHTERS[k].job})`;
+  const unit = k => `${PEOPLES[S.players[ME].people].units[k]} (${d_(k)})`, heroName = () => PEOPLES[S.players[ME].people].units.champ;
+  const heroGrown = f => f.lvl >= Sim.GROW.length ? 1 : Math.max(0, Math.min(1, (f.xp - Sim.GROW[f.lvl - 1]) / (Sim.GROW[f.lvl] - Sim.GROW[f.lvl - 1])));
   function choose(k) {
     Sound.play('tap'); if (S.phase !== 'build') return toast('You can place fighters between waves.');
     type = type === k ? null : k; last = 0; picked = null; cursor = null; hover = null; if (view.spot !== 'mine') look('mine'); panel();
@@ -320,12 +326,39 @@ window.startLampblack = ready => {
     const boss = winding(); if (S.phase !== 'battle' || S.players[ME].flares < 1) return;
     if (boss) return throwFlare(boss); armed = !armed; Sound.play('tap'); if (armed) { if (view.spot !== 'mine') look('mine'); toast('Tap your roof where it should land'); } cue();
   };
+  /* ---- your champion's skill: press the button and then a spot on your roof, or pull from the button to the spot ---- */
+  let ready_ = false, goal = null, pull = null, pulled = -1e9; // ready_: you are aiming; goal: where; pull: a finger still on its way from the button
+  const heroCan = () => { const c = S.phase === 'battle' && Sim.championOf(S, ME); return c && !c.dead && S.players[ME].wait <= 0 && !c.act ? c : null; };
+  function cast(at) {
+    const r = send({ k: 'skill', x: Math.max(0, Math.min(90, Math.round((at.x + CFG.FLARE.edge) * 10))), y: Math.max(0, Math.min(210, Math.round(at.y * 10))) });
+    ready_ = false; goal = null; if (r.ok && !pref.met.hero) { pref.met = { ...pref.met, hero: 1 }; store.set(PREF, pref); } cue();
+  }
+  function aimHero(on) { ready_ = on && !!heroCan(); goal = null; if (ready_) { armed = false; if (view.spot !== 'mine') look('mine'); toast(Info.deed(S.players[ME].people, 1).where); } cue(); }
+  const overRoof = e => { const q = $('dock').getBoundingClientRect(), up = e.pointerType === 'mouse' ? 0 : 28; if (e.clientY > q.top - 4 && e.clientX > q.left && e.clientX < q.right) return null; const p = view.spotAt(e.clientX, e.clientY - up); return p && p.x > -7 && p.x < 7 && p.y > -1.5 && p.y < 23 ? p : null; };
+  $('hero').onpointerdown = e => { pull = heroCan() ? { x: e.clientX, y: e.clientY, on: false } : null; if (pull) try { $('hero').setPointerCapture(e.pointerId); } catch (x) { } };
+  $('hero').onpointermove = e => { if (!pull) return; if (!pull.on && Math.hypot(e.clientX - pull.x, e.clientY - pull.y) > 22) { pull.on = true; if (!ready_) aimHero(true); } if (pull.on) goal = overRoof(e); };
+  $('hero').onpointerup = $('hero').onpointercancel = e => { const was = pull; pull = null; if (!was || !was.on) return; pulled = performance.now(); const at = e.type === 'pointerup' && ready_ && overRoof(e); if (at) cast(at); else aimHero(false); };
+  $('hero').onclick = () => {
+    if (performance.now() - pulled < 400) return; const c = Sim.championOf(S, ME);
+    if (S.phase === 'battle') { if (!c) return; if (c.dead) return toast(`${heroName()} is down until the next wave`, 'bad'); if (!heroCan()) return toast(`Ready in ${Math.max(1, Math.ceil(S.players[ME].wait))} seconds`); Sound.play('tap'); return aimHero(!ready_); }
+    tab = 'fight'; if (c) { Sound.play('tap'); type = null; picked = picked === c.id ? null : c.id; if (view.spot !== 'mine') look('mine'); panel(); } else choose('champ');
+  };
+  function heroCue() {
+    const p = S.players[ME], b = $('hero'), c = playing && Sim.championOf(S, ME), fight = S.phase === 'battle', on = playing && !demo && !lesson && S.phase !== 'over' && (fight ? !!c : !!c || !S.sudden); if (b.hidden === on) b.hidden = !on; if (!on) return;
+    if (shown.hero !== p.people) { shown.hero = p.people; paint(b.querySelector('canvas'), p.people + '_champ'); }
+    if (ready_ && !heroCan()) { ready_ = false; goal = null; }
+    const price = Sim.cost('champ', p.people), m = Sim.CHAMPS[p.people].skill, wait = c ? Sim.skillOf(c).wait : m.wait, cold = p.wait > 0, choose = c && c.lvl >= 3 && !c.path;
+    const say = !c ? type === 'champ' ? 'Place' : `Call ${price}` : !fight ? choose ? 'Choose' : `Level ${c.lvl}` : c.dead ? 'Down' : ready_ ? 'Aim' : cold ? String(Math.ceil(p.wait)) : Info.deed(p.people, 1).verb;
+    const cls = !c ? type === 'champ' ? 'armed' : p.brass < price ? 'poor' : 'call' : !fight ? choose ? 'call' : picked === c.id ? 'armed' : '' : c.dead ? 'down' : ready_ ? 'armed' : cold ? 'cold' : 'go';
+    put('heroSay', say); put('heroN', c && fight ? String(c.lvl) : ''); if (shown.heroCls !== cls) { shown.heroCls = cls; b.className = cls; b.setAttribute('aria-label', !c ? `Call ${heroName()}, your champion, for ${price} oil` : `${heroName()}: ${say}`); }
+    const v = !c ? 0 : fight ? c.dead ? 0 : 1 - Math.max(0, p.wait) / wait : heroGrown(c); if (shown.heroP !== v) { shown.heroP = v; b.style.setProperty('--p', v.toFixed(3)); }
+  }
   $('over-b').onclick = () => { send({ k: 'over' }); };
   function driver() {
     const p = S.players[ME], b = $('over-b'), full = p.charge >= Sim.OVER.need, on = playing && !demo && !lesson && S.phase === 'battle' && (p.charge > 0 || p.over > 0); if (b.hidden === on) b.hidden = !on; if (!on) return;
     const v = p.over > 0 ? p.over / Sim.OVER.time : p.charge / Sim.OVER.need; if (shown.over !== v) { shown.over = v; b.style.setProperty('--p', v.toFixed(3)); } const c = p.over > 0 ? 'on' : full ? 'ready' : ''; if (b.className !== c) b.className = c; b.disabled = !full;
   }
-  function cue() { driver(); // every frame of a fight: the button counts down with the boss
+  function cue() { driver(); heroCue(); // every frame of a fight: the button counts down with the boss
     const on = playing && S.phase === 'battle', n = on ? S.players[ME].flares : 0, boss = n && winding(), b = $('flare'), now = !!boss && boss.wind <= CFG.FLARE.perfect + view.lead;
     if (b.hidden === on) b.hidden = !on; if (!on) return;
     put('flareN', n > 1 ? '×' + n : ''); put('flareSay', !n ? 'Used' : now ? 'Now!' : boss ? 'Wait' : armed ? 'Aim' : 'Flare');
@@ -372,13 +405,14 @@ window.startLampblack = ready => {
   const touches = new Map(); let moved = 0, pinch = 0;
   const cellAt = e => view.cell(e.clientX, e.clientY), unitAt = c => c && S.units.find(u => u.f && u.lane === ME && u.c === c.c && u.r0 === c.r);
   function tapCell(c, at) {
+    if (S.phase === 'battle' && at && ready_) return cast(at);
     if (S.phase === 'battle' && at && S.players[ME].flares > 0) { const boss = winding(); if (armed) return throwFlare(at); if (boss && Math.hypot(boss.x - at.x, boss.y - at.y) < 2.2) return throwFlare(boss); }
     if (!c) { last = 0; if (type || picked || held) { type = picked = held = null; panel(); } return; }
     const u = unitAt(c);
     if (held && u && S.phase === 'build') { give(u, held); return; }
     if (held) { held = null; panel(); return; }
     if (u) { type = null; picked = picked === u.id ? null : u.id; tab = 'fight'; Sound.play('tap'); panel(); return $('panel').scrollIntoView({ block: 'end' }); }
-    if (type) { const made = send({ k: 'build', type, c: c.c, r: c.r }); if (made.ok) { last = made.id; if (S.players[ME].brass < Sim.cost(type, S.players[ME].people)) type = null; hover = null; panel(); if (!hinted) { hinted = true; store.set('springhold-hinted', true); toast('Nice. Tap a fighter to upgrade or sell it, drag it to move it.'); } } }
+    if (type) { const made = send({ k: 'build', type, c: c.c, r: c.r }); if (made.ok) { last = made.id; if (type === 'champ' || S.players[ME].brass < Sim.cost(type, S.players[ME].people)) type = null; hover = null; panel(); if (!hinted) { hinted = true; store.set('springhold-hinted', true); toast('Nice. Tap a fighter to upgrade or sell it, drag it to move it.'); } } }
     else if (picked && S.phase === 'build') shift(picked, c);
     else if (picked) { picked = null; panel(); }
     else if (S.phase === 'build') toast('Pick a fighter below first.');
@@ -387,15 +421,15 @@ window.startLampblack = ready => {
   let carry = null;
   function shift(id, c) { if (!send({ k: 'move', id, c: c.c, r: c.r }).ok) return; if (!pref.met.move) { pref.met = { ...pref.met, move: 1 }; store.set(PREF, pref); } hover = null; panel(); }
   const hold_ = e => { const up = e.pointerType === 'mouse' ? 0 : 10, p = view.spotAt(e.clientX, e.clientY - up); carry.on = true; carry.cell = view.cell(e.clientX, e.clientY - up); if (p) { carry.x = p.x; carry.y = p.y; } }; // a touch above the finger; the fighter itself is lifted, so you can see it
-  stage.addEventListener('pointerdown', e => { Sound.start(); if (!playing) return; try { stage.setPointerCapture(e.pointerId); } catch (x) { } touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 1) { moved = 0; const u = S.phase === 'build' && view.spot === 'mine' && !type && !held && !paused && unitAt(cellAt(e)); carry = u ? { id: u.id } : null; } else { moved = 99; pinch = gap(); carry = null; } });
+  stage.addEventListener('pointerdown', e => { Sound.start(); if (!playing) return; try { stage.setPointerCapture(e.pointerId); } catch (x) { } touches.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.size === 1) { moved = 0; if (ready_) goal = view.spotAt(e.clientX, e.clientY); const u = S.phase === 'build' && view.spot === 'mine' && !type && !held && !paused && unitAt(cellAt(e)); carry = u ? { id: u.id } : null; } else { moved = 99; pinch = gap(); carry = null; } });
   const gap = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   stage.addEventListener('pointermove', e => {
     if (!playing) return; const t = touches.get(e.pointerId);
-    if (!t) { hover = type && e.pointerType === 'mouse' && view.spot === 'mine' ? cellAt(e) : null; if (hover && unitAt(hover)) hover = null; return; }
-    const dx = e.clientX - t.x, dy = e.clientY - t.y; moved += Math.hypot(dx, dy); t.x = e.clientX; t.y = e.clientY; if (carry) { if (moved > 9) hold_(e); return; }
+    if (!t) { if (ready_ && !pull) goal = overRoof(e); hover = type && e.pointerType === 'mouse' && view.spot === 'mine' ? cellAt(e) : null; if (hover && unitAt(hover)) hover = null; return; }
+    const dx = e.clientX - t.x, dy = e.clientY - t.y; moved += Math.hypot(dx, dy); t.x = e.clientX; t.y = e.clientY; if (carry) { if (moved > 9) hold_(e); return; } if (ready_ && touches.size === 1) { if (moved > 9) goal = overRoof(e); return; }
     if (touches.size === 2) { const g = gap(); if (pinch > 0 && g > 0) view.zoom(pinch / g); pinch = g; view.drag(dx / 2, dy / 2); } else if (moved > 9) view.drag(dx, dy);
   });
-  const lift = e => { const t = touches.get(e.pointerId), had = carry; touches.delete(e.pointerId); carry = null; if (had && had.on) { if (e.type === 'pointerup' && had.cell && S.phase === 'build') shift(had.id, had.cell); return; } if (t && !touches.size && moved <= 9 && e.type === 'pointerup' && playing && $('paused').hidden && $('guide').hidden && S.phase !== 'over') { if (view.spot === 'mine') tapCell(cellAt(e), view.spotAt(e.clientX, e.clientY)); } };
+  const lift = e => { const t = touches.get(e.pointerId), had = carry; touches.delete(e.pointerId); carry = null; if (t && ready_ && moved > 9 && !touches.size) { const at = e.type === 'pointerup' && goal; if (at) cast(at); return; } if (had && had.on) { if (e.type === 'pointerup' && had.cell && S.phase === 'build') shift(had.id, had.cell); return; } if (t && !touches.size && moved <= 9 && e.type === 'pointerup' && playing && $('paused').hidden && $('guide').hidden && S.phase !== 'over') { if (view.spot === 'mine') tapCell(cellAt(e), view.spotAt(e.clientX, e.clientY)); } };
   stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
   stage.addEventListener('wheel', e => { if (!playing) return; e.preventDefault(); view.zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   for (const g of ['gesturestart', 'dblclick']) document.addEventListener(g, e => e.preventDefault());
@@ -405,10 +439,12 @@ window.startLampblack = ready => {
     if (e.key === 'Escape' && !$('guide').hidden) return closeGuide();
     if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key, onBtn = e.target.closest && e.target.closest('button');
     if (!$('guide').hidden) return;
+    if (k === 'Escape' && ready_) return aimHero(false);
     if (k === 'Escape') { if (paused) return pause(false); if (type || picked) { type = picked = null; return panel(); } return pause(true); }
     if (paused) return;
     if (k >= '1' && k <= '6') { tab = 'fight'; type = null; return choose(Object.keys(FIGHTERS)[k - 1]); }
     if (k === 'p' || (k === ' ' && !onBtn)) { e.preventDefault(); return pause(true); }
+    if ((k === 'q' || k === '7') && !$('hero').hidden) return $('hero').click();
     if (k === 'f' && !$('flare').hidden) return $('flare').click();
     if (k === 'u' && picked) { const b = $('upB'); if (b && !b.disabled) b.click(); else if ($('pathChoices')) $('pathChoices').querySelector('button').focus(); return; }
     if (/^Arrow/.test(k) && !onBtn || /^Arrow/.test(k) && type) { e.preventDefault(); const c = cursor || { c: 2, r: 1 }; cursor = !cursor ? c : { c: Math.max(0, Math.min(5, c.c + (k === 'ArrowRight') - (k === 'ArrowLeft'))), r: Math.max(0, Math.min(6, c.r + (k === 'ArrowDown') - (k === 'ArrowUp'))) }; hover = cursor; return; }
@@ -428,7 +464,7 @@ window.startLampblack = ready => {
   $('sound').onclick = () => { pref.sound = !pref.sound; prefs(); Sound.start(); Sound.play('tap'); };
   $('help').onclick = () => pause(true);
   function prefs() { store.set(PREF, pref); Sound.on = pref.sound; hear(); $('sound').setAttribute('aria-pressed', pref.sound); $('sound').setAttribute('aria-label', pref.sound ? 'Sound on' : 'Sound off');
-    const K = PEOPLES[pref.people] || PEOPLES[pref.people = 'kiln']; document.querySelectorAll('#kin button').forEach(b => b.setAttribute('aria-checked', b.dataset.k === pref.people)); $('kinSay').innerHTML = `<b>${K.name}.</b> ${Info.gift(pref.people)[0]} <span class="flaw">${Info.gift(pref.people)[1]}</span>`; }
+    const K = PEOPLES[pref.people] || PEOPLES[pref.people = 'kiln']; document.querySelectorAll('#kin button').forEach(b => b.setAttribute('aria-checked', b.dataset.k === pref.people)); $('kinSay').innerHTML = `<b>${K.name}, led by ${K.units.champ}.</b> ${Info.gift(pref.people)[0]} <span class="flaw">${Info.gift(pref.people)[1]}</span>`; }
   $('kin').innerHTML = Object.entries(PEOPLES).map(([k, v]) => btn(`role="radio" data-k="${k}"`, `${pic(k + '_' + { kiln: 'breaker', glass: 'gun', night: 'burst', due: 'mender' }[k], 176)}${v.kin}`)).join('');
   $('kin').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; Sound.start(); Sound.play('tap'); pref.people = b.dataset.k; prefs(); home(); Sound.speak(pref.people); };
 
@@ -440,6 +476,7 @@ window.startLampblack = ready => {
       <li><b>Paths:</b> special fighters choose one permanent path at level 3, included in the upgrade price.</li>
       <li><b>Holding ground:</b> melee fighters notice robots within ${Info.fighter('guard', S.players[ME].people, 1).aggro} of their tile, the wide ring on the board. The small ring is how far they can hit.</li>
       <li><b>Flare:</b> one a wave. It stuns robots for ${CFG.FLARE.stun} seconds and stops a boss's move. Press it while the mark is gold, and the boss takes ${Info.pct(CFG.FLARE.more)} more damage. A team ${CFG.FLARE.behind} or more behind gets two.</li>
+      <li><b>Champion:</b> each people has one, here ${heroName()}. You call it once for ${Sim.cost('champ', S.players[ME].people)} oil, and it grows by fighting. In a fight, press its button and then a spot on your roof, or pull from the button to the spot.</li>
       <li><b>Dare:</b> robots on your own roof get ${Info.pct(CFG.DARE.hp - 1)} more health and ${Info.pct(CFG.DARE.dmg - 1)} more damage. If none get past you, it pays oil, and more for each one in a row.</li>
       <li><b>Mixes:</b> ${Object.values(Info.react).join('. ')}.</li>
       <li><b>Flyers:</b> ${Info.cantFly(S.players[ME].people)} can't reach them.</li>
@@ -458,7 +495,7 @@ window.startLampblack = ready => {
 
   /* ---- start, end ---- */
   function begin(state, line) {
-    end(); net = line || null; if (net) { leaveLesson(); if (!pref.played) { pref.played = true; store.set(PREF, pref); } } S = state; armed = false; view.lead = net ? 0.3 : 0; if (!demo || playing || net) Best.start(S); wonItem = held = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = []; $('banner').hidden = true; document.body.classList.remove('driven', 'ending');
+    end(); net = line || null; if (net) { leaveLesson(); if (!pref.played) { pref.played = true; store.set(PREF, pref); } } S = state; armed = ready_ = false; goal = pull = null; view.lead = net ? 0.3 : 0; if (!demo || playing || net) Best.start(S); wonItem = held = null; $('dockBody').scrollTop = 0; last = 0; $('guide').hidden = true; demo = false; playing = true; paused = false; acc = 0; type = picked = hover = cursor = null; tab = 'fight'; target = 2; shown = {}; view.look.clear(); view.world.dress(S.players.map(p => p.people)); view.ghosts = []; view.beams = []; view.waves = []; $('banner').hidden = true; document.body.classList.remove('driven', 'ending');
     $('menu').hidden = true; $('over').hidden = true; $('paused').hidden = true; document.body.classList.remove('menu'); $('toasts').textContent = '';
     Sound.start(); Sound.tense = S.phase === 'battle'; Sound.menu = false; label(); remeasure(); layout(); look('mine'); prefs();
   }
@@ -543,10 +580,11 @@ window.startLampblack = ready => {
       if (!type && (ui.carry || picked)) { ui.free = []; for (let c = 0; c < CFG.COLS; c++) for (let r = 0; r < CFG.ROWS; r++) if (!unitAt({ c, r })) ui.free.push({ c, r }); }
       if (type) { const used = new Set(S.units.filter(u => u.f && u.lane === ME).map(u => u.c + ',' + u.r0)); ui.free = []; for (let c = 0; c < CFG.COLS; c++) for (let r = 0; r < CFG.ROWS; r++) if (!used.has(c + ',' + r)) ui.free.push({ c, r }); 
         // Show the reach before buying (on a good free tile for the job, or under the pointer) and right after placing.
-        const placed = !hover && last && S.units.find(u => u.id === last && u.type === type), row = { front: 0, strike: 1, back: 3 }[FIGHTERS[type].role];
+        const placed = !hover && last && S.units.find(u => u.id === last && u.type === type), row = { front: 0, strike: 1, back: 3 }[Sim.jobOf({ type, people: S.players[ME].people }).role];
         const at = hover || (!placed && [row, 1, 2, 3, 4, 5, 6, 0].flatMap(r => [2, 3, 1, 4, 0, 5].map(c => ({ c, r }))).find(q => !used.has(q.c + ',' + q.r)));
         if (placed) ui.picked = last; else if (at) ui.ghost = { type, cell: at }; }
     }
+    if (playing && ready_) ui.aim = goal || { x: 0, y: 0, none: true };
     if (playing && held && S.phase === 'build') { ui.free = []; ui.pair = []; for (const f of mine()) if (fits(f, held)) (Sim.pairOn(S, f, held) ? ui.pair : ui.free).push({ c: f.c, r: f.r0 }); }
     view.draw(S, paused && !net ? 0 : dt, acc / CFG.DT, ui); tags();
   }
