@@ -10,6 +10,7 @@ function drive(c, { style = 0, strong = false, readyUp = true, clever = false } 
   if (!S || m.pending.length || Date.now() < (c.moveAt || 0)) return;
   const p = S.players[0];
   if (S.phase === 'battle' && p.flares > 0 && S.units.some(u => !u.f && !u.lane && u.y > 8)) { c.moveAt = Date.now() + 40; c.net.send({ k: 'flare', x: 45, y: 100 }); return; }
+  if (S.phase === 'battle' && p.wait <= 0 && Sim.championOf(S, 0)) { const a = Sim.aim(S, 0); if (a.score > 0) { c.moveAt = Date.now() + 40; c.net.send({ k: 'skill', x: Math.max(0, Math.min(90, Math.round((a.x + Sim.CFG.FLARE.edge) * 10))), y: Math.max(0, Math.min(210, Math.round(a.y * 10))) }); return; } }
   if (S.phase !== 'build' || p.ready) return;
   c.moveAt = Date.now() + 40;
   const move = cmd => c.net.send(cmd).ok;
@@ -25,13 +26,16 @@ function drive(c, { style = 0, strong = false, readyUp = true, clever = false } 
     if (move({ k: 'build', type, c: 2 + style % 2, r: type === 'guard' ? 2 : 5 })) return;
   }
   if (strong) {
+    const lead = Sim.championOf(S, 0);
+    if (!lead && !S.sudden && S.wave > 1 && p.brass >= Sim.cost('champ', p.people) && !mine.some(f => f.c === 0 && f.r0 === 3) && move({ k: 'build', type: 'champ', c: 0, r: 3 })) return;
+    if (lead && lead.lvl >= 3 && !lead.path && move({ k: 'path', at: [lead.c, lead.r0], path: 1 + style % 2 })) return;
     if (!S.sudden && p.mills < Math.min(S.wave, 7) && S.wave <= 8 && move({ k: 'mill' })) return;
     if (!S.sudden && S.offers[S.wave] && !p.pick && move({ k: 'boss', element: S.offers[S.wave][style % 3] })) return;
     const spare = p.bag.length && mine.find(f => f.items.length < Sim.CFG.WEAR && !f.gear[p.bag[0]]);
     if (spare && move({ k: 'wear', at: [spare.c, spare.r0], item: p.bag[0] })) return;
     for (const f of mine.slice().sort((a, b) => a.lvl - b.lvl || (a.type === 'guard') - (b.type === 'guard'))) {
       const path = f.lvl === 2 && Sim.PATHS[p.people][f.type] ? { path: 1 + style % 2 } : {};
-      if (f.lvl < Sim.CFG.LEVEL.length && move({ k: 'up', at: [f.c, f.r0], ...path })) return;
+      if (f.type !== 'champ' && f.lvl < Sim.CFG.LEVEL.length && move({ k: 'up', at: [f.c, f.r0], ...path })) return;
     }
     if (mine.length < 10) for (const r of [5, 4, 3, 2]) for (const col of [2, 3, 1, 4, 0, 5]) {
       const type = r < 4 ? 'guard' : ranged;

@@ -76,6 +76,7 @@ async function accountsFor(url, size, filename, secrets, wires, pace = 6500) {
 }
 function think(match, random) {
   const view = match.look(); if (view.phase === 'over' || view.players[0].ai) return null;
+  if (view.phase === 'battle' && view.players[0].wait <= 0) { const a = Sim.aim(view, 0); if (a.score > 0) return { k: 'skill', x: Math.max(0, Math.min(90, Math.round((a.x + Sim.CFG.FLARE.edge) * 10))), y: Math.max(0, Math.min(210, Math.round(a.y * 10))) }; }
   const v = structuredClone(view); v.events = []; v.players[0].ai = 'normal'; v.rng ^= random(1e9);
   return AI.next(v, 0) || (v.phase === 'build' && !v.players[0].ready ? { k: 'ready' } : null);
 }
