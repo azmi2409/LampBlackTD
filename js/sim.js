@@ -11,9 +11,9 @@
 
   const CFG = {
     DT: 0.05, COLS: 6, ROWS: 7, CELL: 1.3, GRID_Y: 8.5, END_Y: 20.4, HALF_W: 3.9,
-    QUICK: 15, FIRST_BUILD: 45, BUILD: 30, QUICK_BUILD: 28, QUICK_HP: 0.05, BOLT_AT: 70, CORE: 2000,
+    QUICK: 15, FIRST_BUILD: 45, BUILD: 30, QUICK_BUILD: 28, QUICK_HP: 0.05, BOLT_AT: 60, CORE: 2000,
     STRONG: 1.5, WEAK: 0.65, BLOCK: 5,
-    EQUALIZE: false, INTERVAL: 15, SWARM_GROW: 1.1, SWARM_SIZE: 8, LIMIT: 300,
+    EQUALIZE: false, INTERVAL: 15, SWARM_GROW: 1.13, SWARM_SIZE: 8, LIMIT: 300,
     EARLY: 0.7, START: 240, BASE_INCOME: 60, MILL_GAIN: 16, MILL_COST: 70, MILL_STEP: 10, MILL_MAX: 10, QUICK_MILLS: 7, TRADE: 0.19,
     LEVEL: [1, 2, 4, 6.4, 9.4], PLATE_LVL: 0.9, PLATE_MIN: 0.25, SLOW_MOVE: 0.6, SLOW_CD: 1.3, WARD_CUT: 0.2, AROUND: 0.6,
     // Aggro: how near an enemy must come to be noticed. Melee fighters measure it from their own tile, so they hold their ground.
@@ -81,17 +81,17 @@
 
   // Home slots and combat rules for each people. quick: wave pay in a Quick match, where dear fighters have less time to pay off.
   const PEOPLES = {
-    kiln: { name: 'Kiln Union', kin: 'Orcs', jobs: ['gun', 'breaker'], cost: 1.29, hp: 1.36, melee: 1.25, quick: 1.09,
+    kiln: { name: 'Kiln Union', kin: 'Orcs', jobs: ['gun', 'breaker'], cost: 1.32, hp: 1.36, melee: 1.25, quick: 1.09,
       kit: { guard: 'Water', blade: 'Thunder', gun: 'Fire', burst: 'Air', mender: 'Leaf', breaker: 'Rock' },
       rage: 0.04, rageMax: 0.4, flyers: 0.65, ground: { rad: 1.6, time: 3, mult: 0.15 }, slam: { rad: 1.8, mult: 0.6 }, shield: 1.5, story: 'Foundry orcs who walked off the job and took their furnaces with them.',
       units: { guard: 'Grate Guard', blade: 'Rivet Hook', gun: 'Slag Slinger', burst: 'Bellows Hand', mender: 'Tea Boiler', breaker: 'Hammer Boss' } },
-    glass: { name: 'Vitrine', kin: 'Elves', jobs: ['gun', 'guard'], hp: 0.86, guardHp: 0.98, swift: 1.25, dodge: 5, cost: 1.12, dmg: 1.14,
+    glass: { name: 'Vitrine', kin: 'Elves', jobs: ['gun', 'guard'], hp: 0.84, guardHp: 0.98, swift: 1.25, dodge: 5, cost: 1.12, dmg: 1.14,
       kit: { guard: 'Water', blade: 'Air', gun: 'Leaf', burst: 'Fire', mender: 'Thunder', breaker: 'Rock' }, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
       units: { guard: 'Pane Bearer', blade: 'Shard Dancer', gun: 'Lens Shot', burst: 'Bowl Singer', mender: 'Stem Grafter', breaker: 'Long Cutter' } },
-    night: { name: 'Night Shift', kin: 'Humans', jobs: ['burst', 'breaker'], hp: 0.86, reach: 1.3, mill: 0.8, crew: 2,
+    night: { name: 'Night Shift', kin: 'Humans', jobs: ['burst', 'breaker'], hp: 0.92, reach: 1.3, mill: 0.8, crew: 2,
       kit: { guard: 'Leaf', blade: 'Air', gun: 'Fire', burst: 'Thunder', mender: 'Water', breaker: 'Rock' }, aura: { rad: 4.9, haste: 0.40, hit: 0.7 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
       units: { guard: 'Door Warden', blade: 'Track Runner', gun: 'Flare Gunner', burst: 'Siren Crank', mender: 'Shift Medic', breaker: 'Drill Hand' } },
-    due: { name: 'The Overdue', kin: 'Undead', jobs: ['burst', 'mender'], cost: 0.79, hp: 0.72, dmg: 1, quick: 1.1,
+    due: { name: 'The Overdue', kin: 'Undead', jobs: ['burst', 'mender'], cost: 0.77, hp: 0.72, dmg: 1, quick: 1.1,
       kit: { guard: 'Air', blade: 'Water', gun: 'Thunder', burst: 'Rock', mender: 'Leaf', breaker: 'Fire' },
       helper: { rad: 4, time: 6, cap: 4, power: 0.35 }, nurse: { cost: 0.2, hp: 0.35 }, rise: 0.2, story: 'The dead who still owed money. They were dug up to work it off, and quit.',
       units: { guard: 'Lid Porter', blade: 'Page Cutter', gun: 'Nail Clerk', burst: 'Toll Ringer', mender: 'Wax Nurse', breaker: 'Spade Hand' } }

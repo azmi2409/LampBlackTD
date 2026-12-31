@@ -61,7 +61,7 @@
   function skill(type) {
     if (!SKILLS[type]) return null;
     const d = FOES[type], [name, says] = SKILLS[type](d), from = Object.values(d).find(v => v && v.from)?.from || 0;
-    return { name, from, says: says + (d.boss ? ` It does this about every ${sec(d.move.every)}. A Breaker's stun breaks it off.` : '') };
+    return { name, from: from > 1 ? from : 0, says: says + (d.boss ? ` It does this about every ${sec(d.move.every)}. A Breaker's stun breaks it off.` : '') };
   }
 
   function fighter(type, people, lvl, path) {
@@ -106,7 +106,9 @@
     let how = 'Hits one fighter at a time.';
     if (d.splash) how = `Each blow does full damage to its target and ${pct(CFG.AROUND)} to other fighters within ${tiles(d.splash)}.`;
     if (d.blast) how = `Bursts next to a fighter, hits every fighter within ${tiles(d.blast)}, and is gone.`;
-    return { name: d.name, kind: d.shot ? 'Ranged' : 'Melee', reach: tiles(d.range), aggro: tiles(Sim.aggroOf(d, false)), hp: v.hp, dmg: n0(v.dmg), every: d.blast ? null : sec(d.cd), plate: v.plate ? n1(v.plate) : null, fly: !!d.fly, boss: !!d.boss, walk: n1(d.speed / CFG.CELL), lamp: Sim.lampHit(d, w, 1), how };
+    if (d.rush) how = 'It carries nothing to fight with.';
+    if (d.lob) how = 'Its shells do full damage to everyone they reach.';
+    return { rush: !!d.rush, name: d.name, kind: d.shot ? 'Ranged' : 'Melee', reach: tiles(d.range), aggro: tiles(Sim.aggroOf(d, false)), hp: v.hp, dmg: n0(v.dmg), every: d.blast ? null : sec(d.cd), plate: v.plate ? n1(v.plate) : null, fly: !!d.fly, boss: !!d.boss, walk: n1(d.speed / CFG.CELL), lamp: Sim.lampHit(d, w, 1), how };
   };
   // Robots and raiders grow every wave, so their numbers are for one wave.
   function machine(type, from, quick) {
