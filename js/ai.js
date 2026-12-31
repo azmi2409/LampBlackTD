@@ -121,7 +121,7 @@
 
   /* Planning takes time to work out, so a computer player asks a question, thinks for half a second and acts on the answer.
      The work is spread over those ticks. The answer depends only on the match at the moment of asking. */
-  const THINK = 10, desks = new WeakMap();
+  const THINK = 14, desks = new WeakMap();
   const later = {}; // what `next` returns while an answer is on its way
   function ask(S, p, m, tag, roof, how) {
     if (m.got && m.got[0] === tag) { const g = m.got[1]; m.got = null; return g; }
@@ -136,7 +136,7 @@
   function ponder(S, p, hurry) {
     const m = p.mind, a = m.ask, all = desks.get(S) || [], q = all[p.id] || Sim.rehearse(S, a.roof, S.wave, m.how);
     if (!desks.has(S)) desks.set(S, all); all[p.id] = q;
-    if (S.tick - a.at < THINK && !hurry) { q.run(80); return false; }
+    if (S.tick - a.at < THINK && !hurry) { q.run(60); return false; }
     while (!q.run(400)); m.got = [a.tag, q.read()]; m.ask = null; m.how = null; all[p.id] = null;
     return true;
   }

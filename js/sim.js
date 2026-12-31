@@ -139,7 +139,7 @@
       mend: { from: 1, every: 2.6, rad: 4.2, share: 0.3, boss: 0.03 } },
     // Shells whoever stands farthest back, from beyond their reach, and creeps closer with each shot.
     mortar:  { name: 'Postal Mortar', hp: 150, dmg: 30, cd: 2.6, range: 13, speed: 1.7, plate: 2, r: 0.5, bite: 24, shot: 'spool',
-      lob: { from: 1, rad: 1.6, creep: 1, near: 3.5 } },
+      lob: { from: 1, rad: 1.6, creep: 1, near: 3.5, gate: 2.6 } },
     // Items on fighters near it do nothing.
     puller:  { name: 'Fuse Puller', hp: 230, dmg: 16, cd: 1.3, range: 0.7, speed: 2.0, plate: 3, r: 0.46, bite: 26,
       jam: { from: 1, rad: 3 } },
@@ -953,7 +953,7 @@
     return best;
   }
 
-  const lobAt = (u, d) => Math.max(d.lob.near, d.range - (u.count || 0) * d.lob.creep);
+  const lobAt = (u, d) => u.y < d.lob.gate ? 0 : Math.max(d.lob.near, d.range - (u.count || 0) * d.lob.creep);
   const aggroOf = (d, fighter) => fighter ? d.shot ? Math.max(CFG.AGGRO.fighterRanged, d.range + d.r + 0.2) : CFG.AGGRO.fighterMelee : d.shot ? CFG.AGGRO.foeRanged : CFG.AGGRO.foeMelee;
   function notice(S, u, d, lane) {
     const noticeRange = u.dim && d.shot ? TWISTS.dark.sight + u.r : aggroOf(d, u.f);
