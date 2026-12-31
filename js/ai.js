@@ -5,11 +5,12 @@
   const Sim = root.Sim || require('./sim.js');
   const { CFG, FIGHTERS, FOES, WAVES } = Sim;
   // moves: other tiles it tries out when a wave would get through; scout: how often it works out which raid hurts a rival most.
+  // call: the wave it hires its champion in. slip: how many tiles off its aim is. wait: how long it holds the skill for a better moment.
   // safe: core damage per wave it will accept; eye: how well it plans; greed: windmills it aims for; raid: share of spare oil
   const STYLE = {
-    easy:   { safe: 45, eye: 0.45, dare: 0, flare: 0.2, mills: 0.55, raid: 0.35, ahead: 0, noise: 0.55, moves: 0, scout: 0, tries: 1 },
-    normal: { safe: 18, eye: 0.85, dare: 0.5, flare: 0.5, mills: 1, raid: 0.2, ahead: 1, noise: 0.08, moves: 2, scout: 0.35, tries: 1 },
-    hard:   { safe: 0, eye: 1, dare: 0.8, flare: 0.8, mills: 1, raid: 0.1, ahead: 1, noise: 0.04, moves: 7, scout: 1, tries: 3 }
+    easy:   { safe: 45, eye: 0.45, dare: 0, flare: 0.2, mills: 0.55, raid: 0.35, ahead: 0, noise: 0.55, moves: 0, scout: 0, tries: 1, call: 3, slip: 1.6, wait: 3 },
+    normal: { safe: 18, eye: 0.85, dare: 0.5, flare: 0.5, mills: 1, raid: 0.2, ahead: 1, noise: 0.08, moves: 2, scout: 0.35, tries: 1, call: 2, slip: 0.5, wait: 5 },
+    hard:   { safe: 0, eye: 1, dare: 0.8, flare: 0.8, mills: 1, raid: 0.1, ahead: 1, noise: 0.04, moves: 7, scout: 1, tries: 3, call: 2, slip: 0, wait: 7 }
   };
   // What a computer player leans on. Each match deals these out, so one rival digs in behind pumps while another keeps raiding.
   const BENT = { even: { mills: 1, raid: 0.3 }, pumps: { mills: 1.25, raid: 0.08 }, raids: { mills: 0.55, raid: 0.6 } };
@@ -31,7 +32,7 @@
     const group = Math.min(3.4, 1 + n / 7), opponent = S && Sim.waveElement(S, pid, wave);
     const { Fire, Leaf, Rock, Water, Air, Thunder } = Sim.FX;
     for (const f of list) {
-      const d = FIGHTERS[f.type], who = Sim.PEOPLES[f.people || (S && S.players[pid].people)] || {}, m = CFG.LEVEL[f.lvl - 1];
+      const people = f.people || (S && S.players[pid].people), d = Sim.jobOf({ type: f.type, people }), who = Sim.PEOPLES[people] || {}, m = CFG.LEVEL[f.lvl - 1];
       const path = Sim.PATHS[f.people || (S && S.players[pid].people)]?.[f.type]?.[f.path - 1];
       const elements = f.element || (S && S.players[pid].jobs[f.type]);
       let force = 1, staying = 1;
@@ -64,6 +65,7 @@
       if (path?.strip) force += plate ? 0.12 : 0;
       if (path?.bossDamage && bosses) force *= 1 + (path.bossDamage - 1) * Math.min(1, bosses * 0.4);
       if (f.people && d.role === 'back') force *= Math.sqrt(Sim.reach(f) / d.range);
+      if (f.type === 'champ') force *= 1.7; // its skill
       const fit = Sim.matchup(elements, opponent), match = force * fit * fit; // lean hard on what beats this side
       const dmg = d.dmg * (who.dmg || 1) * m * (who.aura && f.type === 'burst' ? who.aura.hit : 1), hit = Math.max(dmg * 0.25, dmg - plate) / d.cd * match;
       hp += staying * d.hp * (f.type === 'guard' && who.guardHp || who.hp || 1) * m * (d.role === 'back' ? 0.45 : 1) * (1 + d.plate * 0.04) / (d.role === 'front' ? 1 + Math.max(0, tanks++ - 3) * 0.16 : 1);
@@ -93,7 +95,7 @@
     }
     const seen = new Set();
     for (const f of mine) {
-      const key = f.type + f.lvl + ':' + (f.path || 0); if (f.lvl >= CFG.LEVEL.length || seen.has(key)) continue; seen.add(key);
+      const key = f.type + f.lvl + ':' + (f.path || 0); if (f.type === 'champ' || f.lvl >= CFG.LEVEL.length || seen.has(key)) continue; seen.add(key);
       const paths = f.lvl === 2 && Sim.PATHS[p.people]?.[f.type] ? [1, 2] : [f.path];
       for (const path of paths) judge(mine.map(g => g === f ? Object.assign({}, f, { lvl: f.lvl + 1, path }) : g), Sim.upCost(f), { k: 'up', id: f.id, ...(f.lvl === 2 && Sim.PATHS[p.people]?.[f.type] ? { path } : {}) });
     }
@@ -108,8 +110,10 @@
     wick: { guard: 2.5, breaker: 2.2, blade: 2, mender: 0.5, burst: 0.5, gun: 0.5 }, mask: { breaker: 3, gun: 2, blade: 2.2, burst: 2, guard: 1.6, mender: 0.8 },
     fang: { breaker: 3, blade: 2.6, guard: 1, gun: 0.4, burst: 0.4, mender: 0.1 }, bell: { guard: 3, breaker: 1, blade: 0.4, mender: 0, burst: 0, gun: 0 }
   };
+  const HERO = { kiln: 'breaker', glass: 'blade', night: 'gun', due: 'gun' }; // a champion wears what this job would
+  const SUIT = (k, f) => SUITS[k][f.type === 'champ' ? HERO[f.people] : f.type] * (f.type === 'champ' ? 1.5 : 1);
   function suits(S, f, k) {
-    const pair = Sim.FUSED[k], base = pair ? SUITS[pair.of[0]][f.type] + SUITS[pair.of[1]][f.type] : SUITS[k][f.type], mate = Sim.pairOn(S, f, k);
+    const pair = Sim.FUSED[k], base = pair ? SUIT(pair.of[0], f) + SUIT(pair.of[1], f) : SUIT(k, f), mate = Sim.pairOn(S, f, k);
     if (!mate && f.items.length >= CFG.WEAR || !mate && f.gear[k]) return 0;
     return base * CFG.LEVEL[f.lvl - 1] * (mate ? 2.2 : 1) / (1 + f.items.length * 0.15);
   }
@@ -153,7 +157,11 @@
     }
     if (S.phase !== 'build') return null;
     const mine = Sim.fightersOf(S, pid);
-    const unpathed = mine.find(f => f.lvl >= 3 && !f.path && Sim.PATHS[p.people]?.[f.type]);
+    // The champion comes early or it never catches up: it only grows while it fights.
+    const lead = mine.find(f => f.type === 'champ');
+    if (!lead && !S.sudden && mine.length > 1 && S.wave >= (p.call ?? st.call) && p.brass >= Sim.cost('champ', p.people)) { const at = spot(S, pid, Sim.CHAMPS[p.people].role); if (at) return { k: 'build', type: 'champ', c: at.c, r: at.r }; }
+    if (lead && lead.lvl >= 3 && !lead.path) return { k: 'path', id: lead.id, path: p.fork || (Sim.rnd(S) < 0.5 ? 1 : 2) };
+    const unpathed = mine.find(f => f.type !== 'champ' && f.lvl >= 3 && !f.path && Sim.PATHS[p.people]?.[f.type]);
     if (unpathed) {
       const scores = [1, 2].map(path => worth(mine.map(f => f === unpathed ? { ...f, path } : f), S.wave, S, pid));
       return { k: 'path', id: unpathed.id, path: scores[1] > scores[0] ? 2 : 1 };
@@ -278,6 +286,14 @@
         if (p.charge >= Sim.OVER.need && S.tick % 20 === 0) { // when the roof is in trouble, or a boss is on it
           const st = STYLE[p.ai] || STYLE.normal, near = S.units.filter(u => !u.f && !u.dead && u.lane === p.id && u.y > 7 && !(u.run > 0)), down = S.units.filter(u => u.f && u.lane === p.id && u.dead).length;
           if ((near.length > 7 || down > 1 || near.some(u => u.big || FOES[u.type]?.boss)) && Sim.rnd(S) < st.flare) Sim.command(S, p.id, { k: 'over' });
+        }
+        if (p.wait <= 0 && (S.tick + p.id) % 6 === 0 && p.skill !== 'off') {
+          const st = STYLE[p.ai] || STYLE.normal, a = Sim.aim(S, p.id, p.ai !== 'easy'), slip = (p.skill === 'wild' ? 5 : st.slip) * CFG.CELL;
+          if (p.skill === 'wild' ? a.all > 0 : Sim.worthIt(S, p, a, 0.5, st.wait)) {
+            if (p.skill === 'wild') { a.x = 0; a.y = 11; }
+            const x = a.x + (Sim.rnd(S) - 0.5) * 2 * slip, y = a.y + (Sim.rnd(S) - 0.5) * 2 * slip;
+            Sim.command(S, p.id, { k: 'skill', x: Math.max(0, Math.min(90, Math.round((x + CFG.FLARE.edge) * 10))), y: Math.max(0, Math.min(210, Math.round(y * 10))) });
+          }
         }
         const c = p.flares > 0 && flare(S, p);
         if (c) Sim.command(S, p.id, c);

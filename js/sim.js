@@ -82,17 +82,17 @@
   // Home slots and combat rules for each people. quick: wave pay in a Quick match, where dear fighters have less time to pay off.
   const PEOPLES = {
     kiln: { name: 'Kiln Union', kin: 'Orcs', jobs: ['gun', 'breaker'], cost: 1.32, hp: 1.36, melee: 1.25, quick: 1.09,
-      kit: { guard: 'Water', blade: 'Thunder', gun: 'Fire', burst: 'Air', mender: 'Leaf', breaker: 'Rock' },
+      kit: { guard: 'Water', blade: 'Thunder', gun: 'Fire', burst: 'Air', mender: 'Leaf', breaker: 'Rock', champ: 'Fire' },
       rage: 0.04, rageMax: 0.4, flyers: 0.65, ground: { rad: 1.6, time: 3, mult: 0.15 }, slam: { rad: 1.8, mult: 0.6 }, shield: 1.5, story: 'Foundry orcs who walked off the job and took their furnaces with them.',
       units: { guard: 'Grate Guard', blade: 'Rivet Hook', gun: 'Slag Slinger', burst: 'Bellows Hand', mender: 'Tea Boiler', breaker: 'Hammer Boss' } },
     glass: { name: 'Vitrine', kin: 'Elves', jobs: ['gun', 'guard'], hp: 0.84, guardHp: 0.98, swift: 1.25, dodge: 5, cost: 1.12, dmg: 1.14,
-      kit: { guard: 'Water', blade: 'Air', gun: 'Leaf', burst: 'Fire', mender: 'Thunder', breaker: 'Rock' }, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
+      kit: { guard: 'Water', blade: 'Air', gun: 'Leaf', burst: 'Fire', mender: 'Thunder', breaker: 'Rock', champ: 'Air' }, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
       units: { guard: 'Pane Bearer', blade: 'Shard Dancer', gun: 'Lens Shot', burst: 'Bowl Singer', mender: 'Stem Grafter', breaker: 'Long Cutter' } },
     night: { name: 'Night Shift', kin: 'Humans', jobs: ['burst', 'breaker'], hp: 0.92, reach: 1.3, mill: 0.8, crew: 2,
-      kit: { guard: 'Leaf', blade: 'Air', gun: 'Fire', burst: 'Thunder', mender: 'Water', breaker: 'Rock' }, aura: { rad: 4.9, haste: 0.40, hit: 0.7 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
+      kit: { guard: 'Leaf', blade: 'Air', gun: 'Fire', burst: 'Thunder', mender: 'Water', breaker: 'Rock', champ: 'Thunder' }, aura: { rad: 4.9, haste: 0.40, hit: 0.7 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
       units: { guard: 'Door Warden', blade: 'Track Runner', gun: 'Flare Gunner', burst: 'Siren Crank', mender: 'Shift Medic', breaker: 'Drill Hand' } },
     due: { name: 'The Overdue', kin: 'Undead', jobs: ['burst', 'mender'], cost: 0.77, hp: 0.72, dmg: 1, quick: 1.1,
-      kit: { guard: 'Air', blade: 'Water', gun: 'Thunder', burst: 'Rock', mender: 'Leaf', breaker: 'Fire' },
+      kit: { guard: 'Air', blade: 'Water', gun: 'Thunder', burst: 'Rock', mender: 'Leaf', breaker: 'Fire', champ: 'Water' },
       helper: { rad: 4, time: 6, cap: 4, power: 0.35 }, nurse: { cost: 0.2, hp: 0.35 }, rise: 0.2, story: 'The dead who still owed money. They were dug up to work it off, and quit.',
       units: { guard: 'Lid Porter', blade: 'Page Cutter', gun: 'Nail Clerk', burst: 'Toll Ringer', mender: 'Wax Nurse', breaker: 'Spade Hand' } }
   };
@@ -115,9 +115,27 @@
       breaker: [{ name: 'Open Seam', desc: 'Hits permanently strip plate for the whole crew.', strip: 2 }, { name: 'Big Job', desc: 'Deal 45% more damage to bosses.', bossDamage: 1.45 }]
     }
   };
+  /* ---- champions: one to a roof, called for oil. A champion grows by fighting instead of by oil, and has one skill, which you aim yourself. ---- */
+  const CHAMPS = {
+    kiln: { job: 'Champion', name: 'Bessemer', cost: 140, hp: 520, dmg: 46, cd: 1.3, range: 0.9, speed: 3.0, plate: 3, r: 0.56, role: 'strike', air: true,
+      skill: { kind: 'leap', name: 'Hammerfall', wait: 15, time: 0.45, rad: 2.3, mult: 2.4, stun: 1.2, boss: 0.6 } },
+    glass: { job: 'Champion', name: 'Cullet', cost: 140, hp: 330, dmg: 30, cd: 0.65, range: 0.95, speed: 3.8, plate: 0, r: 0.42, role: 'strike', air: true,
+      skill: { kind: 'dash', name: 'Clean Line', wait: 14, time: 0.28, len: 9, wide: 0.55, mult: 4, back: 2 } },
+    night: { job: 'Champion', name: 'Captain Fuse', cost: 140, hp: 260, dmg: 44, cd: 1.15, range: 5, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'gun',
+      skill: { kind: 'drop', name: 'Powder Drop', wait: 16, delay: 0.9, rad: 1.9, mult: 4.5, pinned: 1.5 } },
+    due: { job: 'Champion', name: 'Mister Arrears', cost: 140, hp: 380, dmg: 34, cd: 1.1, range: 4.4, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'glow',
+      skill: { kind: 'raise', name: 'Back to Work', wait: 17, rad: 2.6, n: 6, ago: 9, time: 9, hp: 0.4, dmg: 0.45, wake: 0.4 } }
+  };
+  Object.assign(PATHS.kiln, { champ: [{ name: 'Aftershock', desc: 'A second blow follows, with 60% of the damage.', again: 0.6 }, { name: 'Stand Ground', desc: 'For 4 seconds robots go for him, and he takes 60% less.', brace: 4, cut: 0.6 }] });
+  Object.assign(PATHS.glass, { champ: [{ name: 'There and Back', desc: 'She cuts the same line again on the way back.', twice: true }, { name: 'Weak Point', desc: 'Robots below 30% health fall at once. Not bosses.', under: 0.3 }] });
+  Object.assign(PATHS.night, { champ: [{ name: 'Second Barrel', desc: 'Another lands on the same spot a second later.', again: 1 }, { name: 'Burning Tar', desc: 'The ground burns for 5 seconds.', tar: 5, share: 0.05 }] });
+  Object.assign(PATHS.due, { champ: [{ name: 'Overtime', desc: 'The raised ones stay twice as long.', time: 18 }, { name: 'Final Notice', desc: 'The raised ones blow up when they go.', fuse: 1.1 }] });
+  // Experience: each wave's robots share out 1 point, double for what the champion beats itself. GROW: the points each level takes.
+  const GROW = [0, 1.8, 5, 9.5, 15], RAID_XP = 0.03, FIRST_WAIT = 3;
+  const jobOf = u => u.type === 'champ' ? CHAMPS[u.people] : FIGHTERS[u.type];
   const basePath = {};
   const pathOf = f => f.path ? PATHS[f.people][f.type][f.path - 1] : basePath;
-  const reach = f => f.dim && FIGHTERS[f.type].shot ? TWISTS.dark.sight : f.type === 'burst' && PEOPLES[f.people].aura ? pathOf(f).rad || PEOPLES[f.people].aura.rad : FIGHTERS[f.type].range + (FIGHTERS[f.type].shot ? PEOPLES[f.people].reach || 0 : 0) + (pathOf(f).beamReach || 0);
+  const reach = f => f.dim && jobOf(f).shot ? TWISTS.dark.sight : f.type === 'burst' && PEOPLES[f.people].aura ? pathOf(f).rad || PEOPLES[f.people].aura.rad : jobOf(f).range + (jobOf(f).shot ? PEOPLES[f.people].reach || 0 : 0) + (pathOf(f).beamReach || 0);
 
   // The Tally ran the city until it woke up. These are its robots. Stats are for wave 1 and grow by HP_GROW / DMG_GROW.
   const FOES = {
@@ -274,7 +292,7 @@
   const plateScale = w => 1 + (w - 1) * 0.16;
   const raidCost = (type, w) => Math.round(RAIDERS[type].cost * (1 + (w - 1) * 0.16) / 5) * 5;
   const millCost = p => Math.round((CFG.MILL_COST + CFG.MILL_STEP * p.mills) * (PEOPLES[p.people].mill || 1));
-  const cost = (type, people) => Math.round(FIGHTERS[type].cost * (PEOPLES[people]?.cost || 1));
+  const cost = (type, people) => type === 'champ' ? CHAMPS[people].cost : Math.round(FIGHTERS[type].cost * (PEOPLES[people]?.cost || 1));
   const upCost = f => f.lvl >= CFG.LEVEL.length ? Infinity : Math.round(cost(f.type, f.people) * CFG.UP_COST[f.lvl - 1]);
   const bountyPool = w => 50 + 9 * w;
   const millMax = S => S.waves === CFG.QUICK ? Math.min(CFG.QUICK_MILLS, 3 + (S.wave >> 1)) : CFG.MILL_MAX; // a new spot opens every other wave, so pumps stay a question until the middle of the match
@@ -304,9 +322,9 @@
   }
   function initJobs(p) {
     const who = PEOPLES[p.people];
-    p.jobs = Object.fromEntries(Object.keys(FIGHTERS).map(type => [type, [who.kit[type]]]));
+    p.jobs = Object.fromEntries([...Object.keys(FIGHTERS), 'champ'].map(type => [type, [who.kit[type]]]));
     p.pick = null; p.stats.items = 0; p.bossesLeft = 0;
-    p.bag = []; p.shop = []; p.glow = 0; p.did = {}; p.charge = 0; p.over = 0;
+    p.bag = []; p.shop = []; p.glow = 0; p.did = {}; p.charge = 0; p.over = 0; p.wait = 0; p.casts = 0;
   }
   function waveElement(S, lane, w = S.wave) {
     return S.offers[w] ? (w === S.wave && S.players[lane].pick) || S.offers[w][0] : S.elements[w];
@@ -322,7 +340,7 @@
         id: i, team: i >> 1, name: p.name, people: p.people || Object.keys(PEOPLES)[i], ai: p.ai || null, boost: (p.boost || 1) * (waves === CFG.QUICK && PEOPLES[p.people || Object.keys(PEOPLES)[i]].quick || 1), brass: CFG.START, mills: 0, trade: 0, ready: false, flares: 0, dare: false, dares: 0, held: 0,
         incoming: [], stats: { built: 0, kills: 0, leaks: 0, raids: 0, plunder: 0, earned: 0 }
       })),
-      units: [], shots: [], queue: [], result: null, events: []
+      units: [], shots: [], queue: [], falls: [], graves: [], result: null, events: []
     };
     S.players.forEach(initJobs);
     // Everybody starts with the same item, so the first wave already has something in it.
@@ -334,7 +352,7 @@
 
   // One place that works out what a fighter or a machine is worth. The rules and the descriptions both use it.
   function fighterStats(type, people, lvl) {
-    const d = FIGHTERS[type], m = CFG.LEVEL[lvl - 1], who = PEOPLES[people];
+    const d = jobOf({ type, people }), m = CFG.LEVEL[lvl - 1], who = PEOPLES[people];
     return { hp: Math.round(d.hp * m * (type === 'guard' && who.guardHp || who.hp || 1)), dmg: d.dmg * m * (who.dmg || 1) * (d.shot ? 1 : who.melee || 1) * (type === 'burst' && who.aura ? who.aura.hit : 1), plate: d.plate * (1 + (lvl - 1) * CFG.PLATE_LVL), haste: who.swift || 1, heal: (d.heal || 0) * m };
   }
   // A Quick match leaves its oil for fighters instead of pumps, so from wave 6 its robots toughen up faster.
@@ -342,7 +360,7 @@
 
   function setStats(f) {
     const v = fighterStats(f.type, f.people, f.lvl);
-    f.max = f.hp = v.hp; f.haste = v.haste; f.dmg = v.dmg; f.plate = v.plate; f.r = FIGHTERS[f.type].r; f.big = 0;
+    f.max = f.hp = v.hp; f.haste = v.haste; f.dmg = v.dmg; f.plate = v.plate; f.r = jobOf(f).r; f.big = 0;
     f.gear = gearOf(f.items);
     if (f.gear.heart) { const m = ITEMS.heart; f.max = f.hp = Math.round(v.hp * m.hp); f.dmg = v.dmg * m.dmg; f.big = m.size; f.r *= m.r; }
   }
@@ -350,7 +368,7 @@
     if (f.off) { f.gear = f.off; f.off = null; } f.jam = 0;
     f.x = f.px = cellX(f.c); f.y = f.py = cellY(f.r0); f.dead = false; f.hp = f.max;
     f.rage = 0; f.shield = 0; f.nursed = false; f.chain = 0;
-    f.cdT = 0; f.tid = 0; f.stun = 0; f.slow = 0; f.guard = 0; f.hits = 0; f.look = 0; f.moving = false; f.rose = false; f.call = 0; f.callT = 0; f.sing = 0; f.dodged = 0; f.lit = 0; f.relit = 0; f.arcs = 0; f.q = 0; f.pullT = 2; f.iceT = 2.5; f.pealT = 0;
+    f.cdT = 0; f.tid = 0; f.stun = 0; f.slow = 0; f.guard = 0; f.hits = 0; f.look = 0; f.moving = false; f.rose = false; f.call = 0; f.callT = 0; f.sing = 0; f.dodged = 0; f.lit = 0; f.relit = 0; f.arcs = 0; f.q = 0; f.pullT = 2; f.iceT = 2.5; f.pealT = 0; f.act = null; f.brace = 0;
   }
   const place = f => { f.x = f.px = cellX(f.c); f.y = f.py = cellY(f.r0); };
   const fightersOf = (S, pid) => S.units.filter(u => u.f && u.lane === pid);
@@ -401,13 +419,14 @@
       return { ok: true };
     }
     if (cmd.k === 'build') {
-      const d = FIGHTERS[cmd.type], { c, r } = cmd;
-      if (!Object.hasOwn(FIGHTERS, cmd.type) || !(c >= 0 && c < CFG.COLS && r >= 0 && r < CFG.ROWS) || c % 1 || r % 1) return no('Pick a tile on your deck.');
+      const champ = cmd.type === 'champ', d = champ ? CHAMPS[p.people] : FIGHTERS[cmd.type], { c, r } = cmd;
+      if (!champ && !Object.hasOwn(FIGHTERS, cmd.type) || !(c >= 0 && c < CFG.COLS && r >= 0 && r < CFG.ROWS) || c % 1 || r % 1) return no('Pick a tile on your deck.');
       if (S.phase !== 'build') return no('You can place fighters between waves.');
       if (S.units.some(u => u.f && u.lane === pid && u.c === c && u.r0 === r)) return no('That tile is taken.');
+      if (champ && championOf(S, pid)) return no('A roof has one champion.');
       const price = cost(cmd.type, p.people);
       if (!pay(price)) return no('Not enough oil.');
-      const f = { id: S.nextId++, f: true, lane: pid, people: p.people, type: cmd.type, element: p.jobs[cmd.type].slice(), items: [], lvl: 1, c, r0: r, r: d.r, spent: price, born: S.wave, fresh: price };
+      const f = { id: S.nextId++, f: true, lane: pid, people: p.people, type: cmd.type, element: p.jobs[cmd.type].slice(), items: [], lvl: 1, c, r0: r, r: d.r, spent: price, born: S.wave, fresh: price, ...(champ ? { xp: 0 } : {}) };
       setStats(f); rest(f); S.units.push(f); p.stats.built++;
       emit(S, { e: 'build', id: f.id, lane: pid, x: f.x, y: f.y });
       return { ok: true, id: f.id };
@@ -424,6 +443,7 @@
         return { ok: true };
       }
       if (cmd.k === 'up') {
+        if (f.type === 'champ') return no('A champion grows by fighting, not by oil.');
         const choose = special && f.lvl === 2;
         if (choose ? !validPath : cmd.path != null) return no('Choose a path only at level 3.');
         if (special && f.lvl >= 3 && !f.path) return no('Choose your free path first.');
@@ -481,6 +501,12 @@
       { const x = cmd.x / 10 - CFG.FLARE.edge, y = cmd.y / 10; p.flares--; burst(S, p, x, y, () => flare(S, pid, x, y)); }
       return { ok: true };
     }
+    if (cmd.k === 'skill') { // aimed like the flare
+      if (S.phase !== 'battle') return no('Save it for the wave.');
+      if (!(cmd.x >= 0 && cmd.y >= 0)) return no('Aim at your own roof.');
+      const why = cast(S, p, cmd.x / 10 - CFG.FLARE.edge, cmd.y / 10);
+      return why ? no(why) : { ok: true };
+    }
     if (cmd.k === 'ready') {
       if (S.phase !== 'build') return no('The wave is already here.');
       if (!p.ready && !S.sudden && S.clock > 3) { const got = Math.floor(S.clock * CFG.EARLY); p.brass += got; p.stats.earned += got; emit(S, { e: 'early', lane: pid, got }); }
@@ -507,6 +533,120 @@
       u.stun = Math.max(u.stun, m.boss);
     }
     emit(S, { e: 'flare', lane, x, y, perfect });
+  }
+
+  /* ---- what champions do ---- */
+  const championOf = (S, pid) => S.units.find(u => u.f && u.lane === pid && u.type === 'champ');
+  const skillOf = c => ({ ...CHAMPS[c.people].skill, ...pathOf(c) });
+  const ledge = (x, y) => [Math.max(-CFG.HALF_W, Math.min(CFG.HALF_W, x)), Math.max(0.6, Math.min(CFG.END_Y - 0.5, y))];
+  // Where a dash from here towards that spot ends: at the spot, or as far as she gets.
+  function dashTo(c, m, x, y) { const dx = x - c.x, dy = y - c.y, far = away(dx, dy) || 0.01, go = Math.min(m.len, far); return [c.x + dx / far * go, c.y + dy / far * go]; }
+  // How far a point is from the line between two others.
+  function offLine(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0; return away(px - ax - dx * t, py - ay - dy * t); }
+  const bodies = (S, lane, m, x, y) => S.graves.filter(g => g.lane === lane && S.battleT - g.at <= m.ago && away(g.x - x, g.y - y) <= m.rad).slice(-m.n);
+  function cast(S, p, tx, ty) {
+    const c = championOf(S, p.id);
+    if (!c) return 'You have no champion yet.';
+    if (c.dead) return 'Your champion is down until the next wave.';
+    if (p.wait > 0 || c.act) return 'The skill is not ready yet.';
+    if (c.stun > 0 && !(p.over > 0)) return 'Your champion is stunned.';
+    const m = skillOf(c); let [x, y] = ledge(tx, ty);
+    if (m.kind === 'leap') { c.act = { k: 'leap', fx: c.x, fy: c.y, x, y, left: m.time, time: m.time }; if (m.brace) c.brace = m.brace + m.time; }
+    if (m.kind === 'dash') { [x, y] = dashTo(c, m, x, y); c.act = { k: 'dash', fx: c.x, fy: c.y, x, y, left: m.time, time: m.time, hit: [], back: !!m.twice }; }
+    if (m.kind === 'drop') { S.falls.push({ lane: p.id, x, y, left: m.delay, src: c.id, mult: m.mult }); if (m.again) S.falls.push({ lane: p.id, x, y, left: m.delay + m.again, src: c.id, mult: m.mult }); }
+    if (m.kind === 'raise') {
+      const up = bodies(S, p.id, m, x, y), own = S.sudden ? [] : S.units.filter(o => o.f && o.dead && !o.helper && o.lane === p.id && away(o.x - x, o.y - y) <= m.rad);
+      if (!up.length && !own.length) return 'Nobody has fallen there yet.';
+      S.graves = S.graves.filter(g => !up.includes(g));
+      for (const o of own) { o.dead = false; o.hp = o.max * m.wake; o.stun = 0.5; o.q = 0; emit(S, { e: 'rise', id: o.id, lane: o.lane, x: o.x, y: o.y }); }
+      for (const g of up) {
+        const h = { id: S.nextId++, f: true, helper: true, risen: g.type, life: m.time, type: 'blade', people: c.people, lane: p.id, lvl: 1, element: c.element.slice(), c: Math.max(0, Math.min(CFG.COLS - 1, Math.round(g.x / CFG.CELL + (CFG.COLS - 1) / 2))), r0: Math.max(0, Math.min(CFG.ROWS - 1, Math.round((g.y - CFG.GRID_Y) / CFG.CELL - 0.5))), r: 0.34 };
+        setStats(h); rest(h); h.max = h.hp = Math.round(c.max * m.hp); h.dmg = c.dmg * m.dmg; h.stun = 0.4; h.x = h.px = g.x; h.y = h.py = g.y; if (m.fuse) h.fuse = m.fuse; S.units.push(h);
+        emit(S, { e: 'rise', id: h.id, lane: h.lane, x: h.x, y: h.y });
+      }
+    }
+    if (x !== c.x || y !== c.y) { const far = away(x - c.x, y - c.y) || 0.01; c.fx = (x - c.x) / far; c.fy = (y - c.y) / far; }
+    p.wait = m.wait; p.casts++;
+    emit(S, { e: 'skill', kind: m.kind, id: c.id, lane: p.id, people: c.people, x, y, fx: c.x, fy: c.y, rad: m.rad || 0, time: m.time || m.delay || 0, again: m.again || 0 });
+    return '';
+  }
+  // One blow of a champion's skill on everything `in` it.
+  function blow(S, c, x, y, dmg, inside, after, by) {
+    burst(S, S.players[c.lane], x, y, () => {
+      for (const u of S.units) {
+        if (!prey(u, c.lane) || !inside(u)) continue;
+        hurt(S, u, typeof dmg === 'function' ? dmg(u) : dmg, c, by); if (after) after(u);
+      }
+    });
+  }
+  function slam(S, c, m, x, y, part) {
+    emit(S, { e: 'land', id: c.id, lane: c.lane, x, y, rad: m.rad, again: part < 1 });
+    blow(S, c, x, y, c.dmg * (1 + (c.rage || 0)) * m.mult * part, u => away(u.x - x, u.y - y) <= m.rad + u.r, u => {
+      if (u.dead) return; const boss = heavy(u); u.stun = Math.max(u.stun, boss ? m.boss : m.stun);
+      if (u.wind > 0) { u.wind = 0; u.ringT = defOf(u).move.every; emit(S, { e: 'broke', id: u.id, lane: c.lane, x: u.x, y: u.y, champ: true }); }
+    }, 'slam');
+  }
+  // A champion in the middle of its skill. Nothing touches it while it lasts.
+  function perform(S, c, dt) {
+    const a = c.act, m = skillOf(c), ox = c.x, oy = c.y;
+    if (a.k === 'shock') { a.left -= dt; if (a.left < 1e-9) { c.act = null; if (!c.dead) slam(S, c, m, a.x, a.y, m.again); } return false; }
+    a.left -= dt; const k = Math.min(1, 1 - a.left / a.time); c.x = a.fx + (a.x - a.fx) * k; c.y = a.fy + (a.y - a.fy) * k; c.moving = true; c.tid = 0; c.look = 0;
+    if (a.k === 'dash') {
+      let beat = 0;
+      blow(S, c, c.x, c.y, u => m.under && !heavy(u) && u.hp < u.max * m.under ? 1e9 : c.dmg * m.mult, u => !a.hit.includes(u.id) && offLine(u.x, u.y, ox, oy, c.x, c.y) <= m.wide + u.r && a.hit.push(u.id), u => { if (u.dead) beat++; }, 'dash');
+      if (beat) { const p = S.players[c.lane]; p.wait = Math.max(0.5, p.wait - m.back * beat); }
+    }
+    if (a.left < 1e-9) {
+      c.act = null;
+      if (a.k === 'leap') { slam(S, c, m, c.x, c.y, 1); if (m.again) c.act = { k: 'shock', x: c.x, y: c.y, left: 0.8 }; }
+      if (a.k === 'dash' && a.back) { c.act = { k: 'dash', fx: c.x, fy: c.y, x: a.fx, y: a.fy, left: a.time, time: a.time, hit: [], back: false }; emit(S, { e: 'skill', kind: 'dash', id: c.id, lane: c.lane, people: c.people, x: a.fx, y: a.fy, fx: c.x, fy: c.y, rad: 0, time: a.time, again: 0, back: true }); }
+    }
+    return true;
+  }
+  function fall(S, q) {
+    const c = S.units.find(u => u.id === q.src); if (!c) return; const m = skillOf(c);
+    emit(S, { e: 'boom', lane: q.lane, x: q.x, y: q.y, rad: m.rad, fire: true, champ: true });
+    blow(S, c, q.x, q.y, u => c.dmg * q.mult * (u.stun > 0 ? m.pinned : 1), u => away(u.x - q.x, u.y - q.y) <= m.rad + u.r, null, 'blast');
+    if (m.tar) S.ground.push({ lane: q.lane, x: q.x, y: q.y, rad: m.rad, left: m.tar, share: m.share, dmg: 0, element: null });
+  }
+  // The raised ones go out with a bang, where that path was chosen.
+  function pop(S, u) { const c = championOf(S, u.lane) || u, n = u.dmg * 2.2 * u.fuse; u.fuse = 0; emit(S, { e: 'boom', lane: u.lane, x: u.x, y: u.y, rad: 1.5 }); blow(S, { ...u, id: c.id, gear: {}, rage: 0 }, u.x, u.y, n, o => away(o.x - u.x, o.y - u.y) <= 1.5 + o.r, null, 'blast'); }
+  // The best spot for the skill right now, and what it would do there, as a share of the lamp damage those robots carry. slip: how far off the aim is.
+  function aim(S, pid, lead = true) {
+    const c = championOf(S, pid), out = { x: 0, y: 0, score: 0, all: 0 }; if (!c || c.dead) return out;
+    const m = skillOf(c), dmg = c.dmg * (m.mult || 1), foes = [];
+    for (const u of S.units) if (prey(u, pid) && u.y > 1) {
+      const d = defOf(u), go = lead && m.delay && u.moving && !(u.stun > m.delay) ? m.delay * d.speed * (u.pace || 1) * (1 - (u.chill || 0)) : 0, w = d.bite * (u.toll ? 6 : u.worth ?? 1);
+      foes.push({ u, x: u.x + (u.fx || 0) * go, y: Math.min(CFG.END_Y, u.y + (u.fy ?? 1) * go), w }); out.all += w * u.hp / u.max;
+    }
+    if (m.kind === 'raise') {
+      for (const g of S.graves) if (g.lane === pid && S.battleT - g.at <= m.ago) { const n = bodies(S, pid, m, g.x, g.y).length, own = S.units.filter(o => o.f && o.dead && !o.helper && o.lane === pid && away(o.x - g.x, o.y - g.y) <= m.rad).length, v = foes.length ? (n + own * 2) / m.n * out.all * 0.6 : 0; if (v > out.score) Object.assign(out, { x: g.x, y: g.y, score: v }); }
+      return out;
+    }
+    const step_ = Math.max(1, Math.floor(foes.length / 14));
+    for (let i = 0; i < foes.length; i += step_) {
+      let { x, y } = foes[i], v = 0;
+      if (m.kind === 'dash') { const far = away(x - c.x, y - c.y) || 0.01, go = Math.min(m.len, far + 1.6); [x, y] = ledge(c.x + (x - c.x) / far * go, c.y + (y - c.y) / far * go); }
+      else if (m.kind === 'leap' && y < 2) continue;
+      for (const q of foes) {
+        if (m.kind === 'dash' ? offLine(q.x, q.y, c.x, c.y, x, y) > m.wide + q.u.r : away(q.x - x, q.y - y) > m.rad + q.u.r) continue;
+        const hit = dmg * matchup(c.element, q.u.element) * (m.pinned && q.u.stun > m.delay ? m.pinned : 1), down = hit >= q.u.hp;
+        v += q.w * (Math.min(q.u.hp, hit) / q.u.max + (m.stun ? heavy(q.u) ? q.u.wind > 0 ? 0.5 : 0.02 : 0.2 : 0) + (down ? m.back ? 0.3 : 0.1 : 0));
+      }
+      if (v > out.score) Object.assign(out, { x, y, score: v });
+    }
+    return out;
+  }
+  // Use it now, or hold it for something better? The longer it has been ready, the less it takes.
+  const worthIt = (S, p, a, part = 0.5, patience = 6) => a.score > 3 && a.score >= a.all * part * Math.max(0, 1 + p.wait / patience);
+  function learn(S, t, src) {
+    const c = championOf(S, t.lane); if (!c || c.dead) return;
+    const n = t.from >= 0 ? RAID_XP : t.toll ? 1 : S.sudden ? 0 : purse(S.wave, t.type) * (t.worth ?? 1);
+    c.xp += n * (src.id === c.id || src.risen ? 2 : 1);
+  }
+  function grow(S, f) {
+    let up = 0; while (f.lvl < CFG.LEVEL.length && f.xp >= GROW[f.lvl]) { f.lvl++; up++; }
+    if (up) { setStats(f); emit(S, { e: 'grown', id: f.id, lane: f.lane, lvl: f.lvl, x: f.x, y: f.y }); }
   }
 
   /* ---- what items do ---- */
@@ -576,11 +716,12 @@
   }
   function charge(S, p, dt) {
     if (p.glow > 0) p.glow -= dt;
+    { const was = p.wait; p.wait = Math.max(-30, p.wait - dt * (p.over > 0 ? OVER.haste : 1)); if (was > 0 && p.wait <= 0 && championOf(S, p.id)) emit(S, { e: 'skill-ready', lane: p.id }); }
     if (p.over > 0) { const was = p.over; p.over -= dt; if (was > OVER.warn && p.over <= OVER.warn) emit(S, { e: 'over-warn', lane: p.id }); if (p.over <= 0) emit(S, { e: 'over-off', lane: p.id }); }
   }
   // Before a wave: shadows step out beside whoever wears a mask.
   function muster(S, p) {
-    p.glow = 0; p.did = {};
+    p.glow = 0; p.did = {}; p.wait = FIRST_WAIT;
     for (const f of fightersOf(S, p.id)) if (f.gear.mask) for (let i = 0; i < (f.gear.pack ? FUSED.pack.n : ITEMS.mask.n); i++) {
       const side = i % 2 ? -1 : 1, items = f.items.filter(k => k !== 'mask' && k !== 'pack' && k !== 'wick' && k !== 'phoenix' && k !== 'short'), h = { ...f, id: S.nextId++, helper: true, shade: f.id, life: 1e6, element: f.element.slice(), items, gear: gearOf(items) };
       if (f.gear.pack) h.gear.fang = 1;
@@ -612,7 +753,7 @@
     if (mod && mod.sum) { const m = TWISTS.colossus; u.hp = u.max = Math.round(mod.sum * m.hp); u.dmg = dmg * m.dmg; u.pace = m.speed; u.big = u.size = m.size; u.r = m.r; u.x = u.px = 0; u.used = 1; u.toll = mod.toll; }
     return u;
   }
-  const defOf = u => u.f ? FIGHTERS[u.type] : u.from >= 0 ? RAIDERS[u.type] : FOES[u.type];
+  const defOf = u => u.f ? jobOf(u) : u.from >= 0 ? RAIDERS[u.type] : FOES[u.type];
 
   const SWARM = ['runner', 'tick', 'shutter', 'eye', 'stamp', 'courier', 'clerk'];
   function swarm(S) {
@@ -693,9 +834,9 @@
       p.brass += got; p.stats.earned += got;
       emit(S, { e: 'pay', lane: p.id, got });
     }
-    S.shots = []; S.ground = [];
+    S.shots = []; S.ground = []; S.falls = []; S.graves = [];
     S.units = S.units.filter(u => u.f && !u.helper);
-    S.units.forEach(rest); S.units.forEach(f => { f.dim = false; });
+    S.units.forEach(rest); S.units.forEach(f => { f.dim = false; if (f.type === 'champ') grow(S, f); });
     if (S.wave === S.waves) {
       S.sudden = true;
       for (const f of S.units) f.fresh = 0;
@@ -768,14 +909,14 @@
       hurt(S, other, base, src, 'jump');
     }
   }
-  const SHOTS = { gun: 1, glow: 1, ring: 1, beam: 1 }, WIDE = { ring: 1, slam: 1, steam: 1, blast: 1, beam: 1, jump: 1, reflect: 1 };
+  const SHOTS = { gun: 1, glow: 1, ring: 1, beam: 1 }, WIDE = { dash: 1, ring: 1, slam: 1, steam: 1, blast: 1, beam: 1, jump: 1, reflect: 1 };
   function huddled(S, t, huddle) {
     let n = 0;
     for (const o of S.units) if (o !== t && !o.f && !o.dead && !o.run && o.type === t.type && o.lane === t.lane && away(o.x - t.x, o.y - t.y) <= huddle.rad && ++n >= huddle.need) return true;
     return false;
   }
   function hurt(S, t, dmg, src, by) {
-    if (t.dead || t.f && S.players[t.lane].over > 0) return;
+    if (t.dead || t.f && (S.players[t.lane].over > 0 || t.act && t.act.k !== 'shock')) return;
     const pierce = src.f && src.type === 'breaker' && PEOPLES[src.people].pierce;
     let d = pierce ? dmg : Math.max(dmg * CFG.PLATE_MIN, dmg - t.plate);
     if (t.guard > 0) d *= 1 - CFG.WARD_CUT;
@@ -789,6 +930,7 @@
     d *= matchup(src.element, t.element);
     const g = src.f && src.gear;
     if (t.f && t.gear?.bell) d *= 1 - ITEMS.bell.cut;
+    if (t.brace > 0) d *= 1 - pathOf(t).cut;
     if (t.f) {
       const who = PEOPLES[t.people];
       if (who.dodge && ++t.dodged % who.dodge === 0) { emit(S, { e: 'dodge', id: t.id, lane: t.lane, x: t.x, y: t.y }); return; }
@@ -797,6 +939,7 @@
       if (who.shelter) for (const o of S.units) if (o.f && !o.dead && o !== t && o.lane === t.lane && o.type === 'guard' && pathOf(o).shelter && away(o.x - t.x, o.y - t.y) <= who.shelter.rad) { d *= 1 - who.shelter.cut; break; }
       const block = Math.min(t.shield, d); t.shield -= block; d -= block;
     } else if (src.f && defOf(t).fly) d *= PEOPLES[src.people]?.flyers || 1;
+    if (!t.f && (src.type === 'champ' || src.risen)) note(S, t.lane, 'champ', Math.min(d, t.hp));
     t.hp -= d;
     if (src.f && src.element?.length && by !== 'jump' && by !== 'reflect') effects(S, src, t, d, dmg);
     if (!t.f && g) {
@@ -818,7 +961,7 @@
     emit(S, { e: 'hit', id: t.id, by, element: src.element });
     if (t.f && src && !src.f && src.id) {
       const shooter = !!defOf(src).shot;
-      for (const o of S.units) if (o.f && !o.dead && o.lane === t.lane && (FIGHTERS[o.type].shot ? shooter && !FIGHTERS[o.type].heal : Math.min(away(o.x - t.x, o.y - t.y), away(cellX(o.c) - cellX(t.c), cellY(o.r0) - cellY(t.r0))) <= CFG.HELP)) { o.call = src.id; o.callT = S.battleT + CFG.HELP_TIME; }
+      for (const o of S.units) if (o.f && !o.dead && o.lane === t.lane && (jobOf(o).shot ? shooter && !jobOf(o).heal : Math.min(away(o.x - t.x, o.y - t.y), away(cellX(o.c) - cellX(t.c), cellY(o.r0) - cellY(t.r0))) <= CFG.HELP)) { o.call = src.id; o.callT = S.battleT + CFG.HELP_TIME; }
     }
     if (t.f && t.type === 'guard' && t.lvl >= 3 && ++t.hits % FIGHTERS.guard.lash.every === 0) {
       emit(S, { e: 'steam', lane: t.lane, x: t.x, y: t.y });
@@ -838,7 +981,7 @@
     let bell, count = 0;
     for (const f of S.units) {
       if (!f.f || f.dead || f.lane !== t.lane) continue;
-      if (f.helper) count++;
+      if (f.helper && !f.risen) count++;
       if (f.type === 'burst' && away(f.x - t.x, f.y - t.y) <= spec.rad) bell = f;
     }
     if (!bell) return;
@@ -854,7 +997,7 @@
     if (!S.sudden && t.f && !t.helper && !t.rose && PEOPLES[t.people].rise) { // the Overdue get up once a wave
       t.rose = true; t.hp = t.max * PEOPLES[t.people].rise; t.stun = 0.7; t.q = 0; emit(S, { e: 'rise', id: t.id, lane: t.lane, x: t.x, y: t.y }); return;
     }
-    t.dead = true; t.hp = 0;
+    t.dead = true; t.hp = 0; if (t.fuse) pop(S, t);
     if (t.f && t.people === 'night') loseNeighbor(S, t);
     emit(S, { e: 'die', id: t.id, f: t.f, type: t.type, lvl: t.lvl, from: t.from, lane: t.lane, x: t.x, y: t.y, run: t.run || 0, boss: !t.f && !!defOf(t).boss });
     if (t.f && t.gear && t.gear.wick && !t.helper && t.relit < (t.gear.phoenix ? FUSED.phoenix.times : 1)) { // the wick: it blows up, and stands up again
@@ -864,6 +1007,8 @@
       explode(S, t, t.x, t.y, m.rad, 'wick', () => t.max * m.mult); return;
     }
     if (t.f || !src || !src.f) return;
+    if (t.from >= 0 || t.type) learn(S, t, src);
+    if (S.players[t.lane].people === 'due' && !t.run) { S.graves.push({ lane: t.lane, x: t.x, y: t.y, at: S.battleT, type: t.type }); if (S.graves.length > 80) S.graves.shift(); }
     const p = S.players[t.lane]; p.stats.kills++; if (p.tally != null) p.tally++;
     if (p.over > 0) { p.brass += OVER.oil; p.stats.earned += OVER.oil; } else if (p.charge < OVER.need && ++p.charge === OVER.need) emit(S, { e: 'over-ready', lane: t.lane });
     if (src.gear && src.gear.keg && !t.run) { const m = src.gear.inferno ? FUSED.inferno : ITEMS.keg; explode(S, { f: true, lane: t.lane, gear: src.gear }, t.x, t.y, m.rad, src.gear.inferno ? 'inferno' : 'keg', () => Math.min(t.max, hpScale(S.wave) * 420) * m.share); }
@@ -948,6 +1093,7 @@
       if (dist > reach) continue;
       if (!u.f && t.type === 'guard') dist -= FIGHTERS.guard.lure;
       if (!u.f && t.gear && t.gear.bell) dist -= ITEMS.bell.lure;
+      if (!u.f && t.brace > 0) dist -= 6;
       if (dist < bd) { bd = dist; best = t; }
     }
     return best;
@@ -1110,6 +1256,8 @@
     const bolt = !S.sudden && S.battleT > CFG.BOLT_AT, dark = twistOf(S) === 'dark';
     if (bolt && !S.bolted) { S.bolted = true; emit(S, { e: 'bolt' }); }
     for (const p of S.players) charge(S, p, dt);
+    if (S.falls.length) S.falls = S.falls.filter(q => { if ((q.left -= dt) > 1e-9) return true; fall(S, q); return false; });
+    if (S.auto != null && S.tick % 6 === 0) { const p = S.players[S.auto]; if (p.wait <= 0) { const a = aim(S, p.id); if (worthIt(S, p, a)) cast(S, p, a.x, a.y); } }
 
     for (let i = 0; i < S.units.length; i++) {
       const u = S.units[i]; if (u.dead) continue;
@@ -1117,7 +1265,9 @@
       const d = defOf(u);
       if (u.f) {
         if (dark || u.dim) u.dim = dark && !(S.players[u.lane].glow > 0);
-        if (u.helper && (u.life -= dt) < 1e-9) { u.dead = true; continue; }
+        if (u.helper && (u.life -= dt) < 1e-9) { u.dead = true; if (u.fuse) pop(S, u); continue; }
+        if (u.brace > 0) u.brace -= dt;
+        if (u.act && perform(S, u, dt)) continue;
         if (u.hp < u.max && u.element.length) u.hp = Math.min(u.max, u.hp + u.max * FX.Leaf.regen * power(u, 'Leaf') * dt);
       } else {
         if (u.wet > 0 && (u.wet -= dt) < 1e-9) u.chill = 0;
@@ -1244,7 +1394,7 @@
   function rehearse(S, pid, wave, { extra, element, dare, shift, act } = {}) {
     const me = S.players[pid], C = create(S.seed ^ (S.tick * 31 + pid), [0, 0, 0, 0].map(() => ({ name: '' })), S.waves);
     C.seed ^= 0x80000000; // Even seat zero at tick zero must not forecast the real robot stream.
-    C.events = null; C.elements = S.elements; C.offers = S.offers; C.twists = S.twists; C.wave = wave;
+    C.events = null; C.auto = pid; C.elements = S.elements; C.offers = S.offers; C.twists = S.twists; C.wave = wave;
     C.teams.forEach(T => { T.core = T.max = 1e9; });
     const seat = C.players[pid];
     seat.people = me.people; seat.jobs = me.jobs; 
@@ -1316,6 +1466,6 @@
     S.units = S.units.filter(u => u.f); S.units.forEach(u => { u.type = map[u.type] || u.type; u.people = keys[u.lane]; setStats(u); rest(u); }); S.shots = []; S.queue = []; S.v = 2; return upgrade(S);
   }
 
-  root.Sim = { text: rules.toString(), ITEMS, FUSED, GEAR, gearBy, loot, owns, pairOn, SHOP, SWARM, itemOf, fuses, gearOf, shopCost, lootOf, OVER, COMBO, TWISTS, twistOf, REACT, darePay, dareFoes, PATHS, reach, FX, cost, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, rehearse, income, millCost, upCost, raidCost, refund, fightersOf, millMax, tradeOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
+  root.Sim = { text: rules.toString(), CHAMPS, GROW, jobOf, championOf, skillOf, aim, worthIt, dashTo, bodies, ITEMS, FUSED, GEAR, gearBy, loot, owns, pairOn, SHOP, SWARM, itemOf, fuses, gearOf, shopCost, lootOf, OVER, COMBO, TWISTS, twistOf, REACT, darePay, dareFoes, PATHS, reach, FX, cost, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, rehearse, income, millCost, upCost, raidCost, refund, fightersOf, millMax, tradeOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
