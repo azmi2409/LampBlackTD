@@ -67,7 +67,7 @@
   // What a champion's skill does, with the numbers of this level.
   function deed(people, lvl, path) {
     const m = Sim.skillOf({ people, path, type: 'champ' }), v = Sim.fighterStats('champ', people, lvl, path), hit = n0(v.dmg * (m.mult || 0)), wait = `Ready every ${sec(m.wait)}.`;
-    return { name: Sim.CHAMPS[people].skill.name, wait: m.wait, verb: { leap: 'Slam', dash: 'Dash', drop: 'Drop', raise: 'Raise' }[m.kind], where: { leap: 'Tap your roof where he should land', dash: 'Tap your roof: she cuts the line to it', drop: 'Tap your roof where the powder should land', raise: 'Tap where robots or fighters have fallen' }[m.kind], says: {
+    return { name: Sim.CHAMPS[people].skill.name, wait: m.wait, short: { leap: 'jumps onto a crowd and stuns it', dash: 'cuts everything on the line you draw', drop: 'drops powder on the spot you pick', raise: 'gets fallen robots up to fight for you' }[m.kind], verb: { leap: 'Slam', dash: 'Dash', drop: 'Drop', raise: 'Raise' }[m.kind], where: { leap: 'Tap your roof where he should land', dash: 'Tap your roof: she cuts the line to it', drop: 'Tap your roof where the powder should land', raise: 'Tap where robots or fighters have fallen' }[m.kind], says: {
       leap: `He jumps to the spot you pick and strikes everything within ${tiles(m.rad)} for ${hit} damage. It stuns for ${sec(m.stun)}, bosses for ${sec(m.boss)}, and breaks off a boss's move.`,
       dash: `She cuts along the line you draw, up to ${tiles(m.len)} long, for ${hit} damage. Each robot that falls to it brings the skill back ${sec(m.back)} sooner.`,
       drop: `A powder keg lands on the spot you pick ${sec(m.delay)} later: ${hit} damage within ${tiles(m.rad)}, and ${m.pinned} times that on stunned robots.`,

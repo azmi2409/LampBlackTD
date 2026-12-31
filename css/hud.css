@@ -221,7 +221,7 @@
 .gain { display: block; margin-top: 1px; font: 700 12px/1.2 Barlow, system-ui, sans-serif; color: #b8e08a; white-space: nowrap; }
 
 /* ---- your champion: the round portrait above the view button. Between waves the rim shows how close the next level is, in a fight how soon the skill is back. ---- */
-#hero { --p: 0; --rim: var(--lit); position: absolute; right: calc(8px + var(--sr)); bottom: calc(var(--dock, 230px) + 76px); width: 84px; height: 84px; padding: 0; border-radius: 50%; background: radial-gradient(#4a3a30, #1a1517); box-shadow: var(--edge); touch-action: none; }
+#hero { --p: 0; --rim: var(--lit); position: absolute; right: calc(8px + var(--sr)); bottom: calc(var(--dock, 230px) + 14px); width: 84px; height: 84px; padding: 0; border-radius: 50%; background: radial-gradient(#4a3a30, #1a1517); box-shadow: var(--edge); touch-action: none; }
 #hero canvas { position: absolute; inset: 7px; width: 70px; height: 70px; border-radius: 50%; }
 #hero::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--rim) calc(var(--p) * 360deg), #51413a 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(closest-side, #0000 calc(100% - 6px), #000 calc(100% - 5px)); }
 #hero span { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); padding: 3px 10px; border-radius: 10px; background: #1a1517; box-shadow: inset 0 0 0 1px #6b5548; color: var(--ink); font-size: 14px; line-height: 17px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -232,5 +232,9 @@
 #hero.cold canvas { filter: brightness(.45) saturate(.5); } #hero.cold span { bottom: 50%; transform: translate(-50%, 50%); background: none; box-shadow: none; font: 400 30px/1 'Saira Stencil One', Impact, sans-serif; color: #fff; text-shadow: 0 1px 5px #000; }
 #hero.down canvas { filter: grayscale(1) brightness(.5); } #hero.down span { color: #ff9d8c; } #hero.poor canvas { filter: saturate(.35) brightness(.8); } #hero.poor span { color: #ff9d8c; }
 .xp { position: relative; margin: 6px 0 0; padding: 7px 10px; border-radius: 6px; background: linear-gradient(90deg, #7a4d1f calc(var(--p) * 100%), #211a1b 0); box-shadow: inset 0 0 0 1px #5a473c; font-size: 13px; color: var(--ink); }
-@media (max-width: 640px) { #hero { right: 6px; bottom: calc(var(--dock, 230px) + 56px); width: 78px; height: 78px; } #hero canvas { inset: 6px; width: 66px; height: 66px; } .xp { margin-top: 5px; padding: 6px 9px; font-size: 12px; } .battle #toasts { padding-right: 90px; } }
-@media (max-height: 520px) and (min-width: 560px) { #hero { right: calc(338px + var(--sr)); bottom: calc(58px + var(--sb)); width: 72px; height: 72px; } #hero canvas { inset: 6px; width: 60px; height: 60px; } }
+@media (max-width: 640px) { #hero { right: 6px; bottom: calc(var(--dock, 230px) + 12px); width: 78px; height: 78px; } #hero canvas { inset: 6px; width: 66px; height: 66px; } .xp { margin-top: 5px; padding: 6px 9px; font-size: 12px; } .battle #toasts { padding-right: 90px; } }
+@media (max-height: 520px) and (min-width: 560px) { #hero { right: calc(338px + var(--sr)); bottom: calc(12px + var(--sb)); width: 72px; height: 72px; } #hero canvas { inset: 6px; width: 60px; height: 60px; } }
+/* The view buttons make room beside it. */
+body:has(#hero:not([hidden])) :is(#views, #viewB) { right: calc(102px + var(--sr)); }
+@media (max-width: 640px) { body:has(#hero:not([hidden])) #viewB { right: 92px; } }
+@media (max-height: 520px) and (min-width: 560px) { body:has(#hero:not([hidden])) #viewB { right: calc(420px + var(--sr)); } }

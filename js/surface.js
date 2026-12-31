@@ -195,7 +195,7 @@
             mat3 im = mat3(instanceMatrix); ex = im * ex; ey = im * ey;
           #endif
           vRx = normalMatrix * ex; vRy = normalMatrix * ey; vGl.w = abs((modelMatrix * instanceMatrix * vec4(rigP, 1.)).z + 26.) - 15.; // how far out of the tollgate`)
-        .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec4(aK.w * (1. + .94 * min(0., iAnim.w)), max(0., iAnim.w), aMt.x, 0.); vColor.rgb *= 1. + .8 * aK.w * min(0., iAnim.w);'); // below 0 its lights go out
+        .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix(vColor.rgb, iTint.rgb * color.rgb, aK.z); vGl = vec4(aK.w * (1. + .94 * min(0., iAnim.w)), max(0., iAnim.w), aMt.x, 0.); vColor.rgb *= 1. + .8 * aK.w * min(0., iAnim.w); if (iTint.y > 1.5) vColor.rgb = mix(color.rgb, vec3(1.,.26,.5), .7);'); // below 0 its lights go out
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vGl; varying vec3 vRx, vRy; float sM;' + PARS + PBR)
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 rx = normalize(vRx), ry = normalize(vRy), rz = cross(rx, ry), n0 = normalize(vNormal), no = vec3(dot(n0, rx), dot(n0, ry), dot(n0, rz)); vec2 q = facet(no);

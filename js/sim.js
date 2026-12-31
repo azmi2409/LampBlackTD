@@ -117,14 +117,14 @@
   };
   /* ---- champions: one to a roof, called for oil. A champion grows by fighting instead of by oil, and has one skill, which you aim yourself. ---- */
   const CHAMPS = {
-    kiln: { job: 'Champion', name: 'Bessemer', cost: 140, hp: 520, dmg: 50, cd: 1.3, range: 0.9, speed: 3.0, plate: 3, r: 0.56, role: 'strike', air: true,
+    kiln: { job: 'Champion', name: 'Bessemer', cost: 140, hp: 520, dmg: 47, cd: 1.3, range: 0.9, speed: 3.0, plate: 3, r: 0.56, role: 'strike', air: true,
       skill: { kind: 'leap', name: 'Hammerfall', wait: 15, time: 0.45, rad: 2.1, mult: 3.4, stun: 1.2, boss: 0.6 } },
-    glass: { job: 'Champion', name: 'Cullet', cost: 140, hp: 330, dmg: 30, cd: 0.65, range: 0.95, speed: 3.8, plate: 0, r: 0.42, role: 'strike', air: true,
-      skill: { kind: 'dash', name: 'Clean Line', wait: 14, time: 0.28, len: 9, wide: 0.5, mult: 5, back: 2 } },
-    night: { job: 'Champion', name: 'Captain Fuse', cost: 140, hp: 300, dmg: 46, cd: 1.15, range: 5, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'gun',
-      skill: { kind: 'drop', name: 'Powder Drop', wait: 16, delay: 0.9, rad: 1.9, mult: 6.5, pinned: 1.5 } },
-    due: { job: 'Champion', name: 'Mister Arrears', cost: 140, hp: 400, dmg: 44, cd: 1.1, range: 4.4, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'glow',
-      skill: { kind: 'raise', name: 'Back to Work', wait: 17, rad: 2.7, n: 7, ago: 10, time: 10, hp: 0.65, dmg: 0.9, wake: 0.5 } }
+    glass: { job: 'Champion', name: 'Cullet', cost: 140, hp: 320, dmg: 29, cd: 0.65, range: 0.95, speed: 3.8, plate: 0, r: 0.42, role: 'strike', air: true,
+      skill: { kind: 'dash', name: 'Clean Line', wait: 14, time: 0.28, len: 9, wide: 0.5, mult: 4.8, back: 2 } },
+    night: { job: 'Champion', name: 'Captain Fuse', cost: 140, hp: 350, dmg: 54, cd: 1.15, range: 5, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'gun',
+      skill: { kind: 'drop', name: 'Powder Drop', wait: 16, delay: 0.9, rad: 1.9, mult: 6.8, pinned: 1.5 } },
+    due: { job: 'Champion', name: 'Mister Arrears', cost: 140, hp: 420, dmg: 50, cd: 1.1, range: 4.4, speed: 2.3, plate: 0, r: 0.42, role: 'back', air: true, shot: 'glow',
+      skill: { kind: 'raise', name: 'Back to Work', wait: 17, rad: 2.7, n: 7, ago: 10, time: 10, hp: 0.8, dmg: 1, wake: 0.5 } }
   };
   Object.assign(PATHS.kiln, { champ: [{ name: 'Aftershock', desc: 'A second blow follows, with 60% of the damage.', again: 0.6 }, { name: 'Stand Ground', desc: 'For 4 seconds robots go for him, and he takes 60% less.', brace: 4, cut: 0.6 }] });
   Object.assign(PATHS.glass, { champ: [{ name: 'There and Back', desc: 'She cuts the same line again on the way back.', twice: true }, { name: 'Weak Point', desc: 'Robots below 30% health fall at once. Not bosses.', under: 0.3 }] });
@@ -538,7 +538,7 @@
   }
 
   /* ---- what champions do ---- */
-  const championOf = (S, pid) => S.units.find(u => u.f && u.lane === pid && u.type === 'champ');
+  const championOf = (S, pid) => S.units.find(u => u.f && u.lane === pid && u.type === 'champ' && !u.helper);
   const skillOf = c => ({ ...CHAMPS[c.people].skill, ...pathOf(c) });
   const ledge = (x, y) => [Math.max(-CFG.HALF_W, Math.min(CFG.HALF_W, x)), Math.max(0.6, Math.min(CFG.END_Y - 0.5, y))];
   // Where a dash from here towards that spot ends: at the spot, or as far as she gets.

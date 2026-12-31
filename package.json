@@ -5,6 +5,6 @@
   "description": "An original 3D lane defense game for the browser",
   "scripts": {
     "start": "python3 serve.py",
-    "test": "node tests/rules.js && node tests/info.js && node tests/aggro.js 4 && node tests/sounds.js && node tests/app.js && node tests/online.js && node tests/sculpt.js"
+    "test": "node tests/rules.js && node tests/info.js && node tests/champions.js && node tests/aggro.js 4 && node tests/sounds.js && node tests/app.js && node tests/online.js && node tests/sculpt.js"
   }
 }

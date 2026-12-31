@@ -4,7 +4,8 @@
   const T = root.THREE, S_ = root.Sim, C = S_.CFG, M = root.Models, B = root.Robots, FG = root.Figures, W = root.World;
   const TRIM = ['#9aa6ad', '#dd9450', '#ffdc78', '#b9dce5', '#dcc0ff'].map(c => new T.Color(c)), TEAM = ['#4fb3a1', '#c05a83'].map(c => new T.Color(c));
   const SIZE = [0.95, 1.04, 1.13, 1.22, 1.31], TALL = 1.12, ELEMENT = { Fire: '#ff8a5a', Leaf: '#b8d98a', Air: '#b9dce5', Rock: '#c6aa88', Thunder: '#dcc0ff', Water: '#72b8e0' };
-  const FLY = { eye: 0.75, bat: 0.7 }, OILY = new Set(['wrecker']), FOE = new T.Color('#ff3b30'), DARED = new T.Color('#d65cff'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), HERO = new T.Color('#ffd98a'), GRAVE = new T.Color('#ff86a8'), BEAM = new T.Color('#e8ffb8'), SHELL = new T.Color('#ffb45a'), CAP = 120;
+  const FLY = { eye: 0.75, bat: 0.7 }, OILY = new Set(['wrecker']), FOE = new T.Color('#ff3b30'), DARED = new T.Color('#d65cff'), HIRE = new T.Color('#ffb03c'), STUN = new T.Color('#f1e7d2'), HERO = new T.Color('#ffd98a'), GRAVE = new T.Color('#ff86a8'), RISEN = new T.Color(1, 2, 1), // RISEN: the robots' paint reads green above 1.5 as "called back"
+     BEAM = new T.Color('#e8ffb8'), SHELL = new T.Color('#ffb45a'), CAP = 120;
 
   const FALL = new T.Color(), FLARE = new T.Color('#ffb060').convertSRGBToLinear();
   class View {
@@ -272,6 +273,7 @@
         const hero = u.type === 'champ', act = battle && u.act; // a champion in the middle of its skill
         if (act && act.k === 'leap') { v.y += Math.sin(Math.PI * Math.max(0, act.left / act.time)) * 3.4; l.atk = Math.max(l.atk, 0.5); }
         if (act && act.k === 'dash') { l.atk = Math.max(l.atk, 0.55); if (dt) for (let i = 0; i < 3; i++) this.spark({ x: v.x + (Math.random() - 0.5) * 0.5, y: 0.3 + Math.random() * 1.2, z: v.z + (Math.random() - 0.5) * 0.5 }, Math.random() < 0.5 ? '#dff59a' : '#ffffff', 1, 0.5, 0.2, 0.6); }
+        if (u.risen && dt && Math.random() < dt * 9) this.spark({ x: v.x + (Math.random() - 0.5) * 0.7, y: 0.3 + Math.random() * 0.8, z: v.z + (Math.random() - 0.5) * 0.7 }, '#ff86a8', 1, 0.5, 0.2, 3.4);
         if (u.brace > 0 && battle && dt && Math.random() < dt * 14) this.spark({ x: v.x + (Math.random() - 0.5), y: 0.2, z: v.z + (Math.random() - 0.5) }, '#ff9a3c', 1, 0.6, 0.18, 4);
         if (l.jink > 0) { l.jink = Math.max(0, l.jink - dt * 5); v.x += Math.sin(l.jink * Math.PI) * 0.3 * (u.id % 2 ? 1 : -1); }
         if (u.open > 0 && battle && marks < 16) { const r = u.r + 0.75; this.mA.array.set([v.x, 0.16, v.z, 0], marks * 4); this.mB.array.set([r, r, u.open / S_.CFG.FLARE.stagger, 1], marks++ * 4); }
@@ -285,7 +287,7 @@
         const lift = FLY[u.type] || 0, foot = Math.floor(l.ph / Math.PI); l.wade = lift || u.run > 0 ? 0 : this.world.water.depth(u.lane, u.x, u.y);
         if (foot !== l.foot) { l.foot = foot; if (moving && l.wade > 0.3 && dt) this.wet.splash(v, d.r * (d.boss ? 1.7 : 1.2)); }
         const pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
-        l.s = (u.risen ? 1.05 : u.f ? SIZE[u.lvl - 1] * (hero ? 1.24 : 1) : 1.14) * pop * (u.risen ? S_.FOES[u.risen]?.boss ? 0.5 : 0.92 : u.helper && !u.shade ? 0.65 : 1) * (u.f ? u.big || 1 : u.size || 1); if (u.risen) l.flash = Math.max(l.flash, 0.34 + Math.sin(t * 5 + u.id) * 0.12); l.lv = u.f && !u.risen ? u.lvl : B.has(name) ? l.clock || 0 : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0]; if (u.gold) l.flash = Math.max(l.flash, 0.3 + Math.sin(t * 6 + u.id) * 0.2); if (u.shade) l.flash = Math.max(l.flash, 0.42); if (u.f && battle && S.players[u.lane].over > 0) { l.flash = Math.max(l.flash, 0.35 + Math.sin(t * 14 + u.id) * 0.2); if (dt && Math.random() < dt * 7) this.spark({ x: l.p.x, y: l.p.y + 0.4, z: l.p.z }, '#ffd27a', 2, 0.9, 0.2, 4); }
+        l.s = (u.risen ? 1.05 : u.f ? SIZE[u.lvl - 1] * (hero ? 1.24 : 1) : 1.14) * pop * (u.risen ? S_.FOES[u.risen]?.boss ? 0.5 : 0.92 : u.helper && !u.shade ? 0.65 : 1) * (u.f ? u.big || 1 : u.size || 1); if (u.risen) l.flash = Math.max(l.flash, 0.34 + Math.sin(t * 5 + u.id) * 0.12); l.lv = u.f && !u.risen ? u.lvl : B.has(name) ? l.clock || 0 : 3; l.tint = u.risen ? RISEN : u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0]; if (u.gold) l.flash = Math.max(l.flash, 0.3 + Math.sin(t * 6 + u.id) * 0.2); if (u.shade) l.flash = Math.max(l.flash, 0.42); if (u.f && battle && S.players[u.lane].over > 0) { l.flash = Math.max(l.flash, 0.35 + Math.sin(t * 14 + u.id) * 0.2); if (dt && Math.random() < dt * 7) this.spark({ x: l.p.x, y: l.p.y + 0.4, z: l.p.z }, '#ffd27a', 2, 0.9, 0.2, 4); }
         if (u.f && u.gear && dt && !u.helper) this.wears(u, l, dt);
         if (!u.f && d.jam && battle && this.t - (l.cold || 0) > 1.1) { l.cold = this.t; this.wave({ x: v.x, y: 0.16, z: v.z }, '#b58cff', d.jam.rad, 0.95); }
         l.p.set(v.x, v.y + 0.08 - 0.075 * l.wade + lift + (lift ? Math.sin(bot ? l.clock * 1.6 : l.ph * 0.6) * 0.08 : bot ? 0 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);
