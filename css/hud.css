@@ -236,5 +236,5 @@
 @media (max-height: 520px) and (min-width: 560px) { #hero { right: calc(338px + var(--sr)); bottom: calc(12px + var(--sb)); width: 72px; height: 72px; } #hero canvas { inset: 6px; width: 60px; height: 60px; } }
 /* The view buttons make room beside it. */
 body:has(#hero:not([hidden])) :is(#views, #viewB) { right: calc(102px + var(--sr)); }
-@media (max-width: 640px) { body:has(#hero:not([hidden])) #viewB { right: 92px; } }
+@media (max-width: 640px) { body:has(#hero:not([hidden])) #viewB { right: 92px; } body:has(#hero:not([hidden])):has(#dare:not([hidden])) #viewB { right: 6px; bottom: calc(var(--dock, 230px) + 100px); } #dare { max-width: calc(100% - 100px); } }
 @media (max-height: 520px) and (min-width: 560px) { body:has(#hero:not([hidden])) #viewB { right: calc(420px + var(--sr)); } }
