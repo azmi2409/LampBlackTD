@@ -13,6 +13,7 @@ const dice = seed => { const s = { rng: seed | 0 }; return n => Math.floor(Sim.r
 // A stand-in person: looks at their own view, as the page does, and plays what a computer player would.
 function think(match, roll) {
   const V = match.look(); if (V.phase === 'over' || V.players[0].ai) return null;
+  if (V.phase === 'battle' && V.players[0].charge >= Sim.OVER.need && roll(40) === 0) return { k: 'over' };
   if (V.phase === 'battle' && V.players[0].flares > 0) { // a flare at a boss that is winding up, or anywhere now and then
     const b = V.units.find(u => !u.f && u.lane === 0 && u.wind > 0); if (b && roll(3) === 0) return { k: 'flare', x: Math.round((b.x + Sim.CFG.FLARE.edge) * 10), y: Math.round(b.y * 10) }; if (roll(300) === 0) return { k: 'flare', x: roll(91), y: 80 + roll(120) };
   }

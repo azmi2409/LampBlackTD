@@ -70,6 +70,7 @@ priv fn power(u: Unit, e: str) -> f64 {
     n
 }
 priv fn reach(u: Unit) -> f64 {
+    if u.dim && u.d.shot != "" { return W_dark_sight }
     if u.type == "burst" && u.kin.aura_rad > 0.0 {
         return if u.skill.rad > 0.0 { u.skill.rad } else { u.kin.aura_rad }
     }
@@ -84,18 +85,166 @@ priv fn wave_element(s: Game, pid: u64, w: u64) -> str {
 priv fn kit(kin: People) -> Vec<str> {
     [kin.kit_guard.clone(), kin.kit_blade.clone(), kin.kit_gun.clone(), kin.kit_burst.clone(), kin.kit_mender.clone(), kin.kit_breaker.clone()]
 }
-priv fn boss_scale(p: Player, e: str) -> f64 {
-    let kin = who(p.people)
-    let n: f64 = 0.0
-    for item in p.shards { if item == e { n += 1.0 } }
-    for slots in p.jobs { for item in slots { if item == e { n += 1.0 } } }
-    for item in kit(kin) { if item == e { n -= 1.0 } }
-    1.0 + n * G_BOSS_STEP
-}
 priv fn cost(kind: str, people: str) -> f64 { js_round(def(kind).cost * or_one(who(people).cost)) }
 priv fn up_cost(f: Unit) -> f64 { js_round(cost(f.type, f.people) * upgrade_factor(f.lvl)) }
 priv fn raid_cost(kind: str, w: u64) -> f64 { js_round(def(kind).cost * (1.0 + (w - 1).to_f64() * 0.16) / 5.0) * 5.0 }
 priv fn mill_cost(p: Player) -> f64 { js_round((G_MILL_COST + G_MILL_STEP * p.mills.to_f64()) * or_one(who(p.people).mill)) }
+priv fn trade_of(kind: str, w: u64) -> f64 { std.num.max(1.0, js_round(raid_cost(kind, w) * G_TRADE)) }
+priv fn shop_cost(w: u64) -> f64 { js_round((S_cost + S_step * (w - 1).to_f64()) / 5.0) * 5.0 }
+priv fn income(p: Player) -> f64 { G_BASE_INCOME + p.mills.to_f64() * G_MILL_GAIN + p.trade }
+priv fn mill_max(s: Game) -> u64 {
+    if s.waves == G_QUICK.to_u64() { std.num.min(G_QUICK_MILLS.to_u64(), 3 + s.wave / 2) } else { G_MILL_MAX.to_u64() }
+}
+// Robots toughen up as items pile up.
+priv fn gear_by(w: u64) -> u64 {
+    let n = 0u64
+    for i in 2..w + 1 { if i % 5 == 2 || i % 5 == 4 { n += 1 } }
+    n
+}
+priv fn foe_hp(d: Def, w: u64, quick: bool) -> f64 {
+    js_round(d.hp * hp_scale(w) * pow_steps(G_GEAR, gear_by(w)) * (if quick && w > 5 { 1.0 + (w - 5).to_f64() * G_QUICK_HP } else { 1.0 }))
+}
+priv fn twist(s: Game) -> str { if s.sudden || s.wave >= s.twists.len() { "" } else { s.twists[s.wave].clone() } }
+priv fn dark(s: Game) -> bool { !s.sudden && s.wave < s.twists.len() && s.twists[s.wave] == "dark" }
+
+// Two items that belong together, or nothing.
+priv fn fuses(a: str, b: str) -> str {
+    if a == b { return "" }
+    for k in fused_kinds() { if half_of(k, a) && half_of(k, b) { return k.clone() } }
+    ""
+}
+// A roof has room for one of each pair.
+priv fn owns(s: Game, pid: u64, k: str) -> bool {
+    if has_str(s.players[pid].bag, k) { return true }
+    for u in s.units { if u.f && u.lane == pid && !u.helper && has_str(u.items, k) { return true } }
+    false
+}
+priv fn pair_on(s: Game, f: Unit, k: str) -> str {
+    for q in f.items {
+        let m = fuses(q, k)
+        if m != "" && !owns(s, f.lane, m) { return move m }
+    }
+    ""
+}
+priv fn gear_add(mut g: Gear, k: str) {
+    if k == "ember" { g.ember = true } else if k == "coil" { g.coil = true } else if k == "keg" { g.keg = true }
+    else if k == "heart" { g.heart = true } else if k == "hook" { g.hook = true } else if k == "frost" { g.frost = true }
+    else if k == "wick" { g.wick = true } else if k == "mask" { g.mask = true } else if k == "fang" { g.fang = true }
+    else if k == "bell" { g.bell = true } else if k == "inferno" { g.inferno = true } else if k == "titan" { g.titan = true }
+    else if k == "sink" { g.sink = true } else if k == "phoenix" { g.phoenix = true } else if k == "pack" { g.pack = true }
+    else if k == "peal" { g.peal = true } else if k == "short" { g.short = true } else if k == "cold" { g.cold = true }
+}
+priv fn gear_of(items: Vec<str>) -> Gear {
+    let g = Gear {}
+    for k in items { gear_add(mut g, k); for half in halves(k) { gear_add(mut g, half) } }
+    g
+}
+priv fn gear_has(g: Gear, k: str) -> bool {
+    if k == "ember" { return g.ember }
+    if k == "coil" { return g.coil }
+    if k == "keg" { return g.keg }
+    if k == "heart" { return g.heart }
+    if k == "hook" { return g.hook }
+    if k == "frost" { return g.frost }
+    if k == "wick" { return g.wick }
+    if k == "mask" { return g.mask }
+    if k == "fang" { return g.fang }
+    if k == "bell" { return g.bell }
+    if k == "inferno" { return g.inferno }
+    if k == "titan" { return g.titan }
+    if k == "sink" { return g.sink }
+    if k == "phoenix" { return g.phoenix }
+    if k == "pack" { return g.pack }
+    if k == "peal" { return g.peal }
+    if k == "short" { return g.short }
+    if k == "cold" { return g.cold }
+    false
+}
+// On sale before each wave. One of the three belongs with something you already have, where there is such a thing.
+priv fn shop_free(out: Vec<str>) -> Vec<str> {
+    let list: Vec<str> = []
+    for k in item_kinds() { if !has_str(out, k) { list.push(k.clone()) } }
+    move list
+}
+priv fn shop_take(mut out: Vec<str>, list: Vec<str>, mut dice: u64) {
+    let at = (rnd(mut dice) * list.len().to_f64()).to_u64()
+    out.push(list[at].clone())
+}
+priv fn make_shop(s: Game, pid: u64) -> Vec<str> {
+    let dice = ((s.seed & MASK32) ^ (((s.wave * 8 + pid) * 0x51ed2705u64) & MASK32) ^ 0x7a11u64) & MASK32
+    let have = s.players[pid].bag.clone()
+    for u in s.units { if u.f && u.lane == pid && !u.helper { for k in u.items { have.push(k.clone()) } } }
+    let out: Vec<str> = []
+    let fits: Vec<str> = []
+    for k in item_kinds() {
+        if has_str(have, k) { continue }
+        for h in have {
+            let m = fuses(h, k)
+            if m != "" && !has_str(have, m) { fits.push(k.clone()); break }
+        }
+    }
+    if fits.len() > 0 { shop_take(mut out, fits, mut dice) }
+    while out.len() < S_n.to_u64() {
+        let open = shop_free(out)
+        let fresh: Vec<str> = []
+        for k in open { if !has_str(have, k) { fresh.push(k.clone()) } }
+        if fresh.len() > 0 { shop_take(mut out, fresh, mut dice) } else { shop_take(mut out, open, mut dice) }
+    }
+    let i = out.len() - 1
+    while i > 0 {
+        let j = (rnd(mut dice) * (i + 1).to_f64()).to_u64()
+        if i != j { out.swap(i, j) }
+        i -= 1
+    }
+    move out
+}
+priv fn fits_wave(k: str, w: u64) -> bool {
+    let packs = wave_units(w)
+    if k == "stampede" {
+        let n = 0u64
+        for q in packs { n += q.n }
+        return n.to_f64() <= W_stampede_most
+    }
+    if k == "colossus" { return !def(packs[0].type).fly }
+    true
+}
+// Bosses' items and the waves' twists, drawn once for the whole match.
+priv fn draw_loot(mut s: Game) {
+    let dice = (s.seed & MASK32) ^ 0x2f6b1du64
+    let bag: Vec<str> = []
+    let big: Vec<str> = []
+    for w in 0..s.waves + 1 {
+        let out: Vec<str> = []
+        if boss(w) {
+            for _ in 0..3 {
+                if w <= 5 {
+                    if bag.is_empty() { bag = item_kinds() }
+                    out.push(draw(mut bag, mut dice))
+                } else {
+                    if big.is_empty() { big = fused_kinds() }
+                    out.push(draw(mut big, mut dice))
+                }
+            }
+        }
+        s.loot.push(move out)
+    }
+}
+priv fn draw_twists(mut s: Game) {
+    let dice = (s.seed & MASK32) ^ 0x3c6ef35fu64
+    let bag: Vec<str> = []
+    for w in 0..s.waves + 1 {
+        if w < 3 || (w % 5 != 1 && w % 5 != 3) { s.twists.push(""); continue }
+        let any = false
+        for k in bag { if fits_wave(k, w) { any = true; break } }
+        if !any { for k in twist_kinds() { bag.push(k.clone()) } }
+        let can: Vec<u64> = []
+        for i in 0..bag.len() { if fits_wave(bag[i], w) { can.push(i) } }
+        let at = can[(rnd(mut dice) * can.len().to_f64()).to_u64()]
+        // The first of its kind leaves the bag.
+        for i in 0..bag.len() { if bag[i] == bag[at] { at = i; break } }
+        s.twists.push(bag.remove(at) ?? "")
+    }
+}
 priv fn bounty_pool(w: u64) -> f64 { 50.0 + 9.0 * w.to_f64() }
 priv fn share(w: u64, kind: str) -> f64 {
     let total = 0.0
@@ -113,12 +262,23 @@ priv fn set_stats(mut f: Unit) {
     f.haste = or_one(f.kin.swift)
     f.dmg = f.d.dmg * m * or_one(f.kin.dmg) * (if f.d.shot != "" { 1.0 } else { or_one(f.kin.melee) }) * (if f.type == "burst" { or_one(f.kin.aura_hit) } else { 1.0 })
     f.plate = f.d.plate * (1.0 + (f.lvl - 1).to_f64() * G_PLATE_LVL)
+    f.r = f.d.r
+    f.big = 0.0
+    f.gear = gear_of(f.items)
+    if f.gear.heart {
+        f.max = js_round(f.max * I_heart_hp); f.hp = f.max
+        f.dmg = f.dmg * I_heart_dmg; f.big = I_heart_size; f.r *= I_heart_r
+    }
 }
+priv fn place(mut f: Unit) { f.x = cell_x(f.c); f.px = f.x; f.y = cell_y(f.r0); f.py = f.y }
 priv fn rest(mut f: Unit) {
-    f.x = cell_x(f.c); f.px = f.x; f.y = cell_y(f.r0); f.py = f.y
+    if f.has_off { f.gear = f.off.clone(); f.has_off = false }
+    f.jam = 0.0
+    place(mut f)
     f.dead = false; f.hp = f.max; f.rage = 0.0; f.shield = 0.0; f.nursed = false; f.chain = 0
     f.cdT = 0.0; f.tid = 0; f.stun = 0.0; f.slow = 0.0; f.guard = 0.0; f.hits = 0; f.look = 0.0
     f.moving = false; f.rose = false; f.call = 0; f.callT = 0.0; f.sing = 0.0; f.dodged = 0; f.lit = 0.0
+    f.relit = 0; f.arcs = 0; f.q = 0; f.pullT = 2.0; f.iceT = 2.5; f.pealT = 0.0
 }
 priv fn create_game(seed: u64, waves: u64, kinds: Vec<str>, bots: Vec<bool>) -> Game {
     let s = Game { seed, waves, rng: seed & MASK32 }
@@ -153,15 +313,27 @@ priv fn create_game(seed: u64, waves: u64, kinds: Vec<str>, bots: Vec<bool>) -> 
         for e in kit(kin) { p.jobs.push([e.clone()]) }
         s.players.push(move p)
     }
+    draw_loot(mut s)
+    draw_twists(mut s)
+    // Everybody starts with the same item, so the first wave already has something in it.
+    let start_rng = (seed & MASK32) ^ 0x19d3u64
+    let first = first_items()[(rnd(mut start_rng) * first_items().len().to_f64()).to_u64()].clone()
+    for i in 0..4 { s.players[i].bag.push(first.clone()) }
+    for i in 0..4 { let goods = make_shop(s, i); s.players[i].shop = move goods }
     move s
 }
-priv fn make_foe(mut s: Game, lane: u64, kind: str, w: u64, from: i64) -> Unit {
+priv fn dare_streak(p: Player) -> f64 { std.num.min(G_DARE_steps, p.dares.to_f64()) }
+priv fn make_foe(mut s: Game, lane: u64, kind: str, w: u64, from: i64, mod: str, sum: f64, toll: f64) -> Unit {
     let d = def(kind)
     let e = if from < 0 { wave_element(s, lane, w) } else { raid_element(kind) }
-    let hp = js_round(d.hp * hp_scale(w) * (if s.waves == G_QUICK.to_u64() && w > 5 { 1.0 + (w - 5).to_f64() * G_QUICK_HP } else { 1.0 }))
-    if d.boss { hp = js_round(hp * boss_scale(s.players[lane], e)) }
+    let hp = foe_hp(d, w, s.waves == G_QUICK.to_u64())
     let dmg = d.dmg * growth(G_DMG_GROW, w)
-    if from < 0 && s.players[lane].dare { hp = js_round(hp * G_DARE_hp); dmg *= G_DARE_dmg }
+    let bold = from < 0 && s.players[lane].dare
+    if bold {
+        let streak = dare_streak(s.players[lane])
+        hp = js_round(hp * (G_DARE_hp + streak * G_DARE_moreHp))
+        dmg *= G_DARE_dmg + streak * G_DARE_moreDmg
+    }
     let x = 0.0
     if !d.boss {
         let roll = if from < 0 { rnd(mut s.robots[lane]) } else { rnd(mut s.rng) }
@@ -171,20 +343,43 @@ priv fn make_foe(mut s: Game, lane: u64, kind: str, w: u64, from: i64) -> Unit {
     s.nextId += 1
     let element: Vec<str> = []
     if e != "" { element.push(e.clone()) }
-    Unit { id, f: false, lane, type: kind.clone(), element: move element, from, x, px: x,
+    let ring = if d.move_kind != "" { d.move_first } else if d.mend_every != 0.0 { d.mend_every } else { 0.0 }
+    let u = Unit { id, f: false, lane, type: kind.clone(), element: move element, from, x, px: x,
         r: d.r, hp, max: hp, dmg, plate: d.plate * (1.0 + (w - 1).to_f64() * 0.16),
-        cdT: 0.3, ringT: d.move_first, moving: true, d: move d }
+        cdT: 0.3, ringT: ring, moving: true, bold, d: move d }
+    if mod == "half" {
+        u.max = js_round(hp * W_stampede_hp); u.hp = u.max
+        u.dmg = dmg * W_stampede_dmg; u.pace = W_stampede_speed; u.worth = 1.0 / W_stampede_n
+    }
+    if mod == "side" {
+        let left = rnd(mut s.robots[lane]) < 0.5
+        u.x = (if left { -1.0 } else { 1.0 }) * (G_HALF_W + 0.1); u.px = u.x
+        u.y = G_GRID_Y + G_CELL * (1.6 + rnd(mut s.robots[lane]) * 3.4); u.py = u.y
+        u.stun = 0.5
+    }
+    if mod == "gold" {
+        u.max = js_round(hp * W_convoy_hp); u.hp = u.max
+        u.pace = W_convoy_speed; u.gold = W_convoy_oil; u.x = x * 0.5; u.px = u.x
+    }
+    if mod == "inside" { u.max = js_round(hp * 0.8); u.hp = u.max; u.worth = 0.0 }
+    if mod == "sum" {
+        u.max = js_round(sum * W_colossus_hp); u.hp = u.max
+        u.dmg = dmg * W_colossus_dmg; u.pace = W_colossus_speed; u.big = W_colossus_size; u.r = W_colossus_r
+        u.x = 0.0; u.px = 0.0; u.used = true; u.toll = toll
+    }
+    move u
 }
 priv fn dare_pay(p: Player, w: u64) -> f64 {
-    js_round(bounty_pool(w) * G_DARE_pay * (1.0 + std.num.min(G_DARE_steps, p.dares.to_f64()) * G_DARE_step))
+    js_round(bounty_pool(w) * G_DARE_pay * (1.0 + dare_streak(p) * G_DARE_step))
 }
 // Stuns what stands in its light. In the last moment before a boss strikes, it staggers the boss.
 priv fn flare(mut s: Game, lane: u64, x: f64, y: f64) {
+    if dark(s) { s.players[lane].glow = W_dark_glow }
     for i in 0..s.units.len() {
         let u = s.units[i]
         if u.f || u.dead || u.run > 0.0 || u.lane != lane || away(u.x - x, u.y - y) > G_FLARE_rad + u.r { continue }
         if !u.d.boss {
-            s.units[i].stun = std.num.max(s.units[i].stun, G_FLARE_stun)
+            s.units[i].stun = std.num.max(s.units[i].stun, if s.units[i].big != 0.0 { G_FLARE_boss } else { G_FLARE_stun })
             if s.units[i].from < 0 && s.units[i].d.shell_from != 0.0 { s.units[i].used = true }
             continue
         }
@@ -199,13 +394,17 @@ priv fn flare(mut s: Game, lane: u64, x: f64, y: f64) {
         s.units[i].stun = std.num.max(s.units[i].stun, G_FLARE_boss)
     }
 }
+priv fn unit_at(s: Game, pid: u64, id: u64) -> u64 {
+    for i in 0..s.units.len() { if s.units[i].id == id && s.units[i].f && s.units[i].lane == pid { return i } }
+    NONE
+}
 priv fn command(mut s: Game, pid: u64, c: Action) {
     if pid >= 4 || s.phase == "over" { return }
     let build = s.phase == "build"
     let cash = s.players[pid].brass
     if c.k == "mill" {
         let price = mill_cost(s.players[pid])
-        if s.sudden || s.players[pid].mills >= G_MILL_MAX.to_u64() || cash < price { return }
+        if s.sudden || s.players[pid].mills >= mill_max(s) || cash < price { return }
         s.players[pid].brass -= price; s.players[pid].mills += 1
         return
     }
@@ -216,11 +415,12 @@ priv fn command(mut s: Game, pid: u64, c: Action) {
         s.players[pid].brass -= price
         if s.sudden && !build {
             let w = s.wave
-            let u = make_foe(mut s, c.target, c.type, w, pid.to_i64())
-            u.cost = price; u.has_cost = true
+            let u = make_foe(mut s, c.target, c.type, w, pid.to_i64(), "", 0.0, 0.0)
+            u.cost = price
             s.units.push(move u)
         } else { s.players[c.target].incoming.push(Spawn { type: c.type.clone(), from: pid.to_i64(), cost: price }) }
         s.players[pid].stats.raids += 1
+        if !s.sudden { s.players[pid].trade += trade_of(c.type, s.wave) }
         return
     }
     if c.k == "flare" {
@@ -229,25 +429,70 @@ priv fn command(mut s: Game, pid: u64, c: Action) {
         flare(mut s, pid, c.x.to_f64() / 10.0 - G_FLARE_edge, c.y.to_f64() / 10.0)
         return
     }
+    if c.k == "over" {
+        if build || s.players[pid].charge < O_need.to_u64() { return }
+        s.players[pid].charge = 0; s.players[pid].over = O_time
+        for i in 0..s.units.len() { if s.units[i].f && s.units[i].lane == pid && !s.units[i].dead { s.units[i].stun = 0.0 } }
+        return
+    }
     if !build { return }
     if c.k == "dare" {
         if !s.sudden && s.wave.to_f64() >= G_DARE_from { s.players[pid].dare = !s.players[pid].dare }
     } else if c.k == "ready" {
+        if !s.players[pid].ready && !s.sudden && s.clock > 3.0 {
+            let got = std.f64.floor(s.clock * G_EARLY)
+            s.players[pid].brass += got; s.players[pid].stats.earned += got
+        }
         s.players[pid].ready = true
         for p in s.players { if !p.ai && !p.ready { return } }
         s.clock = std.num.min(s.clock, 2.0)
     } else if c.k == "boss" {
         if !s.sudden && has_str(s.offers[s.wave], c.element) { s.players[pid].pick = c.element.clone() }
-    } else if c.k == "shard" {
-        let j = job(c.type)
-        if j == NONE || s.players[pid].jobs[j].len() >= G_SLOTS.to_u64() { return }
-        for i in 0..s.players[pid].shards.len() {
-            if s.players[pid].shards[i] != c.element { continue }
-            let _ = try s.players[pid].shards.remove(i)
-            s.players[pid].jobs[j].push(c.element.clone())
-            for k in 0..s.units.len() {
-                if s.units[k].lane == pid && s.units[k].type == c.type { s.units[k].element = s.players[pid].jobs[j].clone() }
+    } else if c.k == "move" {
+        let i = unit_at(s, pid, c.id)
+        if i == NONE || c.c >= G_COLS.to_u64() || c.r >= G_ROWS.to_u64() { return }
+        for j in 0..s.units.len() {
+            if !s.units[j].f || s.units[j].lane != pid || s.units[j].c != c.c || s.units[j].r0 != c.r { continue }
+            if j == i { return }
+            s.units[j].c = s.units[i].c; s.units[j].r0 = s.units[i].r0
+            place(mut s.units[j])
+            break
+        }
+        s.units[i].c = c.c; s.units[i].r0 = c.r
+        place(mut s.units[i])
+    } else if c.k == "buy" {
+        if c.item == "" { return }
+        for i in 0..s.players[pid].shop.len() {
+            if s.players[pid].shop[i] != c.item { continue }
+            let price = shop_cost(s.wave)
+            if cash < price { return }
+            s.players[pid].brass -= price
+            s.players[pid].shop[i] = ""
+            s.players[pid].bag.push(c.item.clone()); s.players[pid].stats.items += 1
+            return
+        }
+    } else if c.k == "wear" || c.k == "strip" {
+        let i = unit_at(s, pid, c.id)
+        if i == NONE { return }
+        if c.k == "strip" {
+            for j in 0..s.units[i].items.len() {
+                if s.units[i].items[j] != c.item { continue }
+                let _ = try s.units[i].items.remove(j)
+                s.players[pid].bag.push(c.item.clone())
+                set_stats(mut s.units[i])
+                return
             }
+            return
+        }
+        for j in 0..s.players[pid].bag.len() {
+            if s.players[pid].bag[j] != c.item { continue }
+            let made = pair_on(s, s.units[i], c.item)
+            if made == "" && (s.units[i].items.len() >= G_WEAR.to_u64() || gear_has(s.units[i].gear, c.item)) { return }
+            let _ = try s.players[pid].bag.remove(j)
+            if made == "" { s.units[i].items.push(c.item.clone()) } else {
+                for k in 0..s.units[i].items.len() { if fuses(s.units[i].items[k], c.item) == made { s.units[i].items[k] = move made; break } }
+            }
+            set_stats(mut s.units[i])
             return
         }
     } else if c.k == "build" {
@@ -269,6 +514,7 @@ priv fn command(mut s: Game, pid: u64, c: Action) {
             let fresh = if s.units[i].born == s.wave { s.units[i].fresh } else { 0.0 }
             if c.k == "sell" {
                 s.players[pid].brass += js_round(fresh + (s.units[i].spent - fresh) * G_SELL)
+                for k in s.units[i].items { s.players[pid].bag.push(k.clone()) }
                 let _ = try s.units.remove(i)
                 return
             }

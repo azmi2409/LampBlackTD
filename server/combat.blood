@@ -1,17 +1,150 @@
 namespace lampblack
 
 // Resolve secondary hits immediately. Unit indices stay valid when a death appends a helper.
+priv fn prey(u: Unit, lane: u64) -> bool { u.id != 0 && !u.f && !u.dead && u.run <= 0.0 && u.lane == lane }
+priv fn heavy(u: Unit) -> bool { u.big != 0.0 || u.d.boss }
+
+// Counts what falls inside one burst, chains included. Several at once pay out of all proportion.
+priv fn burst_open(mut s: Game, lane: u64) -> bool {
+    if s.players[lane].tallying { return false }
+    s.players[lane].tallying = true; s.players[lane].tally = 0
+    true
+}
+priv fn burst_close(mut s: Game, lane: u64, opened: bool) {
+    if !opened { return }
+    s.players[lane].tallying = false
+    let n = s.players[lane].tally
+    if n.to_f64() < K_from { return }
+    let got = std.num.min(K_most, (n * n).to_f64())
+    s.players[lane].brass += got; s.players[lane].stats.earned += got
+    if s.players[lane].charge < O_need.to_u64() && s.players[lane].over <= 0.0 {
+        s.players[lane].charge = std.num.min(O_need.to_u64(), s.players[lane].charge + (n - 2) * K_charge.to_u64())
+    }
+}
+priv fn light(mut s: Game, i: u64, dmg: f64, g: Gear) {
+    s.units[i].burns.push(Burn { left: I_ember_time.to_u64(), next: s.tick + (1.0 / G_DT).to_u64(), dmg, g: g.clone() })
+}
+priv fn embers(mut s: Game, i: u64, part: f64) {
+    let n = s.units[i].max * part * (if heavy(s.units[i]) { 0.15 } else { 1.0 })
+    tick_damage(mut s, i, n, Gear {})
+}
+// Everything that blows up goes through here. An explosion can set off the next one.
+priv fn explode(mut s: Game, lane: u64, g: Gear, x: f64, y: f64, rad: f64, n: f64) {
+    let opened = burst_open(mut s, lane)
+    let i = 0u64
+    while i < s.units.len() {
+        let j = i
+        i += 1
+        if !prey(s.units[j], lane) || away(s.units[j].x - x, s.units[j].y - y) > rad + s.units[j].r { continue }
+        if g.inferno {
+            let fire = s.units[j].max * U_inferno_burn / (if heavy(s.units[j]) { 5.0 } else { 1.0 })
+            light(mut s, j, fire, g)
+        }
+        tick_damage(mut s, j, n, g)
+    }
+    burst_close(mut s, lane, opened)
+}
+priv fn chain_arcs(mut s: Game, src: u64, t: u64, base: f64, jumps: u64, range: f64) {
+    let lane = s.units[src].lane
+    let hit: Vec<u64> = [t]
+    let from = t
+    for _ in 0..jumps {
+        let next = NONE
+        let near = range
+        for j in 0..s.units.len() {
+            if !prey(s.units[j], lane) || hit.contains(j) { continue }
+            let gap = away(s.units[j].x - s.units[from].x, s.units[j].y - s.units[from].y)
+            if gap <= near { near = gap; next = j }
+        }
+        if next == NONE { return }
+        hurt(mut s, next, base, src, "jump")
+        hit.push(next); from = next
+    }
+}
+// Runs every tick of a wave, for each fighter that wears something.
+priv fn use_gear(mut s: Game, i: u64, lane: Vec<u64>) {
+    let g = s.units[i].gear
+    let id = s.units[i].lane
+    if s.units[i].pealT > 0.0 { s.units[i].pealT -= G_DT }
+    let x = s.units[i].x
+    let y0 = s.units[i].y
+    if g.frost && s.tick % 4 == 0 {
+        for j in lane {
+            if prey(s.units[j], id) && away(s.units[j].x - x, s.units[j].y - y0) <= I_frost_rad + s.units[j].r {
+                s.units[j].wet = std.num.max(s.units[j].wet, 0.5)
+                s.units[j].chill = std.num.max(s.units[j].chill, I_frost_slow)
+            }
+        }
+    }
+    if g.cold {
+        s.units[i].iceT -= G_DT
+        if s.units[i].iceT <= 0.0 {
+            let near: Vec<u64> = []
+            for j in lane { if prey(s.units[j], id) && away(s.units[j].x - x, s.units[j].y - y0) <= I_frost_rad + s.units[j].r { near.push(j) } }
+            if near.is_empty() { s.units[i].iceT = 0.3 } else {
+                s.units[i].iceT = U_cold_every
+                let opened = burst_open(mut s, id)
+                for j in near {
+                    let big = heavy(s.units[j])
+                    if !big { s.units[j].stun = std.num.max(s.units[j].stun, U_cold_freeze); s.units[j].ice = U_cold_freeze }
+                    let n = s.units[j].max * U_cold_share / (if big { 4.0 } else { 1.0 })
+                    let own = s.units[i].gear
+                    tick_damage(mut s, j, n, own)
+                }
+                burst_close(mut s, id, opened)
+            }
+        }
+    }
+    if !(g.hook || g.sink) || s.units[i].stun > 0.0 { return }
+    s.units[i].pullT -= G_DT
+    if s.units[i].pullT > 0.0 { return }
+    let r = s.units[i].r
+    if g.sink {
+        let y = y0 - 1.1 - r
+        let near: Vec<u64> = []
+        for j in lane {
+            if prey(s.units[j], id) && !heavy(s.units[j]) && s.units[j].gold == 0.0 && away(s.units[j].x - x, s.units[j].y - y0) <= U_sink_rad { near.push(j) }
+        }
+        if near.len() < 3 { s.units[i].pullT = 0.3; return }
+        s.units[i].pullT = U_sink_every
+        let opened = burst_open(mut s, id)
+        for j in near {
+            s.units[j].x = x + (s.units[j].x - x) * 0.16; s.units[j].px = s.units[j].x
+            s.units[j].y = y + (s.units[j].y - y) * 0.16; s.units[j].py = s.units[j].y
+            s.units[j].stun = std.num.max(s.units[j].stun, U_sink_stun)
+            let n = s.units[j].max * U_sink_share
+            let own = s.units[i].gear
+            tick_damage(mut s, j, n, own)
+        }
+        burst_close(mut s, id, opened)
+        return
+    }
+    let t = NONE
+    let far = 2.4 // the one farthest away: shooters, and those about to slip past
+    for j in lane {
+        if !prey(s.units[j], id) || heavy(s.units[j]) || s.units[j].y <= 0.8 { continue }
+        let gap = away(s.units[j].x - x, s.units[j].y - y0)
+        if gap <= I_hook_reach && gap > far { far = gap; t = j }
+    }
+    if t == NONE { s.units[i].pullT = 0.3; return }
+    s.units[i].pullT = I_hook_every
+    s.units[t].x = x + (if s.units[t].x > x { 0.25 } else { -0.25 }); s.units[t].px = s.units[t].x
+    s.units[t].y = y0 - r - s.units[t].r - 0.15; s.units[t].py = s.units[t].y
+    s.units[t].stun = std.num.max(s.units[t].stun, I_hook_stun)
+    if s.units[t].type == "shutter" { s.units[t].used = true }
+    let dmg = s.units[i].dmg * I_hook_mult
+    hurt(mut s, t, dmg, i, "hook")
+}
+
 priv fn effects(mut s: Game, src: u64, i: u64, hit: f64, base: f64) {
     let fire = power(s.units[src], "Fire")
     let water = power(s.units[src], "Water")
     let air = power(s.units[src], "Air")
     let thunder = power(s.units[src], "Thunder")
     if fire != 0.0 {
-        s.units[i].has_burns = true
         s.units[i].burns.push(Burn { left: E_Fire_time.to_u64(), next: s.tick + (1.0 / G_DT).to_u64(), dmg: hit * fire * E_Fire_burn / E_Fire_time })
     }
     if water != 0.0 {
-        s.units[i].has_wet = true
         s.units[i].wet = E_Water_time
         s.units[i].chill = std.num.max(s.units[i].chill, water * E_Water_slow)
         if s.units[i].burns.len() >= R_steam_need.to_u64() {
@@ -19,7 +152,7 @@ priv fn effects(mut s: Game, src: u64, i: u64, hit: f64, base: f64) {
             if s.units[i].dead { return }
         }
     }
-    if air != 0.0 && !s.units[i].d.boss && !s.units[i].d.fly && !s.bolted {
+    if air != 0.0 && s.units[i].big == 0.0 && !s.units[i].d.boss && !s.units[i].d.fly && !s.bolted {
         s.units[i].y = std.num.max(0.0, s.units[i].y - air * E_Air_push)
     }
     if air != 0.0 && !s.units[i].burns.is_empty() { fan(mut s, i) }
@@ -58,9 +191,9 @@ priv fn steam(mut s: Game, i: u64) {
     for j in 0..s.units.len() {
         let o = s.units[j]
         if j == i || o.id == 0 || o.f || o.dead || o.run != 0.0 || o.lane != lane || away(o.x - x, o.y - y) > R_steam_rad { continue }
-        tick_damage(mut s, j, left * R_steam_near)
+        tick_damage(mut s, j, left * R_steam_near, Gear {})
     }
-    tick_damage(mut s, i, left)
+    tick_damage(mut s, i, left, Gear {})
 }
 // Air passes the newest burn on to the nearest robot that isn't burning.
 priv fn fan(mut s: Game, i: u64) {
@@ -74,7 +207,6 @@ priv fn fan(mut s: Game, i: u64) {
     }
     if other == NONE { return }
     let dmg = s.units[i].burns[s.units[i].burns.len() - 1].dmg
-    s.units[other].has_burns = true
     s.units[other].burns.push(Burn { left: E_Fire_time.to_u64(), next: s.tick + (1.0 / G_DT).to_u64(), dmg })
 }
 
@@ -101,6 +233,7 @@ priv fn is_shot(by: str) -> bool { by == "gun" || by == "glow" || by == "ring" |
 priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
     if s.units[i].dead { return }
     let fighter = s.units[i].f
+    if fighter && s.players[s.units[i].lane].over > 0.0 { return }
     let attacker_fighter = s.units[src].f
     let guard = fighter && s.units[i].type == "guard"
     let pierce = attacker_fighter && s.units[src].type == "breaker" && s.units[src].kin.pierce
@@ -113,6 +246,7 @@ priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
         if awake(s, s.units[i].d.shell_from) && !s.units[i].used && is_shot(by) { d *= 1.0 - s.units[i].d.shell_cut }
     }
     d *= matchup(s.units[src].element, s.units[i].element)
+    if fighter && s.units[i].gear.bell { d *= 1.0 - I_bell_cut }
     if fighter {
         let dodge = s.units[i].kin.dodge
         if dodge != 0.0 {
@@ -141,6 +275,50 @@ priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
     s.units[i].hp -= d
     if attacker_fighter && s.units[src].element.len() > 0 && by != "jump" && by != "reflect" {
         effects(mut s, src, i, d, dmg)
+    }
+    if !fighter && attacker_fighter {
+        if s.units[src].gear.fang && d > 0.0 {
+            // A shadow feeds the one it belongs to, and itself.
+            let who_ = src
+            let shade = s.units[src].shade
+            if shade != 0 { for j in 0..s.units.len() { if s.units[j].id == shade && !s.units[j].dead { who_ = j; break } } }
+            if !s.units[who_].dead {
+                let back = std.num.min(d, s.units[i].max) * I_fang_heal
+                s.units[who_].hp = std.num.min(s.units[who_].max, s.units[who_].hp + back)
+                if shade != 0 { s.units[src].hp = std.num.min(s.units[src].max, s.units[src].hp + back) }
+            }
+        }
+        if by != "jump" && by != "reflect" && !s.units[i].dead {
+            let g = s.units[src].gear
+            if g.ember { light(mut s, i, d * I_ember_burn / I_ember_time, g) }
+            if g.coil && s.units[src].id != 0 {
+                s.units[src].arcs += 1
+                if s.units[src].arcs % (if g.titan { 1u64 } else { I_coil_every.to_u64() }) == 0 {
+                    chain_arcs(mut s, src, i, dmg * I_coil_mult, if g.titan { U_titan_jumps.to_u64() } else { I_coil_jumps.to_u64() }, I_coil_range)
+                }
+            }
+            if s.units[i].dead { return }
+        }
+    }
+    if fighter && !s.units[i].dead {
+        if s.units[i].gear.peal && s.units[i].pealT <= 0.0 && s.units[src].id != 0 && !attacker_fighter && !s.units[src].dead {
+            s.units[i].pealT = U_peal_rest
+            let answer = s.units[i].dmg * U_peal_mult
+            hurt(mut s, src, answer + s.units[src].max * 0.03, i, "jump")
+            chain_arcs(mut s, i, src, s.units[i].dmg * U_peal_mult, U_peal_jumps.to_u64(), U_peal_range)
+        }
+        if s.units[i].gear.short {
+            let q = std.f64.floor((1.0 - std.num.max(0.0, s.units[i].hp) / s.units[i].max) * U_short_parts).to_u64()
+            if q > s.units[i].q {
+                s.units[i].q = q
+                let g = s.units[i].gear
+                let lane = s.units[i].lane
+                let x = s.units[i].x
+                let y = s.units[i].y
+                let n = s.units[i].max * U_short_mult
+                explode(mut s, lane, g, x, y, U_short_rad, n)
+            }
+        }
     }
     let reflect = s.units[i].kin.reflect
     let attacker_id = s.units[src].id
@@ -174,7 +352,7 @@ priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
             area(mut s, i, x, y, rad, steam, true, "steam", false, NONE)
         }
     }
-    if s.units[i].hp <= 0.0 && !s.units[i].dead { kill(mut s, i, attacker_fighter) }
+    if s.units[i].hp <= 0.0 && !s.units[i].dead { let g = s.units[src].gear; kill(mut s, i, attacker_fighter, g) }
 }
 
 priv fn area(mut s: Game, src: u64, x: f64, y: f64, rad: f64, dmg: f64, ground: bool, by: str, slow: bool, primary: u64) {
@@ -185,6 +363,7 @@ priv fn area(mut s: Game, src: u64, x: f64, y: f64, rad: f64, dmg: f64, ground: 
         dmg * (if slam != 0.0 { slam } else { G_AROUND })
     } else { dmg }
     let burst_slow = if slow { def("burst").slow } else { 0.0 }
+    let opened = fighter && burst_open(mut s, lane)
     // Array iteration sees helpers appended by a hit earlier in this same area.
     let i = 0u64
     while i < s.units.len() {
@@ -197,6 +376,7 @@ priv fn area(mut s: Game, src: u64, x: f64, y: f64, rad: f64, dmg: f64, ground: 
             hurt(mut s, j, if primary != NONE && j != primary { splash } else { dmg }, src, by)
         }
     }
+    burst_close(mut s, lane, opened)
 }
 
 priv fn raise_helper(mut s: Game, i: u64, rad: f64, time: f64, cap: f64, strength: f64) {
@@ -216,9 +396,8 @@ priv fn raise_helper(mut s: Game, i: u64, rad: f64, time: f64, cap: f64, strengt
     if count.to_f64() >= (if b.skill.cap != 0.0 { b.skill.cap } else { cap }) { return }
     let mult = if b.skill.power != 0.0 { b.skill.power } else { strength }
     let blade = def("blade")
-    let r = blade.r * 0.7
     let h = Unit { id: s.nextId, f: true, helper: true, life: time, type: "blade", people: b.people.clone(),
-        lane, lvl: b.lvl, c: b.c, r0: b.r0, r, d: move blade, kin: who(b.people) }
+        lane, lvl: b.lvl, c: b.c, r0: b.r0, d: move blade, kin: who(b.people) }
     s.nextId += 1
     set_stats(mut h)
     h.max = js_round(h.max * mult)
@@ -228,33 +407,75 @@ priv fn raise_helper(mut s: Game, i: u64, rad: f64, time: f64, cap: f64, strengt
     s.units.push(move h)
 }
 
-priv fn kill(mut s: Game, i: u64, credit: bool) {
+priv fn kill(mut s: Game, i: u64, credit: bool, g: Gear) {
     let fighter = s.units[i].f
     let rise = s.units[i].kin.rise
     if !s.sudden && fighter && !s.units[i].helper && !s.units[i].rose && rise != 0.0 {
         s.units[i].rose = true
         s.units[i].hp = s.units[i].max * rise
         s.units[i].stun = 0.7
+        s.units[i].q = 0
         return
     }
     s.units[i].dead = true
     s.units[i].hp = 0.0
+    let lane = s.units[i].lane
+    let x = s.units[i].x
+    let y = s.units[i].y
     if fighter && s.units[i].people == "night" {
         for j in 0..s.units.len() {
             if s.units[j].f && !s.units[j].dead && adjacent(s.units[j], s.units[i]) { s.units[j].mesh -= 1 }
         }
     }
+    // The wick: it blows up, and stands up again.
+    if fighter && s.units[i].gear.wick && !s.units[i].helper && s.units[i].relit < (if s.units[i].gear.phoenix { U_phoenix_times.to_u64() } else { 1u64 }) {
+        s.units[i].relit += 1; s.units[i].dead = false; s.units[i].hp = s.units[i].max * I_wick_hp; s.units[i].q = 0; s.units[i].stun = 0.5
+        if s.units[i].people == "night" {
+            for j in 0..s.units.len() {
+                if s.units[j].f && !s.units[j].dead && adjacent(s.units[j], s.units[i]) { s.units[j].mesh += 1 }
+            }
+        }
+        let own = s.units[i].gear
+        if own.phoenix { s.ground.push(Ground { lane, x, y, rad: U_phoenix_rad, left: U_phoenix_time, dmg: 0.0, element: [], share: U_phoenix_share }) }
+        let n = s.units[i].max * I_wick_mult
+        explode(mut s, lane, own, x, y, I_wick_rad, n)
+        return
+    }
     if fighter || !credit { return }
-    let lane = s.units[i].lane
     s.players[lane].stats.kills += 1
+    if s.players[lane].tallying { s.players[lane].tally += 1 }
+    if s.players[lane].over > 0.0 { s.players[lane].brass += O_oil; s.players[lane].stats.earned += O_oil }
+    else if s.players[lane].charge < O_need.to_u64() { s.players[lane].charge += 1 }
+    if g.keg && s.units[i].run == 0.0 {
+        let n = std.num.min(s.units[i].max, hp_scale(s.wave) * 420.0) * (if g.inferno { U_inferno_share } else { I_keg_share })
+        explode(mut s, lane, g, x, y, if g.inferno { U_inferno_rad } else { I_keg_rad }, n)
+    }
+    let gold = s.units[i].gold
+    if gold != 0.0 {
+        let got = js_round(gold + s.wave.to_f64() * 1.6)
+        s.players[lane].brass += got; s.players[lane].stats.earned += got
+        return
+    }
+    let giant = s.units[i].toll != 0.0
+    if giant {
+        let all = item_kinds()
+        let at = (rnd(mut s.rng) * all.len().to_f64()).to_u64()
+        s.players[lane].bag.push(all[at].clone()); s.players[lane].stats.items += 1
+        let w = s.wave
+        for n in 0..W_colossus_inside.to_u64() {
+            let u = make_foe(mut s, lane, "tick", w, -1, "inside", 0.0, 0.0)
+            u.x = std.num.max(-G_HALF_W, std.num.min(G_HALF_W, x + ((n % 3).to_f64() - 1.0) * 0.9)); u.px = u.x
+            u.y = y + ((n / 3).to_f64() - 1.0) * 0.8; u.py = u.y
+            s.units.push(move u)
+        }
+    }
     if s.units[i].d.boss && s.units[i].run == 0.0 { s.players[lane].bossesLeft -= 1 }
     let raider = s.units[i].from >= 0
     if !raider {
         let kin = who(s.players[lane].people)
         if kin.helper_rad != 0.0 { raise_helper(mut s, i, kin.helper_rad, kin.helper_time, kin.helper_cap, kin.helper_power) }
     }
-    let got = if raider { 4.0 } else { bounty_pool(s.wave) * share(s.wave, s.units[i].type) }
-    s.players[lane].has_purse = true
+    let got = if raider { 4.0 } else if giant { bounty_pool(s.wave) } else { bounty_pool(s.wave) * share(s.wave, s.units[i].type) * s.units[i].worth }
     s.players[lane].purse += got
     let whole = std.f64.floor(s.players[lane].purse)
     s.players[lane].purse -= whole
@@ -264,10 +485,11 @@ priv fn kill(mut s: Game, i: u64, credit: bool) {
 
 priv fn fire_shot(mut s: Game, i: u64, t: u64, dmg: f64) {
     let u = s.units[i]
-    let crate = !u.f && awake(s, u.d.crate_from) && u.count % u.d.crate_every.to_u64() == 0
+    let lob = !u.f && u.d.lob_rad != 0.0
+    let crate = lob || (!u.f && awake(s, u.d.crate_from) && u.count % u.d.crate_every.to_u64() == 0)
     let q = Shot { id: s.nextId, lane: u.lane, f: u.f, kind: if crate { "crate" } else { u.d.shot.clone() }, x: u.x, y: u.y, px: u.x, py: u.y,
         tid: s.units[t].id, tx: s.units[t].x, ty: s.units[t].y, dmg, lvl: u.lvl, src: u.id, element: u.element.clone(),
-        sp: if u.d.shot == "gun" { 15.0 } else { 10.0 } }
+        sp: if u.d.shot == "gun" { 15.0 } else if u.d.lob_rad != 0.0 { 7.0 } else { 10.0 }, rad: u.d.lob_rad }
     s.nextId += 1
     s.shots.push(move q)
 }
@@ -291,10 +513,11 @@ priv fn strike(mut s: Game, i: u64, t: u64) {
     let blast = s.units[i].d.blast
     if blast != 0.0 {
         area(mut s, i, x, y, blast, dmg, false, "blast", false, NONE)
-        kill(mut s, i, false)
+        kill(mut s, i, false, Gear {})
         return
     }
-    if s.units[i].d.shot != "" {
+    let giant = !fighter && s.units[i].big != 0.0
+    if s.units[i].d.shot != "" && !giant {
         let gun = s.units[i].type == "gun"
         let width = s.units[i].kin.beam_width
         let second = s.units[i].d.second_mult
@@ -346,6 +569,12 @@ priv fn strike(mut s: Game, i: u64, t: u64) {
         }
         return
     }
+    if giant {
+        let gx = s.units[t].x
+        let gy = s.units[t].y
+        area(mut s, i, gx, gy, W_colossus_splash, dmg, false, "slam", false, t)
+        return
+    }
     let count = s.units[i].count
     if s.units[i].type == "blade" && lvl >= 3 && count % s.units[i].d.crit_every.to_u64() == 0 {
         dmg *= s.units[i].d.crit_mult
@@ -355,13 +584,13 @@ priv fn strike(mut s: Game, i: u64, t: u64) {
     if breaker && count % s.units[i].d.stun_every.to_u64() == 0 {
         let stun = if s.units[i].skill.stun != 0.0 { s.units[i].skill.stun } else { s.units[i].d.stun_time }
         let boss_stun = if s.units[i].skill.bossStun != 0.0 { s.units[i].skill.bossStun } else { s.units[i].d.stun_boss }
-        s.units[t].stun = std.num.max(s.units[t].stun, if s.units[t].d.boss { boss_stun } else { stun })
-        if s.units[t].d.boss && s.units[t].wind > 0.0 { s.units[t].wind = 0.0; s.units[t].ringT = s.units[t].d.move_every }
+        s.units[t].stun = std.num.max(s.units[t].stun, if heavy(s.units[t]) { boss_stun } else { stun })
+        if heavy(s.units[t]) && s.units[t].wind > 0.0 { s.units[t].wind = 0.0; s.units[t].ringT = s.units[t].d.move_every }
         if lvl >= 3 {
             let rad = s.units[i].d.stun_rad
             for j in 0..s.units.len() {
                 let o = s.units[j]
-                if !o.f && !o.dead && o.lane == lane && !o.d.boss && away(o.x - tx, o.y - ty) < rad {
+                if !o.f && !o.dead && o.lane == lane && !heavy(o) && away(o.x - tx, o.y - ty) < rad {
                     s.units[j].stun = std.num.max(o.stun, stun)
                 }
             }
@@ -430,6 +659,10 @@ priv fn support(mut s: Game, i: u64, lane: Vec<u64>) -> bool {
 }
 
 priv fn cooldown(s: Game, i: u64) -> f64 {
+    let q = beat_of(s, i)
+    if s.players[s.units[i].lane].over > 0.0 { q / O_haste } else { q }
+}
+priv fn beat_of(s: Game, i: u64) -> f64 {
     let u = s.units[i]
     if u.kin.aura_rad == 0.0 { return u.d.cd / ((1.0 + G_MESH * u.mesh.to_f64()) * u.haste) }
     let aura = 0.0
@@ -463,9 +696,39 @@ priv fn siren(mut s: Game, i: u64, lane: Vec<u64>) {
     }
 }
 
-priv fn tick_damage(mut s: Game, i: u64, dmg: f64) {
+// The Clerk's work: the most damaged robot near it gets part of its health back.
+priv fn mend(mut s: Game, i: u64, lane: Vec<u64>) {
+    let worst = NONE
+    let low = 0.92
+    for j in lane {
+        let o = s.units[j]
+        if o.f || o.dead || j == i || o.gold != 0.0 || o.run > 0.0 || o.hp / o.max >= low { continue }
+        if away(o.x - s.units[i].x, o.y - s.units[i].y) <= s.units[i].d.mend_rad { low = o.hp / o.max; worst = j }
+    }
+    s.units[i].ringT = if worst != NONE { s.units[i].d.mend_every } else { 0.3 }
+    if worst == NONE { return }
+    let part = if heavy(s.units[worst]) { s.units[i].d.mend_boss } else { s.units[i].d.mend_share }
+    s.units[worst].hp = std.num.min(s.units[worst].max, s.units[worst].hp + s.units[worst].max * part)
+}
+// Items on fighters near a Fuse Puller do nothing.
+priv fn jam(mut s: Game, i: u64, lane: Vec<u64>) {
+    let x = s.units[i].x
+    let y = s.units[i].y
+    let rad = s.units[i].d.jam_rad
+    for j in lane {
+        if !s.units[j].f || s.units[j].dead || away(s.units[j].x - x, s.units[j].y - y) > rad + s.units[j].r { continue }
+        if !s.units[j].has_off && (s.units[j].items.len() > 0 || s.units[j].shade != 0) {
+            s.units[j].off = s.units[j].gear; s.units[j].has_off = true
+            s.units[j].gear = Gear {}
+        }
+        s.units[j].jam = 0.3
+    }
+}
+
+priv fn tick_damage(mut s: Game, i: u64, dmg: f64, g: Gear) {
+    if s.units[i].dead { return }
     s.units[i].hp -= dmg
-    if s.units[i].hp <= 0.0 { kill(mut s, i, true) }
+    if s.units[i].hp <= 0.0 { kill(mut s, i, true, g) }
 }
 
 test "thunder jump raises its helper before the original hit raises one" {

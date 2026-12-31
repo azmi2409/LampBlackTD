@@ -5,7 +5,7 @@ const elements: string[] = sim.ELEMENTS;
 const sides: string[] = sim.SIDES;
 const on = (side: string) => elements.filter(e => sim.side(e) === side);
 ---
-<Guide title="Elements and sun shards" description="Learn the triangle of Forge, Wild and Tide, which fighters answer which wave, how to win a boss shard and when to combine or double an effect.">
+<Guide title="Elements" description="Learn the triangle of Forge, Wild and Tide, which fighters answer which wave, what each element does and what happens when two of them meet.">
   <p>The six elements stand on three sides, and the sides beat each other in a circle. The {sim.CFG.BLOCK} waves up to each boss share one side. The next {sim.CFG.BLOCK} always bring another. The game names the side of the coming wave and which of your fighters beat it, so build the answer before it arrives.</p>
   <p>A winning element deals {info.pct(sim.CFG.STRONG - 1)} more damage. A losing one deals {info.pct(1 - sim.CFG.WEAK)} less. The same rule applies to machines and raiders. Two elements of the same side are even. Damage changes after plate; healing doesn’t.</p>
   <h2>What beats what?</h2>
@@ -22,17 +22,12 @@ const on = (side: string) => elements.filter(e => sim.side(e) === side);
   <p><b>Steam:</b> Water on a machine with {sim.REACT.steam.need} burns sets them all off at once, and scalds the ones beside it for {info.pct(sim.REACT.steam.near)} of that.</p>
   <p><b>Fan:</b> Air on a burning machine passes the fire to the nearest one that isn’t burning.</p>
   <p><b>Shock:</b> when Thunder jumps from a wet machine, it reaches every wet machine around it.</p>
-  <h2>Win a shard</h2>
-  <p>Every fifth wave, all four players see the same three offers, one from each side. Choose one for your own roof. If you don’t pick, you face the first. Every machine in that wave takes your choice, except hired raiders.</p>
-  <p>Stop every boss on your lane to win one shard of that element. Let one boss through and you get none. Each matching shard you already earned adds {info.pct(sim.CFG.BOSS_STEP)} to the boss’s health, even if unspent. Starting elements don’t count.</p>
-  <h2>Bind it to a job</h2>
-  <p>During a build, select a shard and a job. Check the pairing, then confirm. Every current and future fighter with that job gets the effect permanently. You can save a shard for a later build, including the last one before sudden death.</p>
-  <p>Each job has two slots. The fighter’s own element fills the first. Two different elements give both effects and the better matchup when attacking or defending. Two of the same give a double-strength effect. Shards can’t be moved or replaced.</p>
-  <p>For example, a Slag Slinger starts with Fire. Add Thunder to keep the burn and beat Air and Water too. Add another Fire instead for a stronger burn.</p>
+  <h2>Choose a boss</h2>
+  <p>Every fifth wave, all four players see the same three bosses, one from each side, and the <a href="/guide/items/">item</a> each one drops. Choose one for your own roof. If you don’t pick, you face the first. Every machine in that wave takes your choice, except hired raiders. Stop every boss on your roof to win the item.</p>
   <h2>Which fighters beat what</h2>
   {Object.keys(sim.PEOPLES).map(id => {
     const p = sim.PEOPLES[id];
     return <p><a href={`/guide/fighters/#${id}`}>{p.name}</a>: {sides.map(side => `${side}, ${Object.keys(p.units).filter(job => sim.side(p.kit[job]) === side).map(job => p.units[job]).join(' and ')}`).join('; ')}.</p>;
   })}
-  <p>Support actions can trigger offensive effects against nearby enemies. Rock and Leaf protect the Mender. A Siren Crank also shares Leaf healing and Rock protection with its crew.</p>
+  <p>A fighter keeps its element for the whole match. <a href="/guide/items/">Items</a> add to it and never change it. Support actions can trigger offensive effects against nearby enemies. Rock and Leaf protect the Mender. A Siren Crank also shares Leaf healing and Rock protection with its crew.</p>
 </Guide>

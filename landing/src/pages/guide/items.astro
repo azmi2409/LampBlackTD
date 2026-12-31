@@ -1,0 +1,25 @@
+---
+import Guide from '../../Guide.astro';
+import { sim, info } from '../../game.mjs';
+const c = sim.CFG;
+const items: string[] = Object.keys(sim.ITEMS);
+const pairs: string[] = Object.keys(sim.FUSED);
+---
+<Guide title="Items" description="See what every Lampblack item does, which two combine into something new, where they come from and what they cost in the shop.">
+  <p>An item changes how one fighter fights. A fighter wears up to {c.WEAR}. Between waves you can put items on, take them off and hand them to someone else, for free. Selling a fighter puts its items back in your bag.</p>
+  <h2>Where they come from</h2>
+  <p>Everyone starts a match with the same item in the bag. Every fifth wave, <a href="/guide/elements/">choose a boss</a> by the item it drops, and stop it on your roof to win it. The first boss drops a single item, later ones a finished pair.</p>
+  <p>The shop has {sim.SHOP.n} items before each wave. They cost {sim.shopCost(1)} oil at first and {sim.SHOP.step} more each wave. Where you already own half of a pair, one of the {sim.SHOP.n} is the other half.</p>
+  <h2 id="items">Single items</h2>
+  {items.map(id => <article id={id}>
+    <h3>{sim.ITEMS[id].name}</h3>
+    <p>{info.item[id]}.</p>
+  </article>)}
+  <h2 id="pairs">Pairs</h2>
+  <p>Put two items that belong together on the same fighter and they become one. It still does what both halves did, adds something new and leaves room for another item. A roof can hold one of each pair.</p>
+  {pairs.map(id => <article id={id}>
+    <h3>{sim.FUSED[id].name}</h3>
+    <p><b>{sim.FUSED[id].of.map((half: string) => sim.ITEMS[half].name).join(' + ')}.</b> {info.item[id]}.</p>
+  </article>)}
+  <p>Watch out for the <a href="/guide/waves/#puller">Fuse Puller</a>, which switches off the items of fighters close to it.</p>
+</Guide>

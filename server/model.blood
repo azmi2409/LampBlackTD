@@ -4,53 +4,74 @@ namespace lampblack
 priv const NONE: u64 = 999999999
 priv struct Action {
     k: str = "", type: str = "", id: u64 = 0, c: u64 = 99, r: u64 = 99,
-    path: u64 = 0, target: u64 = 9, element: str = "",
+    path: u64 = 0, target: u64 = 9, element: str = "", item: str = "",
     x: u64 = 999, y: u64 = 999 // a flare's spot, in tenths
 }
-priv struct Guess { bossWon: bool, bite: f64, leaks: u64 }
+priv struct Guess { bossWon: bool = false, bite: f64 = 0.0, leaks: u64 = 0 }
 priv struct Mind {
     wave: u64 = 0, safe: bool = false, done: bool = false, since: u64 = 9, boss: bool = false, dared: bool = false,
-    first: bool = false, has_purse: bool = false, purse: f64 = 0.0, target: u64 = 0, pick: str = ""
+    n: u64 = 0, bite: f64 = 0.0, stale: bool = false, moves: u64 = 0, has_shift: bool = false, shift: Shift = Shift {},
+    tried: Vec<f64> = [], bold: u64 = 0, // 0 not decided, 1 yes, 2 no
+    has_purse: bool = false, purse: f64 = 0.0, target: u64 = 0, pick: str = "", shopped: bool = false,
+    scouting: bool = false, scout: u64 = 0, scout_best: str = "", scout_most: f64 = -1.0,
+    // A question on its way, and an answer that has arrived. Both answers were worked out when asked.
+    asked: bool = false, ask_tag: str = "", ask_at: u64 = 0, ask_guess: Guess = Guess {},
+    has_got: bool = false, got_tag: str = "", got: Guess = Guess {}
 }
+priv struct Shift { id: u64 = 0, c: u64 = 0, r: u64 = 0 }
 priv struct Totals {
     built: u64 = 0, kills: u64 = 0, leaks: u64 = 0, raids: u64 = 0, plunder: f64 = 0.0,
-    earned: f64 = 0.0, shards: u64 = 0
+    earned: f64 = 0.0, items: u64 = 0
 }
-priv struct Spawn { at: f64 = 0.0, lane: u64 = 0, type: str, from: i64 = -1, cost: f64 = 0.0 }
+priv struct Spawn { at: f64 = 0.0, lane: u64 = 0, type: str, from: i64 = -1, cost: f64 = 0.0,
+    mod: str = "", sum: f64 = 0.0, toll: f64 = 0.0 } // mod: what a twist made of it
 priv struct Player {
     id: u64, team: u64, people: str, ai: bool = false, boost: f64 = 1.0, brass: f64 = G_START,
-    mills: u64 = 0, ready: bool = false, flares: u64 = 0, dare: bool = false, dares: u64 = 0, held: u64 = 0, incoming: Vec<Spawn> = [], stats: Totals = Totals {},
-    jobs: Vec<Vec<str>> = [], shards: Vec<str> = [], pick: str = "", bossesLeft: u64 = 0,
-    mind: Mind = Mind {}, waveCount: u64 = 0, has_purse: bool = false, purse: f64 = 0.0
+    mills: u64 = 0, trade: f64 = 0.0, ready: bool = false, flares: u64 = 0, dare: bool = false, dares: u64 = 0, held: u64 = 0, incoming: Vec<Spawn> = [], stats: Totals = Totals {},
+    jobs: Vec<Vec<str>> = [], bag: Vec<str> = [], shop: Vec<str> = [], pick: str = "", bossesLeft: u64 = 0,
+    mind: Mind = Mind {}, waveCount: u64 = 0, purse: f64 = 0.0,
+    glow: f64 = 0.0, charge: u64 = 0, over: f64 = 0.0, tallying: bool = false, tally: u64 = 0
 }
 priv struct Team {
     core: f64 = G_CORE, max: f64 = G_CORE, leaks: u64 = 0, zap: f64 = 0.0, before: u64 = 0
 }
-priv struct Ground { lane: u64, x: f64, y: f64, rad: f64, left: f64, dmg: f64, element: Vec<str> }
+priv struct Ground { lane: u64, x: f64, y: f64, rad: f64, left: f64, dmg: f64, element: Vec<str>, share: f64 = 0.0 }
 priv struct Shot {
     id: u64, lane: u64, f: bool, kind: str, x: f64, y: f64, px: f64, py: f64, tid: u64,
-    tx: f64, ty: f64, dmg: f64, lvl: u64, src: u64, element: Vec<str>, sp: f64
+    tx: f64, ty: f64, dmg: f64, lvl: u64, src: u64, element: Vec<str>, sp: f64, rad: f64 = 0.0
 }
-priv struct Burn { left: u64, next: u64, dmg: f64 }
+// What a fighter's items do, worked out once. A fused item still does what its two halves did.
+priv struct Gear {
+    ember: bool = false, coil: bool = false, keg: bool = false, heart: bool = false, hook: bool = false,
+    frost: bool = false, wick: bool = false, mask: bool = false, fang: bool = false, bell: bool = false,
+    inferno: bool = false, titan: bool = false, sink: bool = false, phoenix: bool = false,
+    pack: bool = false, peal: bool = false, short: bool = false, cold: bool = false
+}
+priv struct Burn { left: u64, next: u64, dmg: f64, g: Gear = Gear {} } // g: whose fire it is
 priv struct Unit {
     id: u64, f: bool, lane: u64, type: str = "", people: str = "", element: Vec<str> = [],
     d: Def = Def {}, kin: People = People {}, skill: Path = Path {},
     c: u64 = 0, r0: u64 = 0, lvl: u64 = 1, path: u64 = 0, born: u64 = 0, fresh: f64 = 0.0,
-    spent: f64 = 0.0, from: i64 = -1, cost: f64 = 0.0, has_cost: bool = false,
+    spent: f64 = 0.0, from: i64 = -1, cost: f64 = 0.0,
     x: f64 = 0.0, y: f64 = 0.0, px: f64 = 0.0, py: f64 = 0.0, r: f64 = 0.0,
-    fx: f64 = 0.0, fy: f64 = 0.0, has_face: bool = false, moving: bool = false,
+    fx: f64 = 0.0, fy: f64 = 0.0, moving: bool = false,
     dead: bool = false, hp: f64 = 0.0, max: f64 = 0.0, haste: f64 = 1.0, dmg: f64 = 0.0,
     plate: f64 = 0.0, shield: f64 = 0.0, rage: f64 = 0.0, nursed: bool = false, rose: bool = false,
     cdT: f64 = 0.0, tid: u64 = 0, stun: f64 = 0.0, slow: f64 = 0.0, guard: f64 = 0.0,
     hits: u64 = 0, chain: u64 = 0, count: u64 = 0, look: f64 = 0.0, call: u64 = 0,
-    callT: f64 = 0.0, sing: f64 = 0.0, mesh: i64 = 0, has_mesh: bool = false,
+    callT: f64 = 0.0, sing: f64 = 0.0, mesh: i64 = 0,
     run: f64 = 0.0, rx: f64 = 0.0, ringT: f64 = 0.0, wet: f64 = 0.0, chill: f64 = 0.0,
-    has_wet: bool = false, has_burns: bool = false, burns: Vec<Burn> = [],
+    burns: Vec<Burn> = [],
     helper: bool = false, life: f64 = 0.0,
-    dodged: u64 = 0, lit: f64 = 0.0, used: bool = false, open: f64 = 0.0, wind: f64 = 0.0, wx: f64 = 0.0, wy: f64 = 0.0
+    dodged: u64 = 0, lit: f64 = 0.0, used: bool = false, open: f64 = 0.0, wind: f64 = 0.0, wx: f64 = 0.0, wy: f64 = 0.0,
+    items: Vec<str> = [], gear: Gear = Gear {}, has_off: bool = false, off: Gear = Gear {},
+    big: f64 = 0.0, toll: f64 = 0.0, gold: f64 = 0.0, worth: f64 = 1.0, pace: f64 = 1.0, bold: bool = false,
+    ice: f64 = 0.0, jam: f64 = 0.0, pullT: f64 = 0.0, iceT: f64 = 0.0, pealT: f64 = 0.0, relit: u64 = 0, arcs: u64 = 0,
+    q: u64 = 0, shade: u64 = 0, dim: bool = false
 }
 priv struct Game {
     seed: u64, waves: u64, ground: Vec<Ground> = [], offers: Vec<Vec<str>> = [], elements: Vec<str> = [],
+    loot: Vec<Vec<str>> = [], twists: Vec<str> = [],
     sudden: bool = false, swarm: u64 = 0, rng: u64, robots: Vec<u64> = [], tick: u64 = 0,
     phase: str = "build", wave: u64 = 1, clock: f64 = G_FIRST_BUILD, battleT: f64 = 0.0,
     nextId: u64 = 1, teams: Vec<Team> = [Team {}, Team {}], players: Vec<Player> = [],

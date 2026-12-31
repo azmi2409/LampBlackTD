@@ -18,9 +18,31 @@
   }
   // Two browsers can only share a match when their rules are the same to the letter.
   const VERSION = hash(Sim.text + AI.text);
-  // The whole match in a few letters. Names are left out: they change nothing.
-  // Keys are sorted, because a match that was saved and opened again may hold the same things in another order.
-  const print = S => hash(JSON.stringify(S, (k, v) => k === 'events' || k === 'name' ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(q => [q, v[q]])) : v));
+  // The whole match in a few letters: everything that decides how it goes on, field by field, in the order server/prints.blood uses.
+  // Left out: names, the damage counts shown on screen, and what a computer player is thinking (its moves tell).
+  const n = v => v || 0, yes = v => v ? 1 : 0, list = v => v == null || v === '' ? [] : Array.isArray(v) ? v : [v];
+  const digest = S => ({
+    seed: S.seed, waves: S.waves, tick: S.tick, phase: S.phase, wave: S.wave, sudden: yes(S.sudden), swarm: S.swarm, started: n(S.started), bolted: yes(S.bolted), clock: S.clock, battleT: S.battleT, nextId: S.nextId, rng: S.rng >>> 0,
+    robots: (S.robots || []).map(r => r.rng >>> 0), result: S.result ? [S.result.win, S.result.by, S.result.wave] : [],
+    elements: S.elements.slice(1), offers: S.elements.slice(1).map((_, i) => S.offers[i + 1] || []), loot: S.elements.slice(1).map((_, i) => S.loot[i + 1] || []), twists: S.elements.slice(1).map((_, i) => S.twists[i + 1] || ''),
+    teams: S.teams.map(t => ({ core: t.core, max: t.max, leaks: t.leaks, before: n(t.before), zap: t.zap })),
+    players: S.players.map(p => ({
+      id: p.id, team: p.team, people: p.people, ai: yes(p.ai), boost: p.boost, brass: p.brass, mills: p.mills, trade: n(p.trade), ready: yes(p.ready), flares: p.flares, dare: yes(p.dare), dares: p.dares, held: p.held,
+      incoming: p.incoming.map(q => [q.type, q.from, q.cost]), stats: ['built', 'kills', 'leaks', 'raids', 'plunder', 'earned', 'items'].map(k => p.stats[k]), jobs: Object.keys(FIGHTERS).map(k => p.jobs[k]), pick: p.pick || '', bossesLeft: p.bossesLeft,
+      waveCount: n(p.waveCount), purse: n(p.purse), bag: p.bag, shop: p.shop, glow: p.glow, charge: p.charge, over: p.over
+    })),
+    units: S.units.map(u => ({
+      id: u.id, f: yes(u.f), lane: u.lane, type: u.type, people: u.people || '', element: list(u.element), items: list(u.items), gear: Object.keys(u.gear || {}).sort(), off: yes(u.off), c: n(u.c), r0: n(u.r0), lvl: u.lvl || 1, path: n(u.path), born: n(u.born), fresh: n(u.fresh), spent: n(u.spent),
+      from: u.from ?? -1, cost: n(u.cost), x: u.x, y: u.y, px: u.px, py: u.py, r: u.r, fx: n(u.fx), fy: n(u.fy), moving: yes(u.moving), dead: yes(u.dead), hp: u.hp, max: u.max, haste: u.haste || 1, dmg: u.dmg, plate: u.plate, shield: n(u.shield), rage: n(u.rage), nursed: yes(u.nursed), rose: yes(u.rose),
+      cdT: u.cdT, tid: n(u.tid), stun: n(u.stun), slow: n(u.slow), guard: n(u.guard), hits: n(u.hits), chain: n(u.chain), count: n(u.count), look: u.look, call: n(u.call), callT: n(u.callT), sing: n(u.sing), mesh: n(u.mesh), run: n(u.run), rx: n(u.rx), ringT: n(u.ringT), wet: n(u.wet), chill: n(u.chill),
+      burns: (u.burns || []).map(b => [b.left, b.next, b.dmg]), helper: yes(u.helper), life: n(u.life), dodged: n(u.dodged), lit: n(u.lit), used: yes(u.used), open: n(u.open), wind: n(u.wind), wx: n(u.wx), wy: n(u.wy),
+      big: n(u.big), toll: n(u.toll), gold: n(u.gold), worth: u.worth ?? 1, pace: u.pace || 1, bold: yes(u.bold), ice: n(u.ice), jam: n(u.jam), pullT: n(u.pullT), iceT: n(u.iceT), pealT: n(u.pealT), relit: n(u.relit), arcs: n(u.arcs), q: n(u.q), shade: n(u.shade), dim: yes(u.dim)
+    })),
+    shots: S.shots.map(s => ({ id: s.id, lane: s.lane, f: yes(s.f), kind: s.kind, x: s.x, y: s.y, px: s.px, py: s.py, tid: s.tid, tx: s.tx, ty: s.ty, dmg: s.dmg, lvl: s.lvl, src: s.src, element: list(s.element), sp: s.sp, rad: n(s.rad) })),
+    ground: S.ground.map(g => ({ lane: g.lane, x: g.x, y: g.y, rad: g.rad, left: g.left, dmg: g.dmg, element: list(g.element), share: n(g.share) })),
+    queue: S.queue.map(q => ({ at: q.at, lane: q.lane, type: q.type, from: q.from ?? -1, cost: q.cost, mod: q.mod && q.mod.sum ? 'sum' : q.mod || '' }))
+  });
+  const print = S => hash(JSON.stringify(digest(S)));
   const pack = S => JSON.parse(JSON.stringify(S, (k, v) => k === 'events' ? undefined : v));
 
   // A friend's name goes into the page, so only letters, digits and a few signs stay.
@@ -154,6 +176,6 @@
   }
   const now = () => root.performance ? root.performance.now() : Date.now();
 
-  root.Match = Object.assign(Match, { VERSION, LEAD, hash, print, plain, clean, mirror, seat });
+  root.Match = Object.assign(Match, { VERSION, LEAD, hash, print, digest, plain, clean, mirror, seat });
   if (typeof module !== 'undefined') module.exports = root.Match;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -18,7 +18,7 @@ priv struct ReplayReports { wrong: Vec<u64>, missing: Vec<u64>, unverified: Vec<
 priv struct ReplaySeatAnswer { p: u64, left: Option<u64>, waves: ReplayReports, end: str }
 @derive(std.Json)
 priv struct ReplayStats {
-    kills: u64, leaks: u64, raids: u64, plunder: std.json.Number, earned: std.json.Number, shards: u64
+    kills: u64, leaks: u64, raids: u64, plunder: std.json.Number, earned: std.json.Number, items: u64
 }
 
 priv fn replay_word(node: std.json.DocNode, key: str) -> str {
@@ -138,7 +138,7 @@ priv fn replay_clean(s: Game, pid: u64, raw: std.json.DocNode) -> Action {
     let k = replay_word(raw, "k")
     match k {
         "build" => Action { k: "build", type: replay_word(raw, "type"), c: replay_num(raw, "c", G_COLS.to_u64() - 1, 99), r: replay_num(raw, "r", G_ROWS.to_u64() - 1, 99) }
-        "up" | "path" | "sell" => {
+        "up" | "path" | "sell" | "wear" | "strip" | "move" => {
             let id = 0u64
             if raw.get("at") is .Some(at) {
                 let c = replay_tile(at, 0, G_COLS.to_u64() - 1)
@@ -147,14 +147,16 @@ priv fn replay_clean(s: Game, pid: u64, raw: std.json.DocNode) -> Action {
                     if u.f && !u.helper && u.lane == pid && u.c == c && u.r0 == r { id = u.id; break }
                 }
             }
+            if k == "wear" || k == "strip" { return Action { k: move k, id, item: replay_word(raw, "item") } }
+            if k == "move" { return Action { k: move k, id, c: replay_num(raw, "c", G_COLS.to_u64() - 1, 99), r: replay_num(raw, "r", G_ROWS.to_u64() - 1, 99) } }
             let path = if k == "sell" { 0 } else { replay_num(raw, "path", 2, 0) }
             Action { k: move k, id, path }
         }
         "boss" => Action { k: "boss", element: replay_word(raw, "element") }
-        "shard" => Action { k: "shard", element: replay_word(raw, "element"), type: replay_word(raw, "type") }
+        "buy" => Action { k: "buy", item: replay_word(raw, "item") }
         "raid" => Action { k: "raid", type: replay_word(raw, "type"), target: replay_num(raw, "target", 3, 9) }
         "flare" => Action { k: "flare", x: replay_num(raw, "x", 90, 999), y: replay_num(raw, "y", 210, 999) }
-        "mill" | "ready" | "dare" => Action { k: move k }
+        "mill" | "ready" | "dare" | "over" => Action { k: move k }
         _ => Action { k: "nothing" }
     }
 }
@@ -272,7 +274,7 @@ priv fn replay_answer(game: str, s: Game, prints: Vec<ReplayWave>, final: Option
     out.begin_array()
     for p in s.players {
         out.value<ReplayStats>(ReplayStats {
-            kills: p.stats.kills, leaks: p.stats.leaks, raids: p.stats.raids, shards: p.stats.shards,
+            kills: p.stats.kills, leaks: p.stats.leaks, raids: p.stats.raids, items: p.stats.items,
             plunder: replay_json_number(p.stats.plunder), earned: replay_json_number(p.stats.earned)
         })
     }

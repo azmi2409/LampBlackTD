@@ -17,6 +17,7 @@
 
 - [How to play](https://www.lampblack.web.id/guide/): Controls, oil, pumps, placement and sudden death.
 - [Fighters](https://www.lampblack.web.id/guide/fighters/): All four peoples, six jobs each, upgrade costs and paths.
-- [Elements](https://www.lampblack.web.id/guide/elements/): Counters, effects and boss shards.
+- [Elements](https://www.lampblack.web.id/guide/elements/): Counters, effects and boss choices.
+- [Items](https://www.lampblack.web.id/guide/items/): Every item, the pairs they combine into, and the shop.
 - [Waves](https://www.lampblack.web.id/guide/waves/): Quick (15 waves), Full (25 waves), bosses, machines and raiders.
 - [Online play](https://www.lampblack.web.id/guide/online/): Private rooms, unranked and ranked searches, guest accounts, recovery and disputes.

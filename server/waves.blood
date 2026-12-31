@@ -1,7 +1,7 @@
 namespace lampblack
 
 priv fn swarm(mut s: Game) {
-    let kinds = ["runner", "tick", "shutter", "eye", "stamp"]
+    let kinds = swarm_kinds()
     let size = G_SWARM_SIZE.to_u64() + s.swarm
     let scale = pow_steps(G_SWARM_GROW, s.swarm)
     let w = s.wave
@@ -11,10 +11,59 @@ priv fn swarm(mut s: Game) {
     }
     for lane in 0..4 {
         for i in 0..size {
-            let u = make_foe(mut s, lane, kinds[i % 5], w, -1)
+            let u = make_foe(mut s, lane, kinds[i % kinds.len()], w, -1, "", 0.0, 0.0)
             u.max = js_round(u.max * scale); u.hp = u.max; u.dmg *= scale
             u.y = -(i / 5).to_f64(); u.py = u.y
             s.units.push(move u)
+        }
+    }
+}
+// A twist changes who comes, before raiders join.
+priv fn twist_list(s: Game, turn: str, packs: Vec<Pack>, mut list: Vec<Spawn>) {
+    if turn == "stampede" {
+        let n = list.len()
+        for i in 0..n { list[i].mod = "half" }
+        for i in 0..n { for _ in 1..W_stampede_n.to_u64() { let q = list[i].clone(); list.push(move q) } }
+    }
+    if turn == "breach" {
+        for i in 0..list.len() { if ((i * 7 + 3) % 10).to_f64() < W_breach_share * 10.0 { list[i].mod = "side" } }
+    }
+    if turn == "colossus" {
+        let sum = 0.0
+        let toll = 0.0
+        for q in list { let d = def(q.type); sum += foe_hp(d, s.wave, s.waves == G_QUICK.to_u64()); toll += d.bite }
+        list.clear()
+        list.push(Spawn { type: packs[0].type.clone(), mod: "sum", sum, toll })
+    }
+    if turn == "convoy" {
+        list.truncate(std.f64.ceil(list.len().to_f64() * W_convoy_keep).to_u64())
+        let n = W_convoy_n.to_u64()
+        for i in 0..n {
+            let at = (i + 1) * list.len() / (n + 1)
+            let _ = try list.insert(at, Spawn { type: "shutter", mod: "gold" })
+        }
+    }
+}
+// Before a wave: shadows step out beside whoever wears a mask.
+priv fn muster(mut s: Game, pid: u64) {
+    s.players[pid].glow = 0.0
+    let n = s.units.len()
+    for i in 0..n {
+        if !s.units[i].f || s.units[i].lane != pid || !s.units[i].gear.mask { continue }
+        let pack = s.units[i].gear.pack
+        for k in 0..(if pack { U_pack_n } else { I_mask_n }).to_u64() {
+            let h = s.units[i].clone()
+            h.id = s.nextId; s.nextId += 1
+            h.helper = true; h.shade = s.units[i].id; h.life = 1e6
+            h.items.retain(|q| q != "mask" && q != "pack" && q != "wick" && q != "phoenix" && q != "short")
+            h.gear = gear_of(h.items)
+            if pack { h.gear.fang = true }
+            h.max = js_round(h.max * I_mask_power); h.hp = h.max
+            h.dmg *= I_mask_power
+            let side = if k % 2 == 1 { -1.0 } else { 1.0 }
+            h.x = std.num.max(-G_HALF_W, std.num.min(G_HALF_W, h.x + (if k < 2 { side * 0.8 } else { 0.0 }))); h.px = h.x
+            h.y += if k < 2 { 0.3 } else { 0.8 }; h.py = h.y
+            s.units.push(move h)
         }
     }
 }
@@ -22,6 +71,7 @@ priv fn start_battle(mut s: Game) {
     s.phase = "battle"; s.battleT = 0.0; s.queue.clear(); s.robots.clear()
     let round = if s.sudden { s.waves + 1 } else { s.wave }
     let packs = wave_units(s.wave)
+    let turn = twist(s)
     for pid in 0..4 {
         let dice = (s.seed ^ ((round * 4 + pid) * 0x9e3779b9u64)) & MASK32
         let list: Vec<Spawn> = []
@@ -44,24 +94,26 @@ priv fn start_battle(mut s: Game) {
                     i -= 1
                 }
             }
+            twist_list(s, turn, packs, mut list)
         }
         s.robots.push(dice)
         s.players[pid].waveCount = list.len()
         for item in s.players[pid].incoming { list.push(item.clone()) }
         let team = s.players[pid].team
-        s.players[pid].flares = if s.teams[1 - team].core - s.teams[team].core >= G_FLARE_behind { 2u64 } else { 1u64 }
+        s.players[pid].flares = (if s.teams[1 - team].core - s.teams[team].core >= G_FLARE_behind { 2u64 } else { 1u64 }) + (if turn == "dark" { W_dark_flares.to_u64() } else { 0u64 })
         s.players[pid].held = s.players[pid].stats.leaks
         let at = 0.6
         for q in list {
-            s.queue.push(Spawn { at, lane: pid, type: q.type.clone(), from: q.from, cost: q.cost })
-            at += std.num.min(0.42, 6.5 / list.len().to_f64())
+            s.queue.push(Spawn { at, lane: pid, type: q.type.clone(), from: q.from, cost: q.cost, mod: q.mod.clone(), sum: q.sum, toll: q.toll })
+            at += std.num.min(0.42, (if turn == "stampede" { 2.4 } else { 6.5 }) / list.len().to_f64())
         }
         s.players[pid].incoming.clear(); s.players[pid].ready = false
     }
+    for pid in 0..4 { muster(mut s, pid) }
     for i in 0..s.units.len() {
         let n = 0i64
         for g in s.units { if adjacent(g, s.units[i]) { n += 1 } }
-        s.units[i].mesh = n; s.units[i].has_mesh = true
+        s.units[i].mesh = n
     }
     if s.sudden {
         s.started = s.tick
@@ -75,8 +127,11 @@ priv fn start_battle(mut s: Game) {
 priv fn end_battle(mut s: Game) {
     for i in 0..4 {
         if s.offers[s.wave].len() > 0 && s.players[i].bossesLeft == 0 {
-            let e = s.players[i].pick.clone()
-            s.players[i].shards.push(move e); s.players[i].stats.shards += 1
+            // JS falls back to the first boss when nobody chose.
+            let at = 0u64
+            for k in 0..s.offers[s.wave].len() { if s.offers[s.wave][k] == s.players[i].pick { at = k; break } }
+            let item = s.loot[s.wave][at].clone()
+            s.players[i].bag.push(move item); s.players[i].stats.items += 1
         }
         if s.wave != s.waves { s.players[i].pick = "" }
         if s.players[i].dare {
@@ -87,7 +142,7 @@ priv fn end_battle(mut s: Game) {
             s.players[i].brass += pay; s.players[i].stats.earned += pay
         }
         s.players[i].flares = 0
-        let got = js_round((G_BASE_INCOME + s.players[i].mills.to_f64() * G_MILL_GAIN) * s.players[i].boost)
+        let got = js_round(income(s.players[i]) * s.players[i].boost)
         s.players[i].brass += got; s.players[i].stats.earned += got
     }
     s.shots.clear(); s.ground.clear()
@@ -95,14 +150,16 @@ priv fn end_battle(mut s: Game) {
     while n > 0 {
         n -= 1
         if !s.units[n].f || s.units[n].helper { let _ = try s.units.remove(n) }
-        else { rest(mut s.units[n]) }
+        else { rest(mut s.units[n]); s.units[n].dim = false }
     }
     if s.wave == s.waves {
         s.sudden = true
         for i in 0..s.units.len() { s.units[i].fresh = 0.0 }
     } else { s.wave += 1 }
+    for i in 0..4 { if s.players[i].over > 0.0 { s.players[i].over = 0.0 } }
     s.phase = "build"
     s.clock = if s.waves == G_QUICK.to_u64() { G_QUICK_BUILD } else { G_BUILD }
+    for i in 0..4 { let goods = if s.sudden { [] } else { make_shop(s, i) }; s.players[i].shop = move goods }
 }
 priv fn finish_game(mut s: Game) {
     let diff = s.teams[0].core - s.teams[1].core
@@ -124,26 +181,40 @@ priv fn finish_game(mut s: Game) {
     s.by = if diff == 0.0 { "draw" } else { move by }
 }
 
-// A forecast has its own dice and economy. Only the selected lane fights.
-priv fn forecast(s: Game, pid: u64, element: str, dare: bool) -> Guess {
+// A forecast has its own dice and economy. Only the selected lane fights. What to try: another boss, a dare, a fighter on another tile, or raiders.
+priv struct Try { element: str = "", dare: bool = false, has_shift: bool = false, shift: Shift = Shift {}, raider: str = "", n: u64 = 0, by: u64 = 0, cost: f64 = 0.0 }
+priv fn forecast(s: Game, pid: u64, how: Try) -> Guess {
     let seed = (s.seed ^ (s.tick * 31 + pid)) & MASK32
     let c = create_game(seed, s.waves, peoples(), [false, false, false, false])
     c.seed = seed ^ 0x80000000u64
-    c.elements = s.elements.clone(); c.offers = s.offers.clone(); c.wave = s.wave
+    c.elements = s.elements.clone(); c.offers = s.offers.clone(); c.twists = s.twists.clone(); c.wave = s.wave
     for i in 0..2 { c.teams[i].core = 1e9; c.teams[i].max = 1e9 }
     c.players[pid].people = s.players[pid].people.clone()
     c.players[pid].jobs = s.players[pid].jobs.clone()
-    c.players[pid].shards = s.players[pid].shards.clone()
-    c.players[pid].pick = if element != "" { element.clone() } else { wave_element(s, pid, s.wave) }
-    c.players[pid].dare = dare || s.players[pid].dare
+    c.players[pid].pick = if how.element != "" { how.element.clone() } else { wave_element(s, pid, s.wave) }
+    c.players[pid].dares = s.players[pid].dares
+    c.players[pid].dare = how.dare || s.players[pid].dare
     for u in s.units {
         if u.f && u.lane == pid { let f = u.clone(); rest(mut f); c.units.push(move f) }
     }
+    if how.has_shift {
+        let i = unit_at(c, pid, how.shift.id)
+        if i != NONE {
+            for j in 0..c.units.len() {
+                if c.units[j].c != how.shift.c || c.units[j].r0 != how.shift.r { continue }
+                c.units[j].c = c.units[i].c; c.units[j].r0 = c.units[i].r0
+                place(mut c.units[j])
+                break
+            }
+            c.units[i].c = how.shift.c; c.units[i].r0 = how.shift.r
+            place(mut c.units[i])
+        }
+    }
     c.nextId = 1000000
     c.players[pid].incoming = s.players[pid].incoming.clone()
+    for _ in 0..how.n { c.players[pid].incoming.push(Spawn { type: how.raider.clone(), from: how.by.to_i64(), cost: how.cost }) }
     start_battle(mut c)
-    let n = c.queue.len()
-    while n > 0 { n -= 1; if c.queue[n].lane != pid { let _ = try c.queue.remove(n) } }
+    c.queue.retain(|q| q.lane == pid)
     while c.phase == "battle" && c.tick < 2400 { step_game(mut c) }
-    Guess { bossWon: c.players[pid].stats.shards > 0, bite: 1e9 - c.teams[pid / 2].core, leaks: c.players[pid].stats.leaks }
+    Guess { bossWon: c.players[pid].stats.items > 0, bite: 1e9 - c.teams[pid / 2].core, leaks: c.players[pid].stats.leaks }
 }

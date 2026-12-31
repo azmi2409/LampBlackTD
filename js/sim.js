@@ -379,7 +379,7 @@
     }
     if (cmd.k === 'buy') {
       const i = p.shop.indexOf(cmd.item);
-      if (S.phase !== 'build' || i < 0) return no('That item is not on sale.');
+      if (S.phase !== 'build' || i < 0 || !cmd.item) return no('That item is not on sale.');
       if (!pay(shopCost(S.wave))) return no('Not enough oil.');
       p.shop[i] = ''; p.bag.push(cmd.item); p.stats.items++;
       emit(S, { e: 'item', lane: pid, item: cmd.item, how: 'buy' });
@@ -1316,6 +1316,6 @@
     S.units = S.units.filter(u => u.f); S.units.forEach(u => { u.type = map[u.type] || u.type; u.people = keys[u.lane]; setStats(u); rest(u); }); S.shots = []; S.queue = []; S.v = 2; return upgrade(S);
   }
 
-  root.Sim = { text: rules.toString(), ITEMS, FUSED, GEAR, gearBy, loot, owns, pairOn, SHOP, itemOf, fuses, gearOf, shopCost, lootOf, OVER, COMBO, TWISTS, twistOf, REACT, darePay, dareFoes, PATHS, reach, FX, cost, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, rehearse, income, millCost, upCost, raidCost, refund, fightersOf, millMax, tradeOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
+  root.Sim = { text: rules.toString(), ITEMS, FUSED, GEAR, gearBy, loot, owns, pairOn, SHOP, SWARM, itemOf, fuses, gearOf, shopCost, lootOf, OVER, COMBO, TWISTS, twistOf, REACT, darePay, dareFoes, PATHS, reach, FX, cost, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, rehearse, income, millCost, upCost, raidCost, refund, fightersOf, millMax, tradeOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

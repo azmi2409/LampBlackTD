@@ -5,9 +5,9 @@ const ids = Object.keys(sim.PEOPLES);
 const levels = Object.keys(sim.CFG.LEVEL).map(Number);
 ---
 <Guide title="Fighters and paths" description="Compare all 24 Lampblack fighters, prices, stats at each level, skills, elements and both upgrade paths for every special fighter.">
-  <p>Each people has six jobs. A <a href="/guide/elements/">shard</a> affects everyone doing that job. A level-three path affects only the fighter you upgrade. Pick once, at no extra cost. A cyan diamond marks the first path and amber pennants mark the second.</p>
+  <p>Each people has six jobs. An <a href="/guide/items/">item</a> works for the fighter who wears it. A level-three path affects only the fighter you upgrade. Pick once, at no extra cost. A cyan diamond marks the first path and amber pennants mark the second.</p>
   <div class="links">{ids.map(id => <a href={`#${id}`}>{sim.PEOPLES[id].name}</a>)}</div>
-  <p>{info.plateSays} Stats below exclude temporary buffs, neighbors and shard effects. The upgrade price buys one level, not the whole fighter.</p>
+  <p>{info.plateSays} Stats below exclude temporary buffs, neighbors and items. The upgrade price buys one level, not the whole fighter.</p>
   {ids.map(id => {
     const people = sim.PEOPLES[id];
     return <>

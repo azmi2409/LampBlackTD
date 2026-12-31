@@ -117,7 +117,7 @@ function replay(input, trace) {
       ended: phase === 'over', winner: match.S.result?.win ?? null, by: match.S.result?.by ?? null,
       wave, completed: waves.size, sudden,
       lamps: teams.map(t => t.core), leaks: teams.map(t => t.leaks),
-      players: players.map(({ stats: { kills, leaks, raids, plunder, earned, shards } }) => ({ kills, leaks, raids, plunder, earned, shards })),
+      players: players.map(({ stats: { kills, leaks, raids, plunder, earned, items } }) => ({ kills, leaks, raids, plunder, earned, items })),
       waveLamps
     },
     seats: seats.flatMap((s, p) => {

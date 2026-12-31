@@ -7,13 +7,22 @@ test "robot landings ignore shared rolls and raiders from seat zero" {
     let other = s.clone()
     assert rnd(mut other.rng) * 4294967296.0 == 3850105811.0
     start_battle(mut s); start_battle(mut other)
-    assert s.queue[0].type == "runner" && s.queue[1].type == "tick"
-    assert s.robots[1] == 399134303
+    assert s.queue[4].type == "stamp" && s.queue[5].type == "runner" && s.queue[0].mod == "half"
+    assert s.robots[1] == 1030969973
     let before = other.rng
-    let _ = make_foe(mut other, 2, "bat", 6, 0)
+    let _ = make_foe(mut other, 2, "bat", 6, 0, "", 0.0, 0.0)
     assert before != other.rng
-    let a = make_foe(mut s, 2, "tick", 6, -1)
-    let b = make_foe(mut other, 2, "tick", 6, -1)
+    let a = make_foe(mut s, 2, "tick", 6, -1, "", 0.0, 0.0)
+    let b = make_foe(mut other, 2, "tick", 6, -1, "", 0.0, 0.0)
     assert a.x == b.x && s.rng == 4294967295
     assert js_round(-1.5) == -1.0 && js_round(-0.5) == 0.0 && js_round(0.49999999999999994) == 0.0
+}
+
+// The expected values come from js/sim.js on the same seed.
+test "loot, twists and shops are dealt as the browser deals them" {
+    let s = create_game(369, 15, peoples(), [false, false, false, false])
+    assert s.twists.len() == 16 && s.loot[5].len() == 3 && s.loot[6].is_empty()
+    assert s.twists[3] == "dark" && s.twists[6] == "colossus" && s.twists[8] == "convoy" && s.twists[11] == "stampede" && s.twists[13] == "breach"
+    assert s.loot[5][0] == "bell" && s.loot[5][2] == "keg" && s.loot[10][0] == "pack" && s.loot[15][1] == "peal"
+    assert s.players[2].bag[0] == "keg" && s.players[0].shop[0] == "bell" && s.players[3].shop[2] == "wick"
 }

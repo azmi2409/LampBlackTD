@@ -28,14 +28,15 @@ Press **Light the lamp** when the loading screen is done. That press also starts
 In a match:
 
 1. **Place fighters** on your roof before each wave. They battle by themselves.
-2. **Spend oil** on upgrades, on pumps that raise your income, or on raiders that join a rival's wave.
+2. **Spend oil** on upgrades, on pumps that raise your income, on items from the shop, or on raiders that join a rival's wave. Every raider you send also adds 19% of its price to each of your payouts for the rest of the match. Start a wave early and you're paid for the seconds you gave up.
 3. **Keep your lamp lit.** Each lamp starts with 2,000 health. Bosses come every fifth wave, two at once on waves 20 and 25. If both lamps survive the final wave, prepare for sudden death.
 4. **Throw your flare** once a wave. Press **Flare** (or `F`), then a spot on your roof, to stun the robots there for 1.2 seconds. While a boss marks the ground, the button counts down with it: press it any time to stop the move, or in the gold moment to stagger the boss for 2.5 seconds, when every hit does 50% more. A team 300 or more lamp health behind gets two flares a wave.
-5. **Take a dare**, if you like, from wave 2 on. The robots on your own roof get 30% more health and 15% more damage. If none get past you, it pays oil on top of the wave's pay, and half as much again for each clean dare in a row, up to double.
+5. **Take a dare**, if you like, from wave 2 on. The robots on your own roof get 30% more health and 15% more damage, and more again for each dare you've won in a row. If none get past you, it pays oil on top of the wave's pay, and half as much again for each clean dare in a row, up to two and a half times. Robots that do get past you on a dare cost the lamp 1.5 times as much.
+6. **Press Overdrive** when you need it. Every robot your roof beats charges it, and beating three or more at once charges it faster. For 9 seconds your fighters attack 2.2 times as fast and nothing hurts them.
 
 ![Kiln Union fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
 
-Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom. A calm track plays while you build and a battle track while you fight.
+Between waves, drag a fighter to another tile to move it for free, or onto another fighter to swap them. Tap a fighter for its reach, numbers and skills. Drag to look around, pinch or scroll to zoom. A calm track plays while you build and a battle track while you fight.
 
 Earlier versions could also be played alone and offline. Those matches can't be continued. Their save stays in your browser, untouched, and the start page says so.
 
@@ -51,9 +52,9 @@ An up arrow means 50% more damage; a down arrow means 35% less. Two elements of 
 
 Every fighter has an element from the start, and every people has fighters on all three sides. The waves up to each boss share one side, and the next five always bring another. The line above your roof names the side of the coming wave and which of your fighters beat it, so you can build the answer before it arrives.
 
-Every fifth wave, choose which boss comes to your roof: one from each side is on offer. The first is the default. Stop every boss on your roof before it leaks to earn one shard. Each shard earned adds 25% health to later bosses of that element on your roof, even if the shard is still unspent.
+A fighter keeps its element for the whole match. Support actions can trigger offensive effects on a nearby enemy without a normal attack; Rock and Leaf protect the Mender itself.
 
-Bind a shard during any build, including the final one. Each job has two permanent slots shared by current and future fighters. Each fighter's own element fills the first slot. Mixed pairs use both effects and the better matchup for attacking and defending. Matching pairs double the effect. Support actions can trigger offensive effects on a nearby enemy without a normal attack; Rock and Leaf protect the Mender itself.
+Every fifth wave, choose which boss comes to your roof, by the item it drops: one from each side is on offer. The first is the default. Stop every boss on your roof before it leaks to win its item.
 
 | Element | Effect | Raider with that element |
 | --- | --- | --- |
@@ -72,9 +73,39 @@ Some elements react when they meet on one robot:
 
 Skills unlock at level 3 and stay active at levels 4 and 5. Level 5 doubles level 3's base health, damage and healing before rounding.
 
+## Items
+
+A fighter wears up to two items. Put them on, take them off or hand them to someone else between waves, for free. Everyone starts with the same one, bosses drop more, and the shop has three before each wave (35 oil at first, 10 more each wave).
+
+| Item | What it does |
+| --- | --- |
+| Ember Core | Its hits set robots on fire |
+| Storm Coil | Every 2nd hit leaps to 3 more robots |
+| Powder Keg | What it beats blows up. A Mender beats too little for it |
+| Giant Heart | A giant with double health |
+| Dock Hook | Drags the farthest robot to it |
+| Cold Lamp | Robots near it are 50% slower |
+| Second Wick | Goes down, blows up, stands up again |
+| Shadow Mask | A shadow at 60% strength fights beside it |
+| Blood Valve | Heals 55% of the damage it does. Wasted on a Mender |
+| Brass Bell | Robots go for it, and it takes 40% less |
+
+Two that belong together become one on the same fighter. It still does what both halves did, and leaves room for another. A roof can hold one of each pair.
+
+| Pair | Made of | What it adds |
+| --- | --- | --- |
+| Inferno Keg | Ember Core + Powder Keg | What it beats blows up and sets the rest on fire |
+| Storm Heart | Giant Heart + Storm Coil | A giant whose every hit leaps to 5 more robots |
+| Black Anchor | Dock Hook + Cold Lamp | Drags the whole crowd to it every 7 s |
+| Phoenix Wick | Ember Core + Second Wick | Stands up again twice and leaves the ground burning |
+| Hungry Pack | Shadow Mask + Blood Valve | 3 shadows at 60% strength that heal it with every bite |
+| Thunder Bell | Brass Bell + Storm Coil | Whatever hits it is struck by lightning |
+| Short Fuse | Powder Keg + Second Wick | Blows up each time it loses a quarter of its health |
+| Dead of Winter | Cold Lamp + Brass Bell | Freezes everything around it every 4 s |
+
 ## Sudden death
 
-After one last build the lamps go on as they are, so every robot you let through on the way there still counts. Swarms keep your last boss element (wave 15 or 25) and arrive every 15 seconds, each one robot larger per roof and 10% stronger. No building, pump income, free healing or revivals, even for the Overdue. Wax Nurses still heal living allies, Tea Boilers still shield, and Toll Ringers still raise temporary helpers. Spend oil on raiders: they arrive immediately during the fight.
+After one last build the lamps go on as they are, so every robot you let through on the way there still counts. Swarms keep your last boss element (wave 15 or 25) and arrive every 15 seconds, each one robot larger per roof and 13% stronger. No building, pump income, free healing or revivals, even for the Overdue. Wax Nurses still heal living allies, Tea Boilers still shield, and Toll Ringers still raise temporary helpers. Spend oil on raiders: they arrive immediately during the fight.
 
 First lamp out loses. If both go out together, fewer sudden-death leaks wins, then more kills over the match, then more oil earned. An exact tie is a draw. If neither goes out in five minutes of swarms, the brighter lamp wins, with the same tie-breaks.
 
@@ -82,16 +113,16 @@ First lamp out loses. If both go out together, fewer sudden-death leaks wins, th
 
 | People | Who they are | Their edge |
 | --- | --- | --- |
-| **Kiln Union**, orcs | Foundry workers with furnaces on their backs | **Strength up close.** Guards, Blades and Breakers hit 25% harder, everyone has 36% more health, and rage adds to it. They cost 26% more and are weak against flyers. Quick matches pay them 9% more per wave. |
-| **Vitrine**, elves | Glassmakers dressed in what is left of the windows | **Speed.** They move and attack 25% faster, hit 14% harder and dodge every fifth hit. 18% less health (Guards 5%), and they cost 12% more. Piercing beams, reflected hits. |
-| **Night Shift**, humans | Tram crews and medics nobody has paid in years | **Gunpowder and machines.** Pumps cost 20% less, and shots reach one tile farther. 20% less health. Double neighbor speed bonus, lost as neighbors fall. Siren Cranks attack and speed up nearby allies. Drills ignore plate. |
+| **Kiln Union**, orcs | Foundry workers with furnaces on their backs | **Strength up close.** Guards, Blades and Breakers hit 25% harder, everyone has 36% more health, and rage adds to it. They cost 32% more and are weak against flyers. Quick matches pay them 9% more per wave. |
+| **Vitrine**, elves | Glassmakers dressed in what is left of the windows | **Speed.** They move and attack 25% faster, hit 14% harder and dodge every fifth hit. 16% less health (Guards 2%), and they cost 12% more. Piercing beams, reflected hits. |
+| **Night Shift**, humans | Tram crews and medics nobody has paid in years | **Gunpowder and machines.** Pumps cost 20% less, and shots reach one tile farther. 8% less health. Double neighbor speed bonus, lost as neighbors fall. Siren Cranks attack and speed up nearby allies. Drills ignore plate. |
 | **The Overdue**, undead | The dead who still owed money, and quit | **They get up again.** Each fighter rises once per regular wave at 20% health, and costs 23% less. 28% less health, and nobody rises in sudden death. Quick matches pay them 10% more per wave. Nearby kills raise helpers; Nurses spend health to revive allies. |
 
 Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.
 
 ## The robots and their skills
 
-Each kind of robot has a skill that wakes partway through a match. The line above your roof names it before the wave starts, and the help sheet explains it.
+Some robots have a skill from the start. The others' wake partway through a match. The line above your roof names it before the wave starts, and the help sheet explains it.
 
 | Robot | Skill | From wave | What answers it |
 | --- | --- | --- | --- |
@@ -99,6 +130,10 @@ Each kind of robot has a skill that wakes partway through a match. The line abov
 | Writ Runner | **Vault:** jumps over the first fighter it meets | 6 | A second row |
 | Stamp Gun | **Bursting crate:** every third shot hits everyone around its target | 7 | Gaps between your shooters |
 | Watch Eye | **Spotlight:** whoever it hits takes 40% more from everything for two seconds | 9 | Shoot it first |
+| Night Courier | **Never stops:** rides past every fighter, straight for the lamp | always | Slow or stun it, and keep somebody at the back |
+| Patch Clerk | **Patch up:** gives the most damaged robot near it 30% of its health back, or a boss 3% | always | Shooters, a Dock Hook or your flare |
+| Postal Mortar | **Long shells:** shells the fighter standing farthest back and everyone beside it | always | Spread the back row out, and use your flare |
+| Fuse Puller | **Dead fuses:** switches off the items of fighters near it | always | Beat it first, from far away |
 | Shutterback | **Closed shell:** shots do 60% less | 9 | A Breaker's first blow opens it for good |
 
 Each boss has a move. It marks the ground, holds still for 1.6 seconds, then strikes whoever still stands there. A Breaker's stun, from level 3, breaks it off, and so does your flare.
@@ -109,9 +144,19 @@ Each boss has a move. It marks the ground, holds still for 1.6 seconds, then str
 | The Eviction | **Clear the roof:** throws everyone near it back | Guards hold their ground |
 | The Last Auditor | **Audit alarm:** stuns everyone near it and repairs itself for each | Spread out |
 
+Wave three has a twist, and so do the first and third wave after each boss. Everyone in a match gets the same ones, dealt by the seed.
+
+| Twist | What happens |
+| --- | --- |
+| Blackout | Shooters see less than two tiles. A flare lights your roof for 7 seconds, and you get one more |
+| Stampede | Twice as many robots, half as strong, and running |
+| Colossus | One giant with nearly the health of the whole wave. It breaks open into Tallyticks, and drops an item |
+| Break-in | Most of them climb in over the sides |
+| Oil Run | Five oil carriers run past without fighting. Each one you stop pays, and the rivals share the oil of any that get away |
+
 ## Level 3 paths
 
-Choose one path when upgrading a special fighter to level 3. The upgrade price includes it. Unlike a shard, the path belongs to that fighter alone and cannot be changed. A cyan diamond marks the first path; amber pennants mark the second.
+Choose one path when upgrading a special fighter to level 3. The upgrade price includes it. The path belongs to that fighter alone and cannot be changed. A cyan diamond marks the first path; amber pennants mark the second.
 
 | Fighter | First path | Second path |
 | --- | --- | --- |
@@ -237,7 +282,7 @@ There is no manual pause or faster speed.
 
 #### Daily match
 
-The daily match changes at **00:00 UTC** (07:00 in Jakarta). The screen shows the next opening in your own time zone. Kiln Union, Vitrine, Night Shift and The Overdue take turns. Everyone gets the same computer ally, rivals, robots, landing places, elements and choices of bosses. Your moves are yours, and the computers react to them. The board includes the top 100 and your own place. You can also see yesterday's board.
+The daily match changes at **00:00 UTC** (07:00 in Jakarta). The screen shows the next opening in your own time zone. Kiln Union, Vitrine, Night Shift and The Overdue take turns. Everyone gets the same computer ally, rivals, robots, landing places, elements, twists and choices of bosses. Your moves are yours, and the computers react to them. The board includes the top 100 and your own place. You can also see yesterday's board.
 
 You need an account, guest or linked. Allow 15–20 minutes: starting uses your one run on that board. If you drop, the game waits and no computer takes your seat. You have five minutes away **in total**; server downtime doesn't use them. Sign in on another tab or device and choose **Continue today's match** to resume. Confirming Leave ends the run, as does reaching 50 minutes of match time. A run past midnight counts on the board where it started. If the rules change during the day, a fresh board opens with a new run; the earlier board and any runs already in progress keep their old rules.
 

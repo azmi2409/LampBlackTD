@@ -9,13 +9,13 @@ const literal = v => Number.isInteger(v) ? `${v}.0` : JSON.stringify(v);
 const type = v => ({ number: 'f64', boolean: 'bool', string: 'str' })[typeof v] || 'Vec<str>';
 function flatten(o, prefix = '', result = {}) {
   for (const [key, v] of Object.entries(o)) {
-    if (['name', 'story', 'kin', 'job', 'units', 'desc'].includes(key)) continue;
+    if (['name', 'story', 'kin', 'job', 'units', 'desc', 'of', 'from'].includes(key) && typeof v !== 'number') continue;
     if (typeof v === 'object' && !Array.isArray(v)) flatten(v, prefix + key + '_', result);
     else result[prefix + key] = v;
   }
   return result;
 }
-for (const [prefix, values] of Object.entries({ G: Sim.CFG, E: Sim.FX, R: Sim.REACT, A: AI.STYLE.normal })) {
+for (const [prefix, values] of Object.entries({ G: Sim.CFG, E: Sim.FX, R: Sim.REACT, A: AI.STYLE.normal, B: AI.BENT, I: Sim.ITEMS, U: Sim.FUSED, O: Sim.OVER, K: Sim.COMBO, W: Sim.TWISTS, S: Sim.SHOP })) {
   for (const [key, v] of Object.entries(flatten(values))) {
     if (Array.isArray(v)) {
       const fn = key === 'LEVEL' ? 'level' : 'upgrade_factor';
@@ -24,8 +24,8 @@ for (const [prefix, values] of Object.entries({ G: Sim.CFG, E: Sim.FX, R: Sim.RE
   }
 }
 // These growth factors are private to the rules closure.
-for (const key of ['HP_GROW', 'DMG_GROW', 'LATE']) {
-  const [, value] = Sim.text.match(new RegExp(`\\b${key} = ([0-9.]+)`));
+for (const key of ['HP_GROW', 'DMG_GROW', 'LATE', 'GEAR', 'THINK']) {
+  const [, value] = (Sim.text + AI.text).match(new RegExp(`\\b${key} = ([0-9.]+)`));
   out.push(`priv const G_${key}: f64 = ${literal(Number(value))}`);
 }
 function table(name, signature, rows) {
@@ -42,7 +42,7 @@ function table(name, signature, rows) {
   }
   out.push(`    ${name} {}`, '}');
 }
-for (const [name, values] of Object.entries({ fighter_types: Sim.FIGHTERS, peoples: Sim.PEOPLES, elements: Sim.ELEMENTS, raiders: Sim.RAIDERS })) {
+for (const [name, values] of Object.entries({ fighter_types: Sim.FIGHTERS, peoples: Sim.PEOPLES, elements: Sim.ELEMENTS, raiders: Sim.RAIDERS, item_kinds: Sim.ITEMS, fused_kinds: Sim.FUSED, twist_kinds: Sim.TWISTS, first_items: Sim.SHOP.from, swarm_kinds: Sim.SWARM })) {
   out.push(`priv fn ${name}() -> Vec<str> { ${literal(Array.isArray(values) ? values : Object.keys(values))} }`);
 }
 const rows = obj => Object.entries(obj).map(([k, v]) => [`kind == "${k}"`, flatten(v)]);
@@ -61,6 +61,10 @@ for (const trait of ['Flyers', 'Boss']) {
   const selected = Sim.WAVES.flatMap((w, i) => w.trait === trait ? [`w == ${i + 1}`] : []);
   out.push(`priv fn ${trait.toLowerCase()}(w: u64) -> bool { ${selected.join(' || ')} }`);
 }
+// Which two items turn into what, and how well each item sits on each job (fighter_types order).
+out.push('priv fn half_of(kind: str, item: str) -> bool {', ...Object.entries(Sim.FUSED).map(([k, v]) => `    if kind == "${k}" { return ${v.of.map(q => `item == "${q}"`).join(' || ')} }`), '    false', '}');
+out.push('priv fn halves(kind: str) -> Vec<str> {', ...Object.entries(Sim.FUSED).map(([k, v]) => `    if kind == "${k}" { return ${literal(v.of)} }`), '    []', '}');
+out.push('priv fn item_suits(item: str, job: u64) -> f64 {', ...Object.entries(AI.SUITS).map(([k, v]) => `    if item == "${k}" { let q: [f64; 6] = [${Object.keys(Sim.FIGHTERS).map(j => literal(v[j])).join(', ')}]; return q[job] }`), '    0.0', '}');
 const text = out.join('\n') + '\n';
 if (process.argv.includes('--write')) fs.writeFileSync(file, text);
 else assert(fs.readFileSync(file, 'utf8') === text, 'Blood tables or Match.VERSION out of date: update both rules and regenerate recordings');

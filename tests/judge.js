@@ -53,11 +53,16 @@ function plan(S, pid, style, weak, rnd) {
     const list = S.offers[S.wave];
     out.push({ k: 'boss', element: list[Math.floor(rnd() * list.length)] });
   }
-  for (const element of new Set(p.shards)) {
-    const type = [main, 'guard', 'breaker', 'gun', 'mender', 'burst', 'blade'].find(t => p.jobs[t].length < Sim.CFG.SLOTS);
-    if (type) out.push({ k: 'shard', type, element });
+  // Items go on whoever comes up, so every one of them ends up on every kind of fighter somewhere.
+  const any = list => list[Math.floor(rnd() * list.length)];
+  if (units.length) {
+    for (const item of p.bag) { const f = any(units); out.push({ k: 'wear', item, at: [f.c, f.r0] }); }
+    if (rnd() < 0.15) { const f = any(units); if (f.items.length) out.push({ k: 'strip', item: any(f.items), at: [f.c, f.r0] }); }
+    if (rnd() < 0.6 && !S.sudden) { const item = any(p.shop); if (buy(Sim.shopCost(S.wave), { k: 'buy', item })) { const f = any(units); out.push({ k: 'wear', item, at: [f.c, f.r0] }); } }
+    if (rnd() < 0.3) { const f = any(units); out.push({ k: 'move', at: [f.c, f.r0], c: Math.floor(rnd() * Sim.CFG.COLS), r: 1 + Math.floor(rnd() * 5) }); }
+    if (rnd() < 0.1) { const f = any(units); out.push({ k: 'sell', at: [f.c, f.r0] }); }
   }
-  if (!S.sudden && S.wave <= S.waves - 5 && p.mills < Math.min(10, S.wave)) buy(Sim.millCost(p), { k: 'mill' });
+  if (!S.sudden && S.wave <= S.waves - 5 && p.mills < Math.min(Sim.millMax(S), S.wave)) buy(Sim.millCost(p), { k: 'mill' });
   if (style % 4 === 0 && S.wave >= 3 && S.wave % 3 === 0) {
     const type = raiders[Math.floor(rnd() * raiders.length)];
     buy(Sim.raidCost(type, S.wave), { k: 'raid', type, target: (pid ^ 2) ^ (style & 1) });
@@ -86,10 +91,10 @@ function skilled(S, pid) {
   for (let n = 0; n < 60; n++) {
     const cmd = AI.next(copy, pid);
     if (!cmd) break;
-    const f = cmd.id && copy.units.find(u => u.id === cmd.id);
+    const f = cmd.id && copy.units.find(u => u.id === cmd.id), at = f && [f.c, f.r0];
     if (!Sim.command(copy, pid, cmd)?.ok) continue;
     const { id, cost, ...rest } = cmd;
-    out.push(f ? { ...rest, at: [f.c, f.r0] } : rest);
+    out.push(at ? { ...rest, at } : rest);
   }
   return out;
 }
@@ -97,7 +102,7 @@ function skilled(S, pid) {
 function record(i) {
   const named = fixtureNames[i - 1];
   const id = named || (i === 0 ? 'draw' : `match-${String(i).padStart(4, '0')}`);
-  const seed = i === 0 ? 5 : Math.imul(i, 0x9e3779b9) >>> 0;
+  const seed = i === 0 ? 16 : Math.imul(i, 0x9e3779b9) >>> 0;
   const variant = (i - 4) & 63;
   const partial = i === 3 || i >= 4 && variant % 8 === 0;
   const truncated = partial && (i === 3 || variant % 16 === 0);
@@ -173,6 +178,7 @@ function record(i) {
     } else if (!daily && i !== 0 && !sparse) { // flares: at a boss about to strike, and now and then anywhere, also with none left
       for (const [p, seat] of seats.entries()) {
         if (!seat.on || S.players[p].ai) continue;
+        if (S.players[p].charge >= Sim.OVER.need && rnd() < 0.02) { move(p, 'cmd', { k: 'over' }); have.add('over'); }
         const boss = S.units.find(u => !u.f && !u.dead && u.lane === p && u.wind > 0);
         if (boss ? S.players[p].flares > 0 && rnd() < 0.06 : rnd() < 0.002) {
           const x = boss ? Math.round((boss.x + Sim.CFG.FLARE.edge) * 10) : Math.floor(rnd() * 100), y = boss ? Math.round(boss.y * 10) : 60 + Math.floor(rnd() * 160);
@@ -211,7 +217,9 @@ function record(i) {
   if (S.sudden) have.add('sudden');
   if (dropout || solo) have.add('bot');
   if (S.players.some(p => p.stats.raids)) have.add('raid');
-  if (S.players.some(p => p.stats.shards)) have.add('shard');
+  if (S.players.some(p => p.stats.items)) have.add('item');
+  for (const f of S.units) for (const k of f.items || []) have.add(k);
+  for (let w = 1; w <= S.wave; w++) if (S.twists[w]) have.add(S.twists[w]);
   if (final?.win === -1) have.add('draw');
   return { id, text, answer, have };
 }
@@ -262,15 +270,14 @@ async function recordCorpus(dir, count) {
   })));
   const totals = {};
   for (const batch of batches) for (const [key, n] of Object.entries(batch)) totals[key] = (totals[key] || 0) + n;
-  if (count >= 2000) for (const key of [...peoples, 'full', 'quick', 'sudden', 'draw', 'raid', 'shard', 'path1', 'path2', 'bot', 'dropout', 'back', 'reload', 'solo', 'daily', 'partial', 'truncated']) {
+  if (count >= 2000) for (const key of [...peoples, 'full', 'quick', 'sudden', 'draw', 'raid', 'item', 'dare', 'flare', 'over', ...Object.keys(Sim.ITEMS), ...Object.keys(Sim.FUSED), ...Object.keys(Sim.TWISTS), 'path1', 'path2', 'bot', 'dropout', 'back', 'reload', 'solo', 'daily', 'partial', 'truncated']) {
     assert(totals[key] > 0, `missing matrix coverage: ${key}`);
   }
   console.log(`Recorded ${count} games: ${JSON.stringify(totals)}`);
 }
 
 // Match.print hashes these exact bytes. Comparing parsed numbers alone misses e.g. 1.0 vs 1.
-const canonical = state => JSON.stringify(state, (k, v) => k === 'events' || k === 'name' ? undefined
-  : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(q => [q, v[q]])) : v);
+const canonical = state => JSON.stringify(Match.digest(state));
 const tokens = text => JSON.parse(text, (_, v, context) => context?.source ?? v);
 const describe = v => JSON.stringify(v)?.slice(0, 220) ?? '(missing)';
 function firstField(a, b, path = '$', checkOrder = false) {
