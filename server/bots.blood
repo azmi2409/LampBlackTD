@@ -47,7 +47,7 @@ priv fn bot_wave(s: Game, pid: u64, wave: u64) -> BotWave {
 priv fn bot_or(value: f64, fallback: f64) -> f64 { if value != 0.0 { value } else { fallback } }
 
 priv fn bot_take(w: BotWave, mut x: BotWorth, d: Def, kin: People, elements: Vec<str>, kind: str, lvl: u64, pathed: bool, path: Path) {
-    let m = level(lvl)
+    let m = rank_of(kind, lvl)
     let air = w.air
     let plate = w.plate
     let group = w.group
@@ -102,6 +102,7 @@ priv fn bot_take(w: BotWave, mut x: BotWorth, d: Def, kin: People, elements: Vec
             else { d.range + (if d.shot != "" { kin.reach } else { 0.0 }) + path.beamReach }
         force *= std.f64.sqrt(range / d.range)
     }
+    if kind == "champ" { force *= 1.7 } // its skill
     let fit = matchup(elements, w.opponent)
     let mult = force * fit * fit
     let dmg = d.dmg * or_one(kin.dmg) * m * (if aura { kin.aura_hit } else { 1.0 })
@@ -132,7 +133,7 @@ priv fn bot_worth(s: Game, pid: u64, mine: Vec<u64>, w: BotWave, change: BotChan
     }
     if build {
         let p = s.players[pid]
-        bot_take(w, mut x, def(change.kind), who(p.people), p.jobs[job(change.kind)], change.kind, 1, false, Path {})
+        bot_take(w, mut x, job_def(change.kind, p.people), who(p.people), p.jobs[job(change.kind)], change.kind, 1, false, Path {})
     }
     let dps = (x.near + x.far * 1.2) * x.support
     std.f64.sqrt((x.hp + std.num.min(x.heal, x.hp * 0.06) * 20.0) * (dps + 1.0))
@@ -159,7 +160,7 @@ priv fn bot_best(mut s: Game, pid: u64, mine: Vec<u64>, wave: u64) -> BotBid {
     let night = people == "night"
     if mine.len() < 25 {
         let used: [bool; 42] = [false; 42]
-        let counts: [f64; 6] = [0.0; 6]
+        let counts: [f64; 7] = [0.0; 7]
         for i in mine {
             let f = s.units[i]
             used[f.r0 * 6 + f.c] = true
@@ -181,7 +182,7 @@ priv fn bot_best(mut s: Game, pid: u64, mine: Vec<u64>, wave: u64) -> BotBid {
     let seen: [bool; 90] = [false; 90]
     for i in mine {
         let lvl = s.units[i].lvl
-        if lvl >= 5 { continue }
+        if lvl >= 5 || s.units[i].type == "champ" { continue }
         let path = s.units[i].path
         let kind = s.units[i].type
         let key = (job(kind) * 5 + lvl - 1) * 3 + path
@@ -205,13 +206,16 @@ priv fn bot_best(mut s: Game, pid: u64, mine: Vec<u64>, wave: u64) -> BotBid {
 
 // How well an item sits on a fighter. One on a strong fighter does more, and a pair more again.
 priv fn bot_suits(s: Game, f: Unit, k: str) -> f64 {
-    let at = job(f.type)
+    // A champion wears what its job would, and gets more out of it.
+    let hero = f.type == "champ"
+    let at = if hero { job(hero_job(f.people)) } else { job(f.type) }
+    let suit = if hero { 1.5 } else { 1.0 }
     let base = 0.0
     let pair = halves(k)
-    if pair.is_empty() { base = item_suits(k, at) } else { for q in pair { base += item_suits(q, at) } }
+    if pair.is_empty() { base = item_suits(k, at) * suit } else { for q in pair { base += item_suits(q, at) * suit } }
     let mate = pair_on(s, f, k) != ""
     if !mate && (f.items.len() >= G_WEAR.to_u64() || gear_has(f.gear, k)) { return 0.0 }
-    base * level(f.lvl) * (if mate { 2.2 } else { 1.0 }) / (1.0 + f.items.len().to_f64() * 0.15)
+    base * rank_of(f.type, f.lvl) * (if mate { 2.2 } else { 1.0 }) / (1.0 + f.items.len().to_f64() * 0.15)
 }
 priv fn bot_fit(s: Game, mine: Vec<u64>, k: str) -> f64 {
     let most = 0.0
@@ -296,9 +300,21 @@ priv fn bot_next(mut s: Game, pid: u64) -> Action {
     }
     if s.phase != "build" { return Action {} }
     let mine = bot_fighters(s, pid)
+    // The champion comes early or it never catches up: it only grows while it fights.
+    let lead = NONE
+    for i in mine { if s.units[i].type == "champ" { lead = i; break } }
+    if lead == NONE && !s.sudden && mine.len() > 1 && wave.to_f64() >= A_call && s.players[pid].brass >= cost("champ", s.players[pid].people) {
+        let used: [bool; 42] = [false; 42]
+        for i in mine { used[s.units[i].r0 * 6 + s.units[i].c] = true }
+        let at = bot_spot(used, job_def("champ", s.players[pid].people).role)
+        if at != NONE { return Action { k: "build", type: "champ", c: at % 6, r: at / 6 } }
+    }
+    if lead != NONE && s.units[lead].lvl >= 3 && s.units[lead].path == 0 {
+        return Action { k: "path", id: s.units[lead].id, path: if rnd(mut s.rng) < 0.5 { 1u64 } else { 2u64 } }
+    }
     for i in mine {
         let f = s.units[i]
-        if f.lvl >= 3 && f.path == 0 && special(s.players[pid].people, f.type) {
+        if f.type != "champ" && f.lvl >= 3 && f.path == 0 && special(s.players[pid].people, f.type) {
             let w = bot_wave(s, pid, wave)
             let a = bot_worth(s, pid, mine, w, BotChange { at: i, lvl: f.lvl, path: 1 })
             let b = bot_worth(s, pid, mine, w, BotChange { at: i, lvl: f.lvl, path: 2 })
@@ -491,12 +507,24 @@ priv fn bot_over(mut s: Game, pid: u64) -> bool {
     }
     (near > 7 || down > 1 || big) && rnd(mut s.rng) < A_flare
 }
+// The champion's skill, a little off where it should go.
+priv fn bot_skill(mut s: Game, pid: u64) {
+    let a = skill_aim(s, pid)
+    if !worth_it(s, pid, a, A_wait) { return }
+    let slip = A_slip * G_CELL
+    let x = a.x + (rnd(mut s.rng) - 0.5) * 2.0 * slip
+    let y = a.y + (rnd(mut s.rng) - 0.5) * 2.0 * slip
+    let tx = std.num.max(0.0, std.num.min(90.0, js_round((x + G_FLARE_edge) * 10.0)))
+    let ty = std.num.max(0.0, std.num.min(210.0, js_round(y * 10.0)))
+    command(mut s, pid, Action { k: "skill", x: tx.to_u64(), y: ty.to_u64() })
+}
 priv fn drive(mut s: Game) {
     if s.phase == "over" { return }
     for pid in 0..s.players.len() {
         if !s.players[pid].ai { continue }
         if s.phase == "battle" {
             if s.players[pid].charge >= O_need.to_u64() && s.tick % 20 == 0 && bot_over(mut s, pid) { command(mut s, pid, Action { k: "over" }) }
+            if s.players[pid].wait <= 0.0 && (s.tick + s.players[pid].id) % 6 == 0 { bot_skill(mut s, pid) }
             if s.players[pid].flares > 0 {
                 let light = bot_flare(mut s, pid)
                 if light.k != "" { command(mut s, pid, light) }

@@ -1,0 +1,280 @@
+namespace lampblack
+
+// One champion to a roof. It grows by fighting, and its skill is aimed by whoever plays that roof.
+priv struct SkillAim { x: f64 = 0.0, y: f64 = 0.0, score: f64 = 0.0, all: f64 = 0.0 }
+priv struct AimFoe { i: u64, x: f64, y: f64, w: f64 }
+
+priv fn champion_of(s: Game, pid: u64) -> u64 {
+    for i in 0..s.units.len() { if s.units[i].f && s.units[i].lane == pid && s.units[i].type == "champ" && !s.units[i].helper { return i } }
+    NONE
+}
+// Whose kills count double for the champion's experience.
+priv fn leads(u: Unit) -> bool { u.risen != "" || (u.type == "champ" && !u.helper) }
+priv fn ledge_x(x: f64) -> f64 { std.num.max(-G_HALF_W, std.num.min(G_HALF_W, x)) }
+priv fn ledge_y(y: f64) -> f64 { std.num.max(0.6, std.num.min(G_END_Y - 0.5, y)) }
+priv fn or_little(x: f64) -> f64 { if x == 0.0 { 0.01 } else { x } }
+// How far a point is from the line between two others.
+priv fn off_line(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let dx = bx - ax
+    let dy = by - ay
+    let l = dx * dx + dy * dy
+    let t = if l != 0.0 { std.num.max(0.0, std.num.min(1.0, ((px - ax) * dx + (py - ay) * dy) / l)) } else { 0.0 }
+    away(px - ax - dx * t, py - ay - dy * t)
+}
+// The fallen robots near a spot, the newest ones last.
+priv fn bodies(s: Game, lane: u64, d: Def, x: f64, y: f64) -> Vec<u64> {
+    let near: Vec<u64> = []
+    for i in 0..s.graves.len() {
+        let g = s.graves[i]
+        if g.lane == lane && s.battleT - g.at <= d.skill_ago && away(g.x - x, g.y - y) <= d.skill_rad { near.push(i) }
+    }
+    while near.len() > d.skill_n.to_u64() { let _ = try near.remove(0) }
+    move near
+}
+priv fn fallen(s: Game, lane: u64, i: u64, d: Def, x: f64, y: f64) -> bool {
+    let o = s.units[i]
+    o.f && o.dead && !o.helper && o.lane == lane && away(o.x - x, o.y - y) <= d.skill_rad
+}
+
+priv fn cast(mut s: Game, pid: u64, tx: f64, ty: f64) {
+    let c = champion_of(s, pid)
+    if c == NONE || s.units[c].dead || s.players[pid].wait > 0.0 || s.units[c].act.k != "" { return }
+    if s.units[c].stun > 0.0 && s.players[pid].over <= 0.0 { return }
+    let d = s.units[c].d.clone()
+    let path = s.units[c].skill.clone()
+    let x = ledge_x(tx)
+    let y = ledge_y(ty)
+    let cx = s.units[c].x
+    let cy = s.units[c].y
+    if d.skill_kind == "leap" {
+        s.units[c].act = Act { k: "leap", fx: cx, fy: cy, x, y, left: d.skill_time, time: d.skill_time }
+        if path.brace != 0.0 { s.units[c].brace = path.brace + d.skill_time }
+    }
+    if d.skill_kind == "dash" {
+        let dx = x - cx
+        let dy = y - cy
+        let far = or_little(away(dx, dy))
+        let go = std.num.min(d.skill_len, far)
+        x = cx + dx / far * go
+        y = cy + dy / far * go
+        s.units[c].act = Act { k: "dash", fx: cx, fy: cy, x, y, left: d.skill_time, time: d.skill_time, back: path.twice }
+    }
+    if d.skill_kind == "drop" {
+        let src = s.units[c].id
+        s.falls.push(Fall { lane: pid, x, y, left: d.skill_delay, src, mult: d.skill_mult })
+        if path.again != 0.0 { s.falls.push(Fall { lane: pid, x, y, left: d.skill_delay + path.again, src, mult: d.skill_mult }) }
+    }
+    if d.skill_kind == "raise" {
+        let up = bodies(s, pid, d, x, y)
+        let own: Vec<u64> = []
+        if !s.sudden { for i in 0..s.units.len() { if fallen(s, pid, i, d, x, y) { own.push(i) } } }
+        if up.is_empty() && own.is_empty() { return }
+        for i in own { s.units[i].dead = false; s.units[i].hp = s.units[i].max * d.skill_wake; s.units[i].stun = 0.5; s.units[i].q = 0 }
+        for n in up {
+            let gx = s.graves[n].x
+            let gy = s.graves[n].y
+            let blade = def("blade")
+            let h = Unit { id: s.nextId, f: true, helper: true, risen: s.graves[n].type.clone(), life: if path.time != 0.0 { path.time } else { d.skill_time },
+                type: "blade", people: s.units[c].people.clone(), lane: pid, lvl: 1, element: s.units[c].element.clone(),
+                c: std.num.max(0.0, std.num.min(G_COLS - 1.0, js_round(gx / G_CELL + (G_COLS - 1.0) / 2.0))).to_u64(),
+                r0: std.num.max(0.0, std.num.min(G_ROWS - 1.0, js_round((gy - G_GRID_Y) / G_CELL - 0.5))).to_u64(),
+                d: move blade, kin: s.units[c].kin.clone() }
+            s.nextId += 1
+            set_stats(mut h); rest(mut h)
+            h.max = js_round(s.units[c].max * d.skill_hp); h.hp = h.max
+            h.dmg = s.units[c].dmg * d.skill_dmg
+            h.stun = 0.4; h.x = gx; h.px = gx; h.y = gy; h.py = gy
+            h.fuse = path.fuse
+            s.units.push(move h)
+        }
+        let i = up.len()
+        while i > 0 { i -= 1; let _ = try s.graves.remove(up[i]) }
+    }
+    if x != cx || y != cy {
+        let far = or_little(away(x - cx, y - cy))
+        s.units[c].fx = (x - cx) / far; s.units[c].fy = (y - cy) / far
+    }
+    s.players[pid].wait = d.skill_wait
+    s.players[pid].casts += 1
+}
+
+// Everything within reach of one round blow. pinned: how much more it does to what can't move. stun: a slam holds them, and breaks a boss's blow.
+priv fn blow(mut s: Game, c: u64, x: f64, y: f64, rad: f64, dmg: f64, pinned: f64, by: str, stun: bool) {
+    let lane = s.units[c].lane
+    let opened = burst_open(mut s, lane)
+    let k = 0u64
+    while k < s.units.len() {
+        let j = k
+        k += 1
+        if !prey(s.units[j], lane) || away(s.units[j].x - x, s.units[j].y - y) > rad + s.units[j].r { continue }
+        hurt(mut s, j, dmg * (if s.units[j].stun > 0.0 { pinned } else { 1.0 }), c, by)
+        if !stun || s.units[j].dead { continue }
+        s.units[j].stun = std.num.max(s.units[j].stun, if heavy(s.units[j]) { s.units[c].d.skill_boss } else { s.units[c].d.skill_stun })
+        if s.units[j].wind > 0.0 { s.units[j].wind = 0.0; s.units[j].ringT = s.units[j].d.move_every }
+    }
+    burst_close(mut s, lane, opened)
+}
+priv fn slam(mut s: Game, c: u64, x: f64, y: f64, part: f64) {
+    let rad = s.units[c].d.skill_rad
+    let dmg = s.units[c].dmg * (1.0 + s.units[c].rage) * s.units[c].d.skill_mult * part
+    blow(mut s, c, x, y, rad, dmg, 1.0, "slam", true)
+}
+// A champion in the middle of its skill. True while it can do nothing else.
+priv fn perform(mut s: Game, c: u64) -> bool {
+    let a = s.units[c].act.clone()
+    s.units[c].act.left -= G_DT
+    let left = s.units[c].act.left
+    if a.k == "shock" {
+        if left < 1e-9 {
+            s.units[c].act = Act {}
+            let part = s.units[c].skill.again
+            if !s.units[c].dead { slam(mut s, c, a.x, a.y, part) }
+        }
+        return false
+    }
+    let ox = s.units[c].x
+    let oy = s.units[c].y
+    let k = std.num.min(1.0, 1.0 - left / a.time)
+    s.units[c].x = a.fx + (a.x - a.fx) * k
+    s.units[c].y = a.fy + (a.y - a.fy) * k
+    s.units[c].moving = true; s.units[c].tid = 0; s.units[c].look = 0.0
+    if a.k == "dash" {
+        let lane = s.units[c].lane
+        let x = s.units[c].x
+        let y = s.units[c].y
+        let under = s.units[c].skill.under
+        let beat: f64 = 0.0
+        let opened = burst_open(mut s, lane)
+        let n = 0u64
+        while n < s.units.len() {
+            let j = n
+            n += 1
+            let id = s.units[j].id
+            if !prey(s.units[j], lane) || s.units[c].act.hit.contains(id) || off_line(s.units[j].x, s.units[j].y, ox, oy, x, y) > s.units[c].d.skill_wide + s.units[j].r { continue }
+            s.units[c].act.hit.push(id)
+            let dmg = if under != 0.0 && !heavy(s.units[j]) && s.units[j].hp < s.units[j].max * under { 1e9 } else { s.units[c].dmg * s.units[c].d.skill_mult }
+            hurt(mut s, j, dmg, c, "dash")
+            if s.units[j].dead { beat += 1.0 }
+        }
+        burst_close(mut s, lane, opened)
+        if beat != 0.0 { s.players[lane].wait = std.num.max(0.5, s.players[lane].wait - s.units[c].d.skill_back * beat) }
+    }
+    if left < 1e-9 {
+        s.units[c].act = Act {}
+        let x = s.units[c].x
+        let y = s.units[c].y
+        if a.k == "leap" {
+            slam(mut s, c, x, y, 1.0)
+            if s.units[c].skill.again != 0.0 { s.units[c].act = Act { k: "shock", x, y, left: 0.8 } }
+        }
+        if a.k == "dash" && a.back { s.units[c].act = Act { k: "dash", fx: x, fy: y, x: a.fx, y: a.fy, left: a.time, time: a.time } }
+    }
+    true
+}
+priv fn advance_falls(mut s: Game) {
+    let falls = std.mem.take(mut s.falls)
+    let kept = 0u64
+    for k in 0..falls.len() {
+        falls[k].left -= G_DT
+        if falls[k].left > 1e-9 {
+            if kept != k { falls.swap(kept, k) }
+            kept += 1
+            continue
+        }
+        let x = falls[k].x
+        let y = falls[k].y
+        let c = NONE
+        for i in 0..s.units.len() { if s.units[i].id == falls[k].src { c = i; break } }
+        if c == NONE { continue }
+        let rad = s.units[c].d.skill_rad
+        let dmg = s.units[c].dmg * falls[k].mult
+        let pinned = s.units[c].d.skill_pinned
+        blow(mut s, c, x, y, rad, dmg, pinned, "blast", false)
+        let tar = s.units[c].skill.tar
+        let share = s.units[c].skill.share
+        if tar != 0.0 { s.ground.push(Ground { lane: falls[k].lane, x, y, rad, left: tar, dmg: 0.0, element: [], share }) }
+    }
+    falls.truncate(kept)
+    s.falls = move falls
+}
+// The raised ones go out with a bang, where that path was chosen.
+priv fn pop(mut s: Game, i: u64) {
+    let n = s.units[i].dmg * 2.2 * s.units[i].fuse
+    s.units[i].fuse = 0.0
+    let x = s.units[i].x
+    let y = s.units[i].y
+    blow(mut s, i, x, y, 1.5, n, 1.0, "blast", false)
+}
+
+// The best spot for the skill right now, and what it would do there, as a share of the lamp damage those robots carry.
+priv fn skill_aim(s: Game, pid: u64) -> SkillAim {
+    let out = SkillAim {}
+    let ci = champion_of(s, pid)
+    if ci == NONE || s.units[ci].dead { return out }
+    let c = s.units[ci]
+    let d = c.d
+    let dmg = c.dmg * or_one(d.skill_mult)
+    let foes: Vec<AimFoe> = []
+    for i in 0..s.units.len() {
+        let u = s.units[i]
+        if !prey(u, pid) || u.y <= 1.0 { continue }
+        let go = if d.skill_delay != 0.0 && u.moving && u.stun <= d.skill_delay { d.skill_delay * u.d.speed * u.pace * (1.0 - u.chill) } else { 0.0 }
+        let w = u.d.bite * (if u.toll != 0.0 { 6.0 } else { u.worth })
+        // One that has only just appeared faces nowhere yet, and will walk ahead.
+        let fy = if u.fx == 0.0 && u.fy == 0.0 { 1.0 } else { u.fy }
+        foes.push(AimFoe { i, x: u.x + u.fx * go, y: std.num.min(G_END_Y, u.y + fy * go), w })
+        out.all += w * u.hp / u.max
+    }
+    if d.skill_kind == "raise" {
+        for g in s.graves {
+            if g.lane != pid || s.battleT - g.at > d.skill_ago { continue }
+            let n = bodies(s, pid, d, g.x, g.y).len().to_f64()
+            let own: f64 = 0.0
+            for i in 0..s.units.len() { if fallen(s, pid, i, d, g.x, g.y) { own += 1.0 } }
+            let v = if foes.len() > 0 { (n + own * 2.0) / d.skill_n * out.all * 0.6 } else { 0.0 }
+            if v > out.score { out.x = g.x; out.y = g.y; out.score = v }
+        }
+        return out
+    }
+    let step = std.num.max(1u64, foes.len() / 14)
+    let i = 0u64
+    while i < foes.len() {
+        let x = foes[i].x
+        let y = foes[i].y
+        i += step
+        if d.skill_kind == "dash" {
+            let far = or_little(away(x - c.x, y - c.y))
+            let go = std.num.min(d.skill_len, far + 1.6)
+            x = ledge_x(c.x + (x - c.x) / far * go)
+            y = ledge_y(c.y + (y - c.y) / far * go)
+        } else if d.skill_kind == "leap" && y < 2.0 { continue }
+        let v = 0.0
+        for q in foes {
+            let u = s.units[q.i]
+            let gap = if d.skill_kind == "dash" { off_line(q.x, q.y, c.x, c.y, x, y) } else { away(q.x - x, q.y - y) }
+            if gap > (if d.skill_kind == "dash" { d.skill_wide } else { d.skill_rad }) + u.r { continue }
+            let hit = dmg * matchup(c.element, u.element) * (if d.skill_pinned != 0.0 && u.stun > d.skill_delay { d.skill_pinned } else { 1.0 })
+            let hold = if d.skill_stun == 0.0 { 0.0 } else if !heavy(u) { 0.2 } else if u.wind > 0.0 { 0.5 } else { 0.02 }
+            let down = if hit < u.hp { 0.0 } else if d.skill_back != 0.0 { 0.3 } else { 0.1 }
+            v += q.w * (std.num.min(u.hp, hit) / u.max + hold + down)
+        }
+        if v > out.score { out.x = x; out.y = y; out.score = v }
+    }
+    out
+}
+// Use it now, or hold it for something better? The longer it has been ready, the less it takes.
+priv fn worth_it(s: Game, pid: u64, a: SkillAim, patience: f64) -> bool {
+    a.score > 3.0 && a.score >= a.all * 0.5 * std.num.max(0.0, 1.0 + s.players[pid].wait / patience)
+}
+// Each wave's robots share out one point of experience, double for what the champion beats itself.
+priv fn learn(mut s: Game, t: u64, hero: bool) {
+    let c = champion_of(s, s.units[t].lane)
+    if c == NONE || s.units[c].dead { return }
+    let n = if s.units[t].from >= 0 { G_RAID_XP } else if s.units[t].toll != 0.0 { 1.0 } else if s.sudden { 0.0 } else { share(s.wave, s.units[t].type) * s.units[t].worth }
+    s.units[c].xp += n * (if hero { 2.0 } else { 1.0 })
+}
+priv fn grow(mut f: Unit) {
+    let from = f.lvl
+    while f.lvl < 5 && f.xp >= grow_at(f.lvl) { f.lvl += 1 }
+    if f.lvl != from { set_stats(mut f) }
+}

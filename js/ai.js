@@ -306,6 +306,6 @@
       if (c && c !== later) Sim.command(S, p.id, c);
     }
   }
-  root.AI = { text: players.toString(), next, drive, worth, SUITS, suits, STYLE, BENT, bentOf };
+  root.AI = { text: players.toString(), next, drive, worth, SUITS, HERO, suits, STYLE, BENT, bentOf };
   if (typeof module !== 'undefined') module.exports = root.AI;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

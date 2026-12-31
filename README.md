@@ -33,6 +33,7 @@ In a match:
 4. **Throw your flare** once a wave. Press **Flare** (or `F`), then a spot on your roof, to stun the robots there for 1.2 seconds. While a boss marks the ground, the button counts down with it: press it any time to stop the move, or in the gold moment to stagger the boss for 2.5 seconds, when every hit does 50% more. A team 300 or more lamp health behind gets two flares a wave.
 5. **Take a dare**, if you like, from wave 2 on. The robots on your own roof get 30% more health and 15% more damage, and more again for each dare you've won in a row. If none get past you, it pays oil on top of the wave's pay, and half as much again for each clean dare in a row, up to two and a half times. Robots that do get past you on a dare cost the lamp 1.5 times as much.
 6. **Press Overdrive** when you need it. Every robot your roof beats charges it, and beating three or more at once charges it faster. For 9 seconds your fighters attack 2.2 times as fast and nothing hurts them.
+7. **Call your champion** early, for 140 oil. It grows by fighting instead of by oil, and has one skill that you aim: press its button (or `Q`), then a spot on your roof, or pull from the button to the spot.
 
 ![Kiln Union fighters hold the front row against the Bailiff, the wave 5 boss](docs/battle.jpg)
 
@@ -40,7 +41,7 @@ Between waves, drag a fighter to another tile to move it for free, or onto anoth
 
 Earlier versions could also be played alone and offline. Those matches can't be continued. Their save stays in your browser, untouched, and the start page says so.
 
-Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you've selected, P or Space opens the help card, Esc backs out.
+Keys: 1 to 6 pick a fighter, arrows and Enter place it, U upgrades the one you've selected, Q calls your champion or aims its skill, F throws the flare, P or Space opens the help card, Esc backs out.
 
 ## Elements and upgrades
 
@@ -118,7 +119,16 @@ First lamp out loses. If both go out together, fewer sudden-death leaks wins, th
 | **Night Shift**, humans | Tram crews and medics nobody has paid in years | **Gunpowder and machines.** Pumps cost 20% less, and shots reach one tile farther. 8% less health. Double neighbor speed bonus, lost as neighbors fall. Siren Cranks attack and speed up nearby allies. Drills ignore plate. |
 | **The Overdue**, undead | The dead who still owed money, and quit | **They get up again.** Each fighter rises once per regular wave at 20% health, and costs 23% less. 28% less health, and nobody rises in sudden death. Quick matches pay them 10% more per wave. Nearby kills raise helpers; Nurses spend health to revive allies. |
 
-Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker.
+Each has its own six fighters: a guard, a blade, a gunner, a burster, a mender and a breaker. Each is also led by one champion:
+
+| Champion | Skill | At level 3 it becomes one of these |
+| --- | --- | --- |
+| **Bessemer**, Kiln Union | **Hammerfall:** jumps onto a crowd, stuns it and breaks off a boss's move | A second blow, or robots go for him while he takes 60% less |
+| **Cullet**, Vitrine | **Clean Line:** cuts everything on the line you draw, and each robot that falls brings it back sooner | The same cut on the way back, or robots below 30% health fall at once |
+| **Captain Fuse**, Night Shift | **Powder Drop:** a powder keg lands on the spot you pick, and hits stunned robots harder | A second keg, or ground that burns |
+| **Mister Arrears**, The Overdue | **Back to Work:** fallen robots get up and fight for you, and so do your own fallen fighters | They stay twice as long, or blow up when they go |
+
+A champion learns from every robot that falls on its roof, twice as much from those it beats itself, and levels up when the wave is over.
 
 ## The robots and their skills
 

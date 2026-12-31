@@ -1,0 +1,40 @@
+---
+import Guide from '../../Guide.astro';
+import { sim, info } from '../../game.mjs';
+const c = sim.CFG;
+const ids = Object.keys(sim.PEOPLES);
+const levels = Object.keys(c.LEVEL).map(Number);
+const price = Math.min(...ids.map(id => sim.cost('champ', id)));
+---
+<Guide title="Champions" description="Meet Lampblack’s four champions. See what each skill does, how to aim it, what it becomes at level three and how a champion grows by fighting.">
+  <p>Each people is led by one champion. You call yours between waves for {price} oil and place it like any other fighter. A roof has one.</p>
+  <div class="links">{ids.map(id => <a href={`#${id}`}>{sim.PEOPLES[id].units.champ}</a>)}</div>
+  <h2 id="aim">Use the skill yourself</h2>
+  <p>During a wave, press your champion’s button and then a spot on your roof. You can also pull from the button to the spot and let go. On a keyboard, press Q first. A ring or a line shows what the skill will reach. It is ready {sim.FIRST_WAIT} seconds into each wave, then the button counts down to the next time. Overdrive makes it count faster.</p>
+  <p>Nothing hurts Bessemer in the air or Cullet on her line. A champion that falls is back for the next wave, like your other fighters. Computer players aim their own.</p>
+  <h2 id="grow">Grows by fighting</h2>
+  <p>Oil can’t upgrade a champion. It learns from every machine that falls on its roof while it stands, and twice as much from those it beats itself. New levels arrive when the wave is over. At level three, choose what the skill becomes. The choice is free and stays for the match.</p>
+  <p>A champion starts out weaker than a fighter of its price and ends up stronger, so an early call pays. It can wear <a href="/guide/items/">items</a> too.</p>
+  {ids.map(id => {
+    const people = sim.PEOPLES[id];
+    const f = info.fighter('champ', id, 1);
+    const deed = info.deed(id, 1);
+    return <article id={id}>
+      <h2>{people.units.champ}</h2>
+      <p><strong>{people.name}</strong> · {sim.CHAMPS[id].shot ? 'Shoots from the back' : 'Fights up close'} · {people.kit.champ}</p>
+      <p><b>{deed.name}:</b> {deed.says}</p>
+      <dl>{[0,1].map(i => <><dt>{sim.PATHS[id].champ[i].name}</dt><dd>{sim.PATHS[id].champ[i].desc}</dd></>)}</dl>
+      <details>
+        <summary>All levels and reach</summary>
+        <p>Base reach: {f.reach}. Attacks every {f.every}. Detection: {f.aggro}.</p>
+        <table>
+          <thead><tr><th>Level</th><th>HP</th><th>Plate</th><th>Hit</th></tr></thead>
+          <tbody>{levels.map(i => {
+            const row = info.fighter('champ', id, i + 1);
+            return <tr><th scope="row">{i + 1}</th><td>{row.hp}</td><td>{row.plate}</td><td>{row.dmg}</td></tr>;
+          })}</tbody>
+        </table>
+      </details>
+    </article>;
+  })}
+</Guide>

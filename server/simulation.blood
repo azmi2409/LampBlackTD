@@ -34,8 +34,12 @@ priv fn job(kind: str) -> u64 {
     if kind == "burst" { return 3 }
     if kind == "mender" { return 4 }
     if kind == "breaker" { return 5 }
+    if kind == "champ" { return 6 }
     NONE
 }
+// A champion is somebody else in each people.
+priv fn job_def(kind: str, people: str) -> Def { if kind == "champ" { def("champ_$people") } else { def(kind) } }
+priv fn rank_of(kind: str, lvl: u64) -> f64 { if kind == "champ" { heroic(lvl - 1) } else { level(lvl) } }
 priv fn has_str(list: Vec<str>, value: str) -> bool {
     for item in list { if item == value { return true } }
     false
@@ -81,11 +85,14 @@ priv fn wave_element(s: Game, pid: u64, w: u64) -> str {
     if w == s.wave && s.players[pid].pick != "" { return s.players[pid].pick.clone() }
     s.offers[w][0].clone()
 }
-// In the order of fighter_types().
+// In the order of fighter_types(), and the champion.
 priv fn kit(kin: People) -> Vec<str> {
-    [kin.kit_guard.clone(), kin.kit_blade.clone(), kin.kit_gun.clone(), kin.kit_burst.clone(), kin.kit_mender.clone(), kin.kit_breaker.clone()]
+    [kin.kit_guard.clone(), kin.kit_blade.clone(), kin.kit_gun.clone(), kin.kit_burst.clone(), kin.kit_mender.clone(), kin.kit_breaker.clone(), kin.kit_champ.clone()]
 }
-priv fn cost(kind: str, people: str) -> f64 { js_round(def(kind).cost * or_one(who(people).cost)) }
+priv fn cost(kind: str, people: str) -> f64 {
+    if kind == "champ" { return job_def(kind, people).cost }
+    js_round(def(kind).cost * or_one(who(people).cost))
+}
 priv fn up_cost(f: Unit) -> f64 { js_round(cost(f.type, f.people) * upgrade_factor(f.lvl)) }
 priv fn raid_cost(kind: str, w: u64) -> f64 { js_round(def(kind).cost * (1.0 + (w - 1).to_f64() * 0.16) / 5.0) * 5.0 }
 priv fn mill_cost(p: Player) -> f64 { js_round((G_MILL_COST + G_MILL_STEP * p.mills.to_f64()) * or_one(who(p.people).mill)) }
@@ -255,7 +262,7 @@ priv fn adjacent(a: Unit, b: Unit) -> bool {
     a.lane == b.lane && std.f64.abs(a.c.to_f64() - b.c.to_f64()) + std.f64.abs(a.r0.to_f64() - b.r0.to_f64()) == 1.0
 }
 priv fn set_stats(mut f: Unit) {
-    let m = level(f.lvl)
+    let m = rank_of(f.type, f.lvl)
     let hp = if f.type == "guard" && f.kin.guardHp != 0.0 { f.kin.guardHp } else { or_one(f.kin.hp) }
     f.max = js_round(f.d.hp * m * hp)
     f.hp = f.max
@@ -279,6 +286,7 @@ priv fn rest(mut f: Unit) {
     f.cdT = 0.0; f.tid = 0; f.stun = 0.0; f.slow = 0.0; f.guard = 0.0; f.hits = 0; f.look = 0.0
     f.moving = false; f.rose = false; f.call = 0; f.callT = 0.0; f.sing = 0.0; f.dodged = 0; f.lit = 0.0
     f.relit = 0; f.arcs = 0; f.q = 0; f.pullT = 2.0; f.iceT = 2.5; f.pealT = 0.0
+    f.act = Act {}; f.brace = 0.0
 }
 priv fn create_game(seed: u64, waves: u64, kinds: Vec<str>, bots: Vec<bool>) -> Game {
     let s = Game { seed, waves, rng: seed & MASK32 }
@@ -429,6 +437,11 @@ priv fn command(mut s: Game, pid: u64, c: Action) {
         flare(mut s, pid, c.x.to_f64() / 10.0 - G_FLARE_edge, c.y.to_f64() / 10.0)
         return
     }
+    if c.k == "skill" {
+        if build || c.x == 999 || c.y == 999 { return }
+        cast(mut s, pid, c.x.to_f64() / 10.0 - G_FLARE_edge, c.y.to_f64() / 10.0)
+        return
+    }
     if c.k == "over" {
         if build || s.players[pid].charge < O_need.to_u64() { return }
         s.players[pid].charge = 0; s.players[pid].over = O_time
@@ -499,12 +512,14 @@ priv fn command(mut s: Game, pid: u64, c: Action) {
         let j = job(c.type)
         if j == NONE || c.c >= G_COLS.to_u64() || c.r >= G_ROWS.to_u64() { return }
         for u in s.units { if u.lane == pid && u.c == c.c && u.r0 == c.r { return } }
+        if c.type == "champ" && champion_of(s, pid) != NONE { return }
         let price = cost(c.type, s.players[pid].people)
+        let d = job_def(c.type, s.players[pid].people)
         if cash < price { return }
         s.players[pid].brass -= price
         let f = Unit { id: s.nextId, f: true, lane: pid, people: s.players[pid].people.clone(), type: c.type.clone(),
-            element: s.players[pid].jobs[j].clone(), c: c.c, r0: c.r, r: def(c.type).r, spent: price, born: s.wave, fresh: price,
-            d: def(c.type), kin: who(s.players[pid].people) }
+            element: s.players[pid].jobs[j].clone(), c: c.c, r0: c.r, r: d.r, spent: price, born: s.wave, fresh: price,
+            d: move d, kin: who(s.players[pid].people) }
         set_stats(mut f); rest(mut f)
         s.nextId += 1; s.units.push(move f); s.players[pid].stats.built += 1
     } else if c.k == "up" || c.k == "sell" || c.k == "path" {
@@ -520,6 +535,7 @@ priv fn command(mut s: Game, pid: u64, c: Action) {
             }
             let paths = special(s.units[i].people, s.units[i].type)
             let valid = c.path == 1 || c.path == 2
+            if c.k == "up" && s.units[i].type == "champ" { return } // it grows by fighting, not by oil
             if c.k == "path" {
                 if !paths || lvl < 3 || s.units[i].path != 0 || !valid { return }
             } else {

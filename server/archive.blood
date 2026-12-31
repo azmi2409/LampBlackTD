@@ -6,8 +6,8 @@ namespace lampblack
 priv struct Move { k: str, i: u64 = 0, type: str = "", c: i64 = -1, r: i64 = -1, at: Vec<i64> = [], path: u64 = 0, target: i64 = -1, element: str = "", item: str = "", x: i64 = -1, y: i64 = -1 }
 priv fn ranked_move(raw: str) -> str {
     let m = std.json.decode<Move>(raw) catch { std.json.Bad { .. } => return "" }
-    if m.k != "mill" && m.k != "ready" && m.k != "build" && m.k != "sell" && m.k != "up" && m.k != "path" && m.k != "buy" && m.k != "wear" && m.k != "strip" && m.k != "move" && m.k != "over" && m.k != "raid" && m.k != "boss" && m.k != "flare" && m.k != "dare" { return "" }
-    if m.type != "" && m.type != "guard" && m.type != "blade" && m.type != "gun" && m.type != "burst" && m.type != "breaker" && m.type != "mender" && m.type != "bat" && m.type != "rat" && m.type != "wrecker" && m.type != "hog" { return "" }
+    if m.k != "mill" && m.k != "ready" && m.k != "build" && m.k != "sell" && m.k != "up" && m.k != "path" && m.k != "buy" && m.k != "wear" && m.k != "strip" && m.k != "move" && m.k != "over" && m.k != "raid" && m.k != "boss" && m.k != "flare" && m.k != "skill" && m.k != "dare" { return "" }
+    if m.type != "" && m.type != "guard" && m.type != "blade" && m.type != "gun" && m.type != "burst" && m.type != "breaker" && m.type != "mender" && m.type != "champ" && m.type != "bat" && m.type != "rat" && m.type != "wrecker" && m.type != "hog" { return "" }
     if m.element != "" && m.element != "Fire" && m.element != "Leaf" && m.element != "Air" && m.element != "Rock" && m.element != "Thunder" && m.element != "Water" { return "" }
     if m.item != "" && !item_kinds().contains(m.item) && !fused_kinds().contains(m.item) { return "" }
     if m.at.len() > 2 { return "" }

@@ -47,6 +47,7 @@ priv fn twist_list(s: Game, turn: str, packs: Vec<Pack>, mut list: Vec<Spawn>) {
 // Before a wave: shadows step out beside whoever wears a mask.
 priv fn muster(mut s: Game, pid: u64) {
     s.players[pid].glow = 0.0
+    s.players[pid].wait = G_FIRST_WAIT
     let n = s.units.len()
     for i in 0..n {
         if !s.units[i].f || s.units[i].lane != pid || !s.units[i].gear.mask { continue }
@@ -145,12 +146,12 @@ priv fn end_battle(mut s: Game) {
         let got = js_round(income(s.players[i]) * s.players[i].boost)
         s.players[i].brass += got; s.players[i].stats.earned += got
     }
-    s.shots.clear(); s.ground.clear()
+    s.shots.clear(); s.ground.clear(); s.falls.clear(); s.graves.clear()
     let n = s.units.len()
     while n > 0 {
         n -= 1
         if !s.units[n].f || s.units[n].helper { let _ = try s.units.remove(n) }
-        else { rest(mut s.units[n]); s.units[n].dim = false }
+        else { rest(mut s.units[n]); s.units[n].dim = false; if s.units[n].type == "champ" { grow(mut s.units[n]) } }
     }
     if s.wave == s.waves {
         s.sudden = true
@@ -187,6 +188,7 @@ priv fn forecast(s: Game, pid: u64, how: Try) -> Guess {
     let seed = (s.seed ^ (s.tick * 31 + pid)) & MASK32
     let c = create_game(seed, s.waves, peoples(), [false, false, false, false])
     c.seed = seed ^ 0x80000000u64
+    c.auto = pid
     c.elements = s.elements.clone(); c.offers = s.offers.clone(); c.twists = s.twists.clone(); c.wave = s.wave
     for i in 0..2 { c.teams[i].core = 1e9; c.teams[i].max = 1e9 }
     c.players[pid].people = s.players[pid].people.clone()

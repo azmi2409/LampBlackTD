@@ -9,7 +9,7 @@ const waves = Object.keys(sim.WAVES).map(i => Number(i)+1);
   <h2>Wave order</h2>
   <p>Some machines have a <a href="#machines">skill</a> from the start. The others’ wake up one kind after another from wave six on. Machines grow tougher every wave, with a bigger step as bosses and shops hand out more items. Bosses mark the ground before they strike.</p>
   <h2 id="flare">Your flare</h2>
-  <p>You have one flare a wave. Press Flare, then a spot on your roof, to stun the machines there for {sim.CFG.FLARE.stun} seconds and open closed shells. While a boss marks the ground, press Flare to stop its move. Press it while the mark is gold, and the boss staggers for {sim.CFG.FLARE.stagger} seconds and takes {info.pct(sim.CFG.FLARE.more)} more damage. A team {sim.CFG.FLARE.behind} or more lamp health behind gets two a wave.</p>
+  <p>You have one flare a wave. Press Flare, then a spot on your roof, to stun the machines there for {sim.CFG.FLARE.stun} seconds and open closed shells. While a boss marks the ground, press Flare to stop its move. Press it while the mark is gold, and the boss staggers for {sim.CFG.FLARE.stagger} seconds and takes {info.pct(sim.CFG.FLARE.more)} more damage. A team {sim.CFG.FLARE.behind} or more lamp health behind gets two a wave. Your <a href="/guide/champions/">champion’s skill</a> works the same way, and comes back several times a wave.</p>
   <h2 id="twists">Twists</h2>
   <p>Wave three has a twist, and after that the first and third wave after each boss. The game names it before the wave starts. Everyone in the match gets the same ones, in an order that changes from match to match.</p>
   {Object.keys(sim.TWISTS).map(id => <p><b>{sim.TWISTS[id].name}:</b> {info.twist[id].says}</p>)}

@@ -136,7 +136,7 @@ priv fn print_player(mut out: str, p: Player) {
         p.stats.plunder, p.stats.earned, p.stats.items.to_f64()] { print_item(mut out, v) }
     out.push("]")
     print_key(mut out, "jobs"); out.push("[")
-    for j in p.jobs { print_sep(mut out, 91); print_words(mut out, j) }
+    for n in 0..fighter_types().len() { print_sep(mut out, 91); print_words(mut out, p.jobs[n]) }
     out.push("]")
     print_str(mut out, "pick", p.pick)
     print_int(mut out, "bossesLeft", p.bossesLeft)
@@ -147,6 +147,8 @@ priv fn print_player(mut out: str, p: Player) {
     print_float(mut out, "glow", p.glow)
     print_int(mut out, "charge", p.charge)
     print_float(mut out, "over", p.over)
+    print_float(mut out, "wait", p.wait)
+    print_int(mut out, "casts", p.casts)
     out.push("}")
 }
 
@@ -244,6 +246,19 @@ priv fn print_unit(mut out: str, u: Unit) {
     print_int(mut out, "q", u.q)
     print_int(mut out, "shade", u.shade)
     print_flag(mut out, "dim", u.dim)
+    print_float(mut out, "xp", u.xp)
+    print_float(mut out, "brace", u.brace)
+    print_float(mut out, "fuse", u.fuse)
+    print_str(mut out, "risen", u.risen)
+    print_key(mut out, "act"); out.push("[")
+    if u.act.k != "" {
+        print_quote(mut out, u.act.k)
+        for v in [u.act.fx, u.act.fy, u.act.x, u.act.y, u.act.left, u.act.time] { print_item(mut out, v) }
+        out.push(",[")
+        for id in u.act.hit { print_sep(mut out, 91); std.text.push_u64(mut out, id) }
+        out.push(if u.act.back { "],1" } else { "],0" })
+    }
+    out.push("]")
     out.push("}")
 }
 
@@ -335,6 +350,20 @@ priv fn canonical(s: Game) -> str {
         print_list(mut out, "element", g.element)
         print_float(mut out, "share", g.share)
         out.push("}")
+    }
+    out.push("]")
+    print_key(mut out, "falls"); out.push("[")
+    for q in s.falls {
+        print_sep(mut out, 91); out.push("["); std.text.push_u64(mut out, q.lane)
+        for v in [q.x, q.y, q.left, q.src.to_f64(), q.mult] { print_item(mut out, v) }
+        out.push("]")
+    }
+    out.push("]")
+    print_key(mut out, "graves"); out.push("[")
+    for g in s.graves {
+        print_sep(mut out, 91); out.push("["); std.text.push_u64(mut out, g.lane)
+        for v in [g.x, g.y, g.at] { print_item(mut out, v) }
+        out.push(","); print_quote(mut out, g.type); out.push("]")
     }
     out.push("]")
     print_key(mut out, "queue"); out.push("[")

@@ -34,7 +34,7 @@ test "print hash matches JS UTF-16 and base 36" {
     assert print_hash("{\"a\":-1,\"b\":[null,2.5]}") == "1x0zuug3ngn"
 }
 
-// One fighter, one robot and one of everything else, against the same match printed by Match.print in js/match.js.
+// A champion in the middle of its skill, one it raised, a robot and one of everything else, against the same match printed by Match.print in js/match.js.
 test "fingerprint names every deciding field in the browser's order" {
     let s = Game {
         seed: 4294967295, waves: 25, wave: 25, rng: 2147483648, robots: [4294967295],
@@ -43,19 +43,24 @@ test "fingerprint names every deciding field in the browser's order" {
         offers: [[], [], ["Leaf"]], loot: [[], [], ["inferno"]], twists: ["", "dark", ""],
         teams: [Team { core: 60.0, max: 100.0, leaks: 2, zap: -0.05, before: 1 }],
         players: [Player {
-            id: 0, team: 0, people: "due", ai: true, brass: 12.5, trade: 3.0, bag: ["keg"], shop: ["", "fang"], charge: 4,
+            id: 0, team: 0, people: "due", ai: true, brass: 12.5, trade: 3.0, bag: ["keg"], shop: ["", "fang"], charge: 4, wait: -1.5, casts: 3,
             jobs: [["Rock"], [], [], [], [], []], incoming: [Spawn { cost: 9.0, from: 2, type: "bat" }]
         }],
         units: [
             Unit { id: 4, f: false, lane: 0, type: "bat", element: ["Air"], from: 2, cost: 9.0, count: 1, run: 0.001, gold: 6.0, pace: 0.5,
                 burns: [Burn { dmg: 0.15, left: 1, next: 99 }] },
-            Unit { id: 6, f: true, lane: 0, type: "gun", people: "night", lvl: 3, born: 5, spent: 19.0, path: 1, element: ["Fire"],
-                items: ["inferno"], gear: gear_of(["inferno"]), mesh: -1 }
+            Unit { id: 6, f: true, lane: 0, type: "champ", people: "glass", lvl: 3, born: 5, spent: 19.0, path: 1, element: ["Fire"],
+                items: ["inferno"], gear: gear_of(["inferno"]), mesh: -1, xp: 4.25, brace: 0.5,
+                act: Act { k: "dash", fx: 1.0, fy: 2.0, x: 3.0, y: 4.5, left: 0.05, time: 0.28, hit: [4, 9], back: true } },
+            Unit { id: 7, f: true, lane: 0, type: "blade", people: "due", helper: true, life: 2.0, risen: "tick", fuse: 1.1,
+                act: Act { k: "shock", x: 1.0, y: 2.0, left: 0.8 } }
         ],
         shots: [Shot { id: 8, lane: 0, f: true, kind: "gun", x: 0.0, y: 0.0, px: 0.0, py: 0.0,
             tid: 4, tx: 0.0, ty: 0.0, dmg: 5.0, lvl: 3, src: 6, element: ["Fire"], sp: 15.0 }],
         queue: [Spawn { at: 2.5, type: "runner", mod: "half" }],
-        ground: [Ground { lane: 0, x: 0.0, y: 0.0, rad: 1.0, left: 1.0, dmg: 5.0, element: ["Fire"] }]
+        ground: [Ground { lane: 0, x: 0.0, y: 0.0, rad: 1.0, left: 1.0, dmg: 5.0, element: ["Fire"] }],
+        falls: [Fall { lane: 0, x: 1.5, y: 9.0, left: 0.9, src: 6, mult: 6.8 }],
+        graves: [Grave { lane: 0, x: -2.0, y: 3.25, at: 1.1, type: "tick" }, Grave { lane: 0, x: 0.0, y: 0.0, at: 1.2, type: "eye" }]
     }
-    assert fingerprint(s) == "ffestaqc49"
+    assert fingerprint(s) == "ak27lqogzv"
 }

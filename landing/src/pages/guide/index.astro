@@ -12,7 +12,7 @@ const c = sim.CFG;
   <h2 id="build">Your first wave</h2>
   <Clip scene="place" alt="A crew of four holds the roof against two machines." />
   <p>Pick <a href="/guide/fighters/">one of four peoples</a>. Spend your starting {c.START} oil on fighters. Choose a fighter and tap a free tile on your {c.COLS} by {c.ROWS} roof. A Guard draws machines away from a Gunner behind it. Leave room to add more shooters before the flyers on wave three.</p>
-  <p>You have {c.FIRST_BUILD} seconds to build at first, then {c.QUICK_BUILD} seconds in Quick or {c.BUILD} in Full. Press <b>Start wave</b> when ready. If everyone is ready, the countdown shortens. Your crew fights automatically.</p>
+  <p>You have {c.FIRST_BUILD} seconds to build at first, then {c.QUICK_BUILD} seconds in Quick or {c.BUILD} in Full. Press <b>Start wave</b> when ready. If everyone is ready, the countdown shortens. Your crew fights automatically, but you aim your champion’s skill.</p>
   <p>Side-by-side fighters attack {Math.round(c.MESH * 100)}% faster per neighbor. Diagonals don’t count. The Night Shift gets twice that bonus. Melee fighters hold their tiles until a threat comes close, slips past or hits a nearby ally. Ranged fighters move to answer shooters.</p>
   <h2 id="oil">Where to spend oil</h2>
   <Clip scene="spend" alt="An orc grows from level one to five and gains new armor." />
@@ -20,6 +20,8 @@ const c = sim.CFG;
   <p>Press <b>Start wave</b> early and you’re paid for the seconds you gave up, up to {Math.floor(c.FIRST_BUILD * c.EARLY)} oil before the first wave. Beat {sim.COMBO.from} or more machines with one blow, shot or blast and they pay extra, more for each one in it.</p>
   <p>Between waves, drag a fighter to another tile to move it for free. Onto another fighter, the two swap. Select a fighter to upgrade or sell. Selling refunds this build’s spending in full and {c.SELL * 100}% of earlier spending. At level three, special fighters choose a permanent path. Level five is the last upgrade.</p>
   <p>Send <a href="/guide/waves/#raiders">raiders</a> against a rival or save oil for your own roof. Buy an <a href="/guide/items/">item</a> for one of your fighters, or win one from the boss every fifth wave.</p>
+  <h2 id="champion">Your champion</h2>
+  <p>Call your people’s <a href="/guide/champions/">champion</a> early. It grows by fighting instead of by oil, and has one skill that you aim yourself: press its button, then a spot on your roof.</p>
   <h2 id="overdrive">Overdrive</h2>
   <p>Every machine your roof beats charges it, and beating several at once charges it faster. At {sim.OVER.need} the <b>Overdrive</b> button lights up. Press it during a wave: for {sim.OVER.time} seconds your fighters attack {sim.OVER.haste} times as fast, nothing hurts or stuns them, and each machine they beat pays {sim.OVER.oil} oil more.</p>
   <h2 id="sudden-death">If both lamps survive</h2>
@@ -32,6 +34,7 @@ const c = sim.CFG;
   <dl>
     <dt>Touch or mouse</dt><dd>Tap a unit to inspect it. Drag to look around. Pinch or use the mouse wheel to zoom.</dd>
     <dt>1 to 6, arrows and Enter</dt><dd>Choose a fighter, move the tile cursor and place or select a unit.</dd>
+    <dt>Q</dt><dd>Call or select your champion. During a wave, aim its skill.</dd>
     <dt>U</dt><dd>Upgrade the selected fighter or focus its path choices.</dd>
     <dt>P or Space</dt><dd>Open the help menu. Online matches keep running.</dd>
     <dt>Escape</dt><dd>Close the guide, cancel a selection or open the menu. Escape, Enter and Space also skip boss scenes.</dd>

@@ -51,7 +51,7 @@ test "ranked disagreement keeps the conflicting report and has no winner" {
 
 test "ranked and daily rooms pass on every kind of move, with a flare's spot" {
     for mode in ["ranked", "daily"] {
-        for k in ["mill", "ready", "build", "sell", "up", "path", "buy", "wear", "strip", "move", "raid", "boss", "flare", "dare", "over"] {
+        for k in ["mill", "ready", "build", "sell", "up", "path", "buy", "wear", "strip", "move", "raid", "boss", "flare", "skill", "dare", "over"] {
             let w = playing()
             w.rooms[0].mode = mode.clone()
             let before = w.rooms[0].lines.len()

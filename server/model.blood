@@ -5,7 +5,7 @@ priv const NONE: u64 = 999999999
 priv struct Action {
     k: str = "", type: str = "", id: u64 = 0, c: u64 = 99, r: u64 = 99,
     path: u64 = 0, target: u64 = 9, element: str = "", item: str = "",
-    x: u64 = 999, y: u64 = 999 // a flare's spot, in tenths
+    x: u64 = 999, y: u64 = 999 // where a flare or a champion's skill goes, in tenths
 }
 priv struct Guess { bossWon: bool = false, bite: f64 = 0.0, leaks: u64 = 0 }
 priv struct Mind {
@@ -30,7 +30,8 @@ priv struct Player {
     mills: u64 = 0, trade: f64 = 0.0, ready: bool = false, flares: u64 = 0, dare: bool = false, dares: u64 = 0, held: u64 = 0, incoming: Vec<Spawn> = [], stats: Totals = Totals {},
     jobs: Vec<Vec<str>> = [], bag: Vec<str> = [], shop: Vec<str> = [], pick: str = "", bossesLeft: u64 = 0,
     mind: Mind = Mind {}, waveCount: u64 = 0, purse: f64 = 0.0,
-    glow: f64 = 0.0, charge: u64 = 0, over: f64 = 0.0, tallying: bool = false, tally: u64 = 0
+    glow: f64 = 0.0, charge: u64 = 0, over: f64 = 0.0, tallying: bool = false, tally: u64 = 0,
+    wait: f64 = 0.0, casts: u64 = 0
 }
 priv struct Team {
     core: f64 = G_CORE, max: f64 = G_CORE, leaks: u64 = 0, zap: f64 = 0.0, before: u64 = 0
@@ -48,6 +49,13 @@ priv struct Gear {
     pack: bool = false, peal: bool = false, short: bool = false, cold: bool = false
 }
 priv struct Burn { left: u64, next: u64, dmg: f64, g: Gear = Gear {} } // g: whose fire it is
+// A champion in the middle of its skill. k: leap, dash, shock, or nothing.
+priv struct Act {
+    k: str = "", fx: f64 = 0.0, fy: f64 = 0.0, x: f64 = 0.0, y: f64 = 0.0, left: f64 = 0.0, time: f64 = 0.0,
+    hit: Vec<u64> = [], back: bool = false
+}
+priv struct Fall { lane: u64, x: f64, y: f64, left: f64, src: u64, mult: f64 }
+priv struct Grave { lane: u64, x: f64, y: f64, at: f64, type: str }
 priv struct Unit {
     id: u64, f: bool, lane: u64, type: str = "", people: str = "", element: Vec<str> = [],
     d: Def = Def {}, kin: People = People {}, skill: Path = Path {},
@@ -67,7 +75,8 @@ priv struct Unit {
     items: Vec<str> = [], gear: Gear = Gear {}, has_off: bool = false, off: Gear = Gear {},
     big: f64 = 0.0, toll: f64 = 0.0, gold: f64 = 0.0, worth: f64 = 1.0, pace: f64 = 1.0, bold: bool = false,
     ice: f64 = 0.0, jam: f64 = 0.0, pullT: f64 = 0.0, iceT: f64 = 0.0, pealT: f64 = 0.0, relit: u64 = 0, arcs: u64 = 0,
-    q: u64 = 0, shade: u64 = 0, dim: bool = false
+    q: u64 = 0, shade: u64 = 0, dim: bool = false,
+    xp: f64 = 0.0, brace: f64 = 0.0, fuse: f64 = 0.0, risen: str = "", act: Act = Act {}
 }
 priv struct Game {
     seed: u64, waves: u64, ground: Vec<Ground> = [], offers: Vec<Vec<str>> = [], elements: Vec<str> = [],
@@ -76,5 +85,6 @@ priv struct Game {
     phase: str = "build", wave: u64 = 1, clock: f64 = G_FIRST_BUILD, battleT: f64 = 0.0,
     nextId: u64 = 1, teams: Vec<Team> = [Team {}, Team {}], players: Vec<Player> = [],
     units: Vec<Unit> = [], shots: Vec<Shot> = [], queue: Vec<Spawn> = [], win: i64 = 9, by: str = "",
-    bolted: bool = false, started: u64 = 0
+    bolted: bool = false, started: u64 = 0,
+    falls: Vec<Fall> = [], graves: Vec<Grave> = [], auto: u64 = NONE // auto: a forecast uses this seat's skill by itself
 }

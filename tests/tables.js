@@ -24,10 +24,13 @@ for (const [prefix, values] of Object.entries({ G: Sim.CFG, E: Sim.FX, R: Sim.RE
   }
 }
 // These growth factors are private to the rules closure.
-for (const key of ['HP_GROW', 'DMG_GROW', 'LATE', 'GEAR', 'THINK']) {
+for (const key of ['HP_GROW', 'DMG_GROW', 'LATE', 'GEAR', 'THINK', 'RAID_XP', 'FIRST_WAIT']) {
   const [, value] = (Sim.text + AI.text).match(new RegExp(`\\b${key} = ([0-9.]+)`));
   out.push(`priv const G_${key}: f64 = ${literal(Number(value))}`);
 }
+// What each level multiplies for a champion, and the experience it takes to get there.
+for (const [fn, list] of [['heroic', Sim.HEROIC], ['grow_at', Sim.GROW]]) out.push(`priv fn ${fn}(lvl: u64) -> f64 { let values: [f64; ${list.length}] = [${list.map(literal).join(', ')}]; values[lvl] }`);
+out.push('// The job whose items suit this people\'s champion.', 'priv fn hero_job(people: str) -> str {', ...Object.entries(AI.HERO).map(([k, v]) => `    if people == "${k}" { return "${v}" }`), '    ""', '}');
 function table(name, signature, rows) {
   const fields = Object.assign({}, ...rows.map(([, data]) => data));
   out.push('', `priv struct ${name} {`);
@@ -46,7 +49,7 @@ for (const [name, values] of Object.entries({ fighter_types: Sim.FIGHTERS, peopl
   out.push(`priv fn ${name}() -> Vec<str> { ${literal(Array.isArray(values) ? values : Object.keys(values))} }`);
 }
 const rows = obj => Object.entries(obj).map(([k, v]) => [`kind == "${k}"`, flatten(v)]);
-table('Def', 'def(kind: str)', rows({ ...Sim.FIGHTERS, ...Sim.FOES, ...Sim.RAIDERS }));
+table('Def', 'def(kind: str)', rows({ ...Sim.FIGHTERS, ...Sim.FOES, ...Sim.RAIDERS, ...Object.fromEntries(Object.entries(Sim.CHAMPS).map(([k, v]) => [`champ_${k}`, v])) }));
 table('People', 'who(kind: str)', rows(Sim.PEOPLES));
 const paths = Object.entries(Sim.PATHS).flatMap(([p, types]) => Object.entries(types).map(([k, v]) => [`people == "${p}" && kind == "${k}"`, v]));
 table('Path', 'spec(people: str, kind: str, path: u64)', paths.flatMap(([cond, v]) => v.map((p, i) => [`${cond} && path == ${i + 1}`, flatten(p)])));

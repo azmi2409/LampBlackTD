@@ -155,7 +155,7 @@ priv fn replay_clean(s: Game, pid: u64, raw: std.json.DocNode) -> Action {
         "boss" => Action { k: "boss", element: replay_word(raw, "element") }
         "buy" => Action { k: "buy", item: replay_word(raw, "item") }
         "raid" => Action { k: "raid", type: replay_word(raw, "type"), target: replay_num(raw, "target", 3, 9) }
-        "flare" => Action { k: "flare", x: replay_num(raw, "x", 90, 999), y: replay_num(raw, "y", 210, 999) }
+        "flare" | "skill" => Action { k: move k, x: replay_num(raw, "x", 90, 999), y: replay_num(raw, "y", 210, 999) }
         "mill" | "ready" | "dare" | "over" => Action { k: move k }
         _ => Action { k: "nothing" }
     }

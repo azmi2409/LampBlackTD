@@ -62,13 +62,17 @@ function plan(S, pid, style, weak, rnd) {
     if (rnd() < 0.3) { const f = any(units); out.push({ k: 'move', at: [f.c, f.r0], c: Math.floor(rnd() * Sim.CFG.COLS), r: 1 + Math.floor(rnd() * 5) }); }
     if (rnd() < 0.1) { const f = any(units); out.push({ k: 'sell', at: [f.c, f.r0] }); }
   }
+  // A champion joins most armies, sometimes late. It learns by itself and only its path is a choice.
+  const lead = units.find(f => f.type === 'champ');
+  if (!lead && S.wave >= 2 && style % 5 && rnd() < 0.6) build('champ', Sim.CHAMPS[p.people].role === 'back' ? back : front);
+  if (lead && lead.lvl >= 3 && !lead.path) out.push({ k: 'path', at: [lead.c, lead.r0], path: 1 + (style + S.wave & 1) });
   if (!S.sudden && S.wave <= S.waves - 5 && p.mills < Math.min(Sim.millMax(S), S.wave)) buy(Sim.millCost(p), { k: 'mill' });
   if (style % 4 === 0 && S.wave >= 3 && S.wave % 3 === 0) {
     const type = raiders[Math.floor(rnd() * raiders.length)];
     buy(Sim.raidCost(type, S.wave), { k: 'raid', type, target: (pid ^ 2) ^ (style & 1) });
   }
   const limit = S.wave <= 4 ? 2 : 3;
-  const upgrades = units.filter(f => f.lvl < Sim.CFG.LEVEL.length && (f.type !== 'guard' || f.lvl < 3 || S.wave > 8));
+  const upgrades = units.filter(f => f.type !== 'champ' && f.lvl < Sim.CFG.LEVEL.length && (f.type !== 'guard' || f.lvl < 3 || S.wave > 8));
   upgrades.sort((a, b) => (b.type === main) - (a.type === main) || a.lvl - b.lvl);
   for (const f of upgrades.slice(0, limit)) {
     const special = Sim.PATHS[p.people][f.type];
@@ -179,6 +183,12 @@ function record(i) {
       for (const [p, seat] of seats.entries()) {
         if (!seat.on || S.players[p].ai) continue;
         if (S.players[p].charge >= Sim.OVER.need && rnd() < 0.02) { move(p, 'cmd', { k: 'over' }); have.add('over'); }
+        // Skills: at the best spot, anywhere at all, or before it is ready.
+        if (Sim.championOf(S, p) && rnd() < (S.players[p].wait <= 0 ? 0.05 : 0.001)) {
+          const a = Sim.aim(S, p), good = a.score > 0 && rnd() < 0.8;
+          const x = good ? Math.max(0, Math.min(90, Math.round((a.x + Sim.CFG.FLARE.edge) * 10))) : Math.floor(rnd() * 100), y = good ? Math.max(0, Math.min(210, Math.round(a.y * 10))) : Math.floor(rnd() * 220);
+          move(p, 'cmd', { k: 'skill', x, y }); have.add('skill');
+        }
         const boss = S.units.find(u => !u.f && !u.dead && u.lane === p && u.wind > 0);
         if (boss ? S.players[p].flares > 0 && rnd() < 0.06 : rnd() < 0.002) {
           const x = boss ? Math.round((boss.x + Sim.CFG.FLARE.edge) * 10) : Math.floor(rnd() * 100), y = boss ? Math.round(boss.y * 10) : 60 + Math.floor(rnd() * 160);
@@ -219,6 +229,8 @@ function record(i) {
   if (S.players.some(p => p.stats.raids)) have.add('raid');
   if (S.players.some(p => p.stats.items)) have.add('item');
   for (const f of S.units) for (const k of f.items || []) have.add(k);
+  for (const f of S.units) if (f.type === 'champ') { have.add(`champ-${f.people}-${f.path || 0}`); if (f.lvl === 5) have.add('champ-5'); }
+  if (S.players.some(p => p.casts > 5)) have.add('casts');
   for (let w = 1; w <= S.wave; w++) if (S.twists[w]) have.add(S.twists[w]);
   if (final?.win === -1) have.add('draw');
   return { id, text, answer, have };
@@ -270,7 +282,7 @@ async function recordCorpus(dir, count) {
   })));
   const totals = {};
   for (const batch of batches) for (const [key, n] of Object.entries(batch)) totals[key] = (totals[key] || 0) + n;
-  if (count >= 2000) for (const key of [...peoples, 'full', 'quick', 'sudden', 'draw', 'raid', 'item', 'dare', 'flare', 'over', ...Object.keys(Sim.ITEMS), ...Object.keys(Sim.FUSED), ...Object.keys(Sim.TWISTS), 'path1', 'path2', 'bot', 'dropout', 'back', 'reload', 'solo', 'daily', 'partial', 'truncated']) {
+  if (count >= 2000) for (const key of [...peoples, 'full', 'quick', 'sudden', 'draw', 'raid', 'item', 'dare', 'flare', 'over', ...Object.keys(Sim.ITEMS), ...Object.keys(Sim.FUSED), ...Object.keys(Sim.TWISTS), 'path1', 'path2', 'skill', 'casts', 'champ-5', ...peoples.flatMap(p => [1, 2].map(n => `champ-${p}-${n}`)), 'bot', 'dropout', 'back', 'reload', 'solo', 'daily', 'partial', 'truncated']) {
     assert(totals[key] > 0, `missing matrix coverage: ${key}`);
   }
   console.log(`Recorded ${count} games: ${JSON.stringify(totals)}`);

@@ -28,11 +28,11 @@ for (const [path, html] of pages) {
     if (hash) assert(pages.get(pathname).includes(`id="${hash.slice(1)}"`), `${path} links to missing target ${href}`);
   }
 }
-const fighters = pages.get('/guide/fighters/');
+const fighters = pages.get('/guide/fighters/'), champions = pages.get('/guide/champions/');
 for (const [id, people] of Object.entries(sim.PEOPLES)) {
   for (const [job, name] of Object.entries(people.units)) {
     assert(pages.get('/').includes(name), `Missing from roster: ${name}`);
-    const article = fighters.split(`<article id="${id}-${job}"`)[1].split('</article>')[0];
+    const article = (job === 'champ' ? champions.split(`<article id="${id}"`) : fighters.split(`<article id="${id}-${job}"`))[1].split('</article>')[0];
     assert(article.includes(name));
     assert.equal(article.match(/<th scope="row">/g).length, sim.CFG.LEVEL.length);
     for (const path of sim.PATHS[id]?.[job] ?? []) assert(article.includes(path.name));

@@ -16,6 +16,7 @@ priv fn nearest(s: Game, i: u64, radius: f64, skip: u64, lane: Vec<u64>) -> u64 
         if dist > radius { continue }
         if !u.f && t.type == "guard" { dist -= t.d.lure }
         if !u.f && t.gear.bell { dist -= I_bell_lure }
+        if !u.f && t.brace > 0.0 { dist -= 6.0 }
         if dist < bd { bd = dist; best = j }
     }
     best
@@ -98,7 +99,7 @@ priv fn advance_ground(mut s: Game, lanes: [Vec<u64>; 4]) {
             if !o.f && !o.dead && o.run == 0.0 && !o.d.fly && away(o.x - g.x, o.y - g.y) <= g.rad + o.r {
                 if g.share != 0.0 { let part = g.share * G_DT; embers(mut s, i, part) } else {
                     let dmg = g.dmg * G_DT * matchup(g.element, o.element)
-                    tick_damage(mut s, i, dmg, Gear {})
+                    tick_damage(mut s, i, dmg, Gear {}, false)
                 }
             }
         }
@@ -185,8 +186,14 @@ priv fn advance_unit(mut s: Game, i: u64, lane: Vec<u64>, by_id: Map<u64, u64>, 
         if night || s.units[i].dim { s.units[i].dim = night && s.players[id].glow <= 0.0 }
         if s.units[i].helper {
             s.units[i].life -= G_DT
-            if s.units[i].life < 1e-9 { s.units[i].dead = true; return }
+            if s.units[i].life < 1e-9 {
+                s.units[i].dead = true
+                if s.units[i].fuse != 0.0 { pop(mut s, i) }
+                return
+            }
         }
+        if s.units[i].brace > 0.0 { s.units[i].brace -= G_DT }
+        if s.units[i].act.k != "" && perform(mut s, i) { return }
         if s.units[i].hp < s.units[i].max && !s.units[i].element.is_empty() {
             let u = s.units[i]
             s.units[i].hp = std.num.min(u.max, u.hp + u.max * E_Leaf_regen * power(u, "Leaf") * G_DT)
@@ -202,7 +209,7 @@ priv fn advance_unit(mut s: Game, i: u64, lane: Vec<u64>, by_id: Map<u64, u64>, 
             if s.units[i].burns[j].next > s.tick { continue }
             let dmg = s.units[i].burns[j].dmg
             let g = s.units[i].burns[j].g
-            tick_damage(mut s, i, dmg, g)
+            tick_damage(mut s, i, dmg, g, false)
             if s.units[i].dead { return }
             s.units[i].burns[j].next += (1.0 / G_DT).to_u64()
             s.units[i].burns[j].left -= 1
@@ -399,7 +406,7 @@ priv fn zap_cores(mut s: Game) {
         if best == NONE { continue }
         s.teams[ti].zap = 0.55
         s.units[best].hp -= 34.0 * hp_scale(s.wave)
-        if s.units[best].hp <= 0.0 { kill(mut s, best, false, Gear {}) }
+        if s.units[best].hp <= 0.0 { kill(mut s, best, false, Gear {}, false) }
     }
 }
 
@@ -448,7 +455,14 @@ priv fn step_game(mut s: Game) {
     let night = dark(s)
     for p in 0..4 {
         if s.players[p].glow > 0.0 { s.players[p].glow -= G_DT }
+        s.players[p].wait = std.num.max(-30.0, s.players[p].wait - G_DT * (if s.players[p].over > 0.0 { O_haste } else { 1.0 }))
         if s.players[p].over > 0.0 { s.players[p].over -= G_DT }
+    }
+    if !s.falls.is_empty() { advance_falls(mut s) }
+    if s.auto != NONE && s.tick % 6 == 0 && s.players[s.auto].wait <= 0.0 {
+        let pid = s.auto
+        let a = skill_aim(s, pid)
+        if worth_it(s, pid, a, 6.0) { cast(mut s, pid, a.x, a.y) }
     }
     let i = 0u64
     while i < s.units.len() {

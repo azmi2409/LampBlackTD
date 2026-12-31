@@ -26,10 +26,10 @@ priv fn light(mut s: Game, i: u64, dmg: f64, g: Gear) {
 }
 priv fn embers(mut s: Game, i: u64, part: f64) {
     let n = s.units[i].max * part * (if heavy(s.units[i]) { 0.15 } else { 1.0 })
-    tick_damage(mut s, i, n, Gear {})
+    tick_damage(mut s, i, n, Gear {}, false)
 }
 // Everything that blows up goes through here. An explosion can set off the next one.
-priv fn explode(mut s: Game, lane: u64, g: Gear, x: f64, y: f64, rad: f64, n: f64) {
+priv fn explode(mut s: Game, lane: u64, g: Gear, x: f64, y: f64, rad: f64, n: f64, hero: bool) {
     let opened = burst_open(mut s, lane)
     let i = 0u64
     while i < s.units.len() {
@@ -40,7 +40,7 @@ priv fn explode(mut s: Game, lane: u64, g: Gear, x: f64, y: f64, rad: f64, n: f6
             let fire = s.units[j].max * U_inferno_burn / (if heavy(s.units[j]) { 5.0 } else { 1.0 })
             light(mut s, j, fire, g)
         }
-        tick_damage(mut s, j, n, g)
+        tick_damage(mut s, j, n, g, hero)
     }
     burst_close(mut s, lane, opened)
 }
@@ -89,7 +89,8 @@ priv fn use_gear(mut s: Game, i: u64, lane: Vec<u64>) {
                     if !big { s.units[j].stun = std.num.max(s.units[j].stun, U_cold_freeze); s.units[j].ice = U_cold_freeze }
                     let n = s.units[j].max * U_cold_share / (if big { 4.0 } else { 1.0 })
                     let own = s.units[i].gear
-                    tick_damage(mut s, j, n, own)
+                    let hero = leads(s.units[i])
+                    tick_damage(mut s, j, n, own, hero)
                 }
                 burst_close(mut s, id, opened)
             }
@@ -114,7 +115,8 @@ priv fn use_gear(mut s: Game, i: u64, lane: Vec<u64>) {
             s.units[j].stun = std.num.max(s.units[j].stun, U_sink_stun)
             let n = s.units[j].max * U_sink_share
             let own = s.units[i].gear
-            tick_damage(mut s, j, n, own)
+            let hero = leads(s.units[i])
+            tick_damage(mut s, j, n, own, hero)
         }
         burst_close(mut s, id, opened)
         return
@@ -192,9 +194,9 @@ priv fn steam(mut s: Game, i: u64) {
     for j in 0..s.units.len() {
         let o = s.units[j]
         if j == i || o.id == 0 || o.f || o.dead || o.run != 0.0 || o.lane != lane || away(o.x - x, o.y - y) > R_steam_rad { continue }
-        tick_damage(mut s, j, left * R_steam_near, Gear {})
+        tick_damage(mut s, j, left * R_steam_near, Gear {}, false)
     }
-    tick_damage(mut s, i, left, Gear {})
+    tick_damage(mut s, i, left, Gear {}, false)
 }
 // Air passes the newest burn on to the nearest robot that isn't burning.
 priv fn fan(mut s: Game, i: u64) {
@@ -227,14 +229,14 @@ priv fn huddled(s: Game, i: u64) -> bool {
     false
 }
 priv fn hits_wide(by: str) -> bool {
-    by == "ring" || by == "slam" || by == "steam" || by == "blast" || by == "beam" || by == "jump" || by == "reflect"
+    by == "dash" || by == "ring" || by == "slam" || by == "steam" || by == "blast" || by == "beam" || by == "jump" || by == "reflect"
 }
 priv fn is_shot(by: str) -> bool { by == "gun" || by == "glow" || by == "ring" || by == "beam" }
 
 priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
     if s.units[i].dead { return }
     let fighter = s.units[i].f
-    if fighter && s.players[s.units[i].lane].over > 0.0 { return }
+    if fighter && (s.players[s.units[i].lane].over > 0.0 || (s.units[i].act.k != "" && s.units[i].act.k != "shock")) { return }
     let attacker_fighter = s.units[src].f
     let guard = fighter && s.units[i].type == "guard"
     let pierce = attacker_fighter && s.units[src].type == "breaker" && s.units[src].kin.pierce
@@ -248,6 +250,7 @@ priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
     }
     d *= matchup(s.units[src].element, s.units[i].element)
     if fighter && s.units[i].gear.bell { d *= 1.0 - I_bell_cut }
+    if s.units[i].brace > 0.0 { d *= 1.0 - s.units[i].skill.cut }
     if fighter {
         let dodge = s.units[i].kin.dodge
         if dodge != 0.0 {
@@ -317,7 +320,8 @@ priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
                 let x = s.units[i].x
                 let y = s.units[i].y
                 let n = s.units[i].max * U_short_mult
-                explode(mut s, lane, g, x, y, U_short_rad, n)
+                let hero = leads(s.units[i])
+                explode(mut s, lane, g, x, y, U_short_rad, n, hero)
             }
         }
     }
@@ -353,7 +357,7 @@ priv fn hurt(mut s: Game, i: u64, dmg: f64, src: u64, by: str) {
             area(mut s, i, x, y, rad, steam, true, "steam", false, NONE)
         }
     }
-    if s.units[i].hp <= 0.0 && !s.units[i].dead { let g = s.units[src].gear; kill(mut s, i, attacker_fighter, g) }
+    if s.units[i].hp <= 0.0 && !s.units[i].dead { let g = s.units[src].gear; let hero = leads(s.units[src]); kill(mut s, i, attacker_fighter, g, hero) }
 }
 
 priv fn area(mut s: Game, src: u64, x: f64, y: f64, rad: f64, dmg: f64, ground: bool, by: str, slow: bool, primary: u64) {
@@ -389,7 +393,7 @@ priv fn raise_helper(mut s: Game, i: u64, rad: f64, time: f64, cap: f64, strengt
     for j in 0..s.units.len() {
         let f = s.units[j]
         if !f.f || f.dead || f.lane != lane { continue }
-        if f.helper { count += 1 }
+        if f.helper && f.risen == "" { count += 1 }
         if f.type == "burst" && away(f.x - x, f.y - y) <= rad { bell = j }
     }
     if bell == NONE { return }
@@ -408,7 +412,8 @@ priv fn raise_helper(mut s: Game, i: u64, rad: f64, time: f64, cap: f64, strengt
     s.units.push(move h)
 }
 
-priv fn kill(mut s: Game, i: u64, credit: bool, g: Gear) {
+// hero: the lane's champion did it, or one it raised.
+priv fn kill(mut s: Game, i: u64, credit: bool, g: Gear, hero: bool) {
     let fighter = s.units[i].f
     let rise = s.units[i].kin.rise
     if !s.sudden && fighter && !s.units[i].helper && !s.units[i].rose && rise != 0.0 {
@@ -420,6 +425,7 @@ priv fn kill(mut s: Game, i: u64, credit: bool, g: Gear) {
     }
     s.units[i].dead = true
     s.units[i].hp = 0.0
+    if s.units[i].fuse != 0.0 { pop(mut s, i) }
     let lane = s.units[i].lane
     let x = s.units[i].x
     let y = s.units[i].y
@@ -439,17 +445,23 @@ priv fn kill(mut s: Game, i: u64, credit: bool, g: Gear) {
         let own = s.units[i].gear
         if own.phoenix { s.ground.push(Ground { lane, x, y, rad: U_phoenix_rad, left: U_phoenix_time, dmg: 0.0, element: [], share: U_phoenix_share }) }
         let n = s.units[i].max * I_wick_mult
-        explode(mut s, lane, own, x, y, I_wick_rad, n)
+        let hero = leads(s.units[i])
+        explode(mut s, lane, own, x, y, I_wick_rad, n, hero)
         return
     }
     if fighter || !credit { return }
+    learn(mut s, i, hero)
+    if s.players[lane].people == "due" && s.units[i].run == 0.0 {
+        s.graves.push(Grave { lane, x, y, at: s.battleT, type: s.units[i].type.clone() })
+        if s.graves.len() > 80 { let _ = try s.graves.remove(0) }
+    }
     s.players[lane].stats.kills += 1
     if s.players[lane].tallying { s.players[lane].tally += 1 }
     if s.players[lane].over > 0.0 { s.players[lane].brass += O_oil; s.players[lane].stats.earned += O_oil }
     else if s.players[lane].charge < O_need.to_u64() { s.players[lane].charge += 1 }
     if g.keg && s.units[i].run == 0.0 {
         let n = std.num.min(s.units[i].max, hp_scale(s.wave) * 420.0) * (if g.inferno { U_inferno_share } else { I_keg_share })
-        explode(mut s, lane, g, x, y, if g.inferno { U_inferno_rad } else { I_keg_rad }, n)
+        explode(mut s, lane, g, x, y, if g.inferno { U_inferno_rad } else { I_keg_rad }, n, false)
     }
     let gold = s.units[i].gold
     if gold != 0.0 {
@@ -514,7 +526,7 @@ priv fn strike(mut s: Game, i: u64, t: u64) {
     let blast = s.units[i].d.blast
     if blast != 0.0 {
         area(mut s, i, x, y, blast, dmg, false, "blast", false, NONE)
-        kill(mut s, i, false, Gear {})
+        kill(mut s, i, false, Gear {}, false)
         return
     }
     let giant = !fighter && s.units[i].big != 0.0
@@ -726,10 +738,10 @@ priv fn jam(mut s: Game, i: u64, lane: Vec<u64>) {
     }
 }
 
-priv fn tick_damage(mut s: Game, i: u64, dmg: f64, g: Gear) {
+priv fn tick_damage(mut s: Game, i: u64, dmg: f64, g: Gear, hero: bool) {
     if s.units[i].dead { return }
     s.units[i].hp -= dmg
-    if s.units[i].hp <= 0.0 { kill(mut s, i, true, g) }
+    if s.units[i].hp <= 0.0 { kill(mut s, i, true, g, hero) }
 }
 
 test "thunder jump raises its helper before the original hit raises one" {

@@ -5,7 +5,7 @@ const ids = Object.keys(sim.PEOPLES);
 const levels = Object.keys(sim.CFG.LEVEL).map(Number);
 ---
 <Guide title="Fighters and paths" description="Compare all 24 Lampblack fighters, prices, stats at each level, skills, elements and both upgrade paths for every special fighter.">
-  <p>Each people has six jobs. An <a href="/guide/items/">item</a> works for the fighter who wears it. A level-three path affects only the fighter you upgrade. Pick once, at no extra cost. A cyan diamond marks the first path and amber pennants mark the second.</p>
+  <p>Each people has six jobs, and a <a href="/guide/champions/">champion</a> with a page of its own. An <a href="/guide/items/">item</a> works for the fighter who wears it. A level-three path affects only the fighter you upgrade. Pick once, at no extra cost. A cyan diamond marks the first path and amber pennants mark the second.</p>
   <div class="links">{ids.map(id => <a href={`#${id}`}>{sim.PEOPLES[id].name}</a>)}</div>
   <p>{info.plateSays} Stats below exclude temporary buffs, neighbors and items. The upgrade price buys one level, not the whole fighter.</p>
   {ids.map(id => {
@@ -17,7 +17,7 @@ const levels = Object.keys(sim.CFG.LEVEL).map(Number);
       <p>{info.edge(id)}</p>
       {id === 'glass' && <p>Pane Bearers are the exception: {info.pct(people.guardHp)} of standard Guard health.</p>}
       {id === 'night' && <p>Overlapping Siren Cranks use the strongest speed bonus.</p>}
-      {Object.keys(people.units).map(type => {
+      {Object.keys(sim.FIGHTERS).map(type => {
         const f = info.fighter(type, id, 1);
         const special = sim.PATHS[id]?.[type];
         const support = f.shield;
