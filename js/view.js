@@ -178,6 +178,8 @@
         case 'crit': this.spark(at(e.x, e.y, 0.7), '#ff7a9a', 8, 3, 0.15); break;
         case 'blast': this.wave(at(e.x, e.y), '#ff9a3c', 2.5, 0.45); this.spark(at(e.x, e.y), '#ff9a3c', 22, 4, 0.26, 4); this.shake = Math.max(this.shake, 0.18); break;
         case 'heal': { const a = L.get(e.id), b = L.get(e.to); if (a && b && a.p && b.p) { this.beams.push({ a: a.p.clone().setY(a.p.y + 0.8), b: b.p.clone().setY(b.p.y + 0.6), t: 0.2, dur: 0.2, w: 0.45 }); this.spark({ x: b.p.x, y: b.p.y + 0.5, z: b.p.z }, '#b8f5a0', 4, 0.8, 0.13, 2.6); a.atk = 0.6; } break; }
+        case 'mend': { const a = L.get(e.id), l = L.get(e.to); if (a) a.atk = 1; if (l && l.p) { const p = { x: l.p.x, y: l.p.y + 0.6, z: l.p.z }; if (this.beams.length < 24) this.beams.push({ a: at(e.x, e.y, 1.3), b: l.p.clone().setY(l.p.y + 0.6), t: 0.45, dur: 0.45, w: 1.2, c: new T.Color('#8fe4ff') }); this.spark(p, '#8fe4ff', 12, 2.2, 0.15, 3.4); this.wave({ x: p.x, y: 0.16, z: p.z }, '#8fe4ff', 0.9, 0.4); } break; }
+        case 'jam': { const p = at(e.x, e.y, 0.9); this.spark(p, '#b58cff', 10, 2.6, 0.13, 3); this.wave(at(e.x, e.y, 0.16), '#b58cff', 0.9, 0.35); break; }
         case 'zap': { const l = L.get(e.id), c = W.corePos(e.team); if (l && l.p) { c.y = 3; this.beams.push({ a: c, b: l.p.clone().setY(l.p.y + 0.4), t: 0.22, dur: 0.22, w: 1.5 }); this.spark({ x: l.p.x, y: l.p.y + 0.4, z: l.p.z }, '#ffe2a0', 6, 2.4, 0.16); } break; }
         case 'bite': { const c = W.corePos(e.team); c.y = 1.4; this.spark(c, '#ff6a4a', 16, 3.6, 0.24, 4.5); this.wave(c, '#ff8a6a', 4.4, 0.6); if (e.team === 0) this.shake = Math.max(this.shake, 0.14); this.coreHit = this.coreHit || [0, 0]; this.coreHit[e.team] = 1; break; }
         case 'shift': { this.wave(at(e.x, e.y, 0.3), '#f1e7d2', 1.1, 0.3); const l = L.get(e.id), o = L.get(e.swap); if (l) l.pop = 0.4; if (o) o.pop = 0.4; break; }
@@ -221,6 +223,7 @@
 
     // What it wears shows on the fighter itself: flames, sparks, frost, a shadow's haze.
     wears(u, l, dt) {
+      if (u.off) { if (Math.random() < dt * 8) this.spark({ x: l.p.x, y: l.p.y + 0.9 * l.s, z: l.p.z }, '#b58cff', 1, 1.4, 0.13, 2); return; } // its items are switched off
       const g = u.gear, near = (c, n, sp, s, up) => { const a = Math.random() * 6.283; this.spark({ x: l.p.x + Math.cos(a) * 0.3 * l.s, y: l.p.y + (0.3 + Math.random() * 0.7) * l.s, z: l.p.z + Math.sin(a) * 0.3 * l.s }, c, n, sp, s, up); }, now = r => Math.random() < dt * r;
       if (g.ember && now(7)) near(Math.random() < 0.6 ? '#ff7a2c' : '#ffc04a', 1, 0.4, 0.2, 2.4);
       if (g.coil && now(5)) near('#dcc0ff', 2, 1.8, 0.1, 1.5);
@@ -272,6 +275,7 @@
         const pop = l.pop < 1 ? 1 + Math.sin(l.pop * Math.PI) * 0.22 - (1 - l.pop) * 0.5 : 1;
         l.s = (u.f ? SIZE[u.lvl - 1] : 1.14) * pop * (u.helper && !u.shade ? 0.65 : 1) * (u.f ? u.big || 1 : u.size || 1); l.lv = u.f ? u.lvl : B.has(name) ? l.clock || 0 : 3; l.tint = u.f ? TRIM[u.lvl - 1] : u.from >= 0 ? TEAM[u.from >> 1] : TRIM[0]; if (u.gold) l.flash = Math.max(l.flash, 0.3 + Math.sin(t * 6 + u.id) * 0.2); if (u.shade) l.flash = Math.max(l.flash, 0.42); if (u.f && battle && S.players[u.lane].over > 0) { l.flash = Math.max(l.flash, 0.35 + Math.sin(t * 14 + u.id) * 0.2); if (dt && Math.random() < dt * 7) this.spark({ x: l.p.x, y: l.p.y + 0.4, z: l.p.z }, '#ffd27a', 2, 0.9, 0.2, 4); }
         if (u.f && u.gear && dt && !u.helper) this.wears(u, l, dt);
+        if (!u.f && d.jam && battle && this.t - (l.cold || 0) > 1.1) { l.cold = this.t; this.wave({ x: v.x, y: 0.16, z: v.z }, '#b58cff', d.jam.rad, 0.95); }
         l.p.set(v.x, v.y + 0.08 - 0.075 * l.wade + lift + (lift ? Math.sin(bot ? l.clock * 1.6 : l.ph * 0.6) * 0.08 : bot ? 0 : Math.abs(Math.sin(l.ph)) * 0.07 * l.walk), v.z);
         l.name = name; add(name, l.p, l.yaw + (u.stun > 0 ? Math.sin(t * 40) * 0.08 : 0), l.s, [still ? l.ph : l.ph0 || l.ph, l.walk, Math.sin(l.atk * Math.PI), Math.min(1, l.flash)], l.tint, l.lv, l.clock);
         if (u.shield > 0 && shields < 420) { const r = Math.max(d.r * 1.5, 0.55) * l.s; m4.makeScale(r, l.s, r).setPosition(v.x, l.p.y + l.s * 0.65, v.z); this.shields.setMatrixAt(shields++, m4); }
@@ -335,7 +339,7 @@
       if (this.aggro.visible) { W.toWorld(0, S_.cellX(an.c), S_.cellY(an.r), v); this.aggro.position.set(v.x, 0.145, v.z); this.aggro.scale.setScalar(S_.aggroOf(S_.FIGHTERS[an.type], true)); }
 
       const sets = { gun: [this.corks, 0], glow: [this.orbs, 0], ring: [this.notes, 0], spool: [this.spools, 0], crate: [this.crates, 0] };
-      for (const s of reel ? [] : S.shots) { const o = sets[s.kind]; if (!o || o[1] >= 60) continue; W.toWorld(s.lane, s.px + (s.x - s.px) * alpha, s.py + (s.y - s.py) * alpha, v); q.setFromAxisAngle(up, Math.atan2(s.tx - s.x, s.ty - s.y) + (s.lane > 1 ? Math.PI : 0)); v.y = 0.85; m4.compose(v, q, sc.setScalar(1 + (s.lvl - 1) * 0.25)); o[0].setMatrixAt(o[1]++, m4); }
+      for (const s of reel ? [] : S.shots) { const o = sets[s.kind]; if (!o || o[1] >= 60) continue; W.toWorld(s.lane, s.px + (s.x - s.px) * alpha, s.py + (s.y - s.py) * alpha, v); q.setFromAxisAngle(up, Math.atan2(s.tx - s.x, s.ty - s.y) + (s.lane > 1 ? Math.PI : 0)); v.y = 0.85; if (s.rad) { const gone = Math.sqrt((s.x - s.fx) ** 2 + (s.y - s.fy) ** 2), all = gone + Math.sqrt((s.tx - s.x) ** 2 + (s.ty - s.y) ** 2) || 1; v.y = 1.1 + 4 * all * 0.32 * (gone / all) * (1 - gone / all); } m4.compose(v, q, sc.setScalar(1 + (s.lvl - 1) * 0.25 + (s.rad ? 0.5 : 0))); o[0].setMatrixAt(o[1]++, m4); }
       for (const k in sets) { sets[k][0].count = sets[k][1]; sets[k][0].instanceMatrix.needsUpdate = true; }
       let bn = 0; this.beams = this.beams.filter(b => { b.t -= dt; if (b.t <= 0 || bn >= 24) return false; const dir = v.copy(b.b).sub(b.a), len = dir.length(); q.setFromUnitVectors(up, dir.normalize()); const w = b.w * b.t / b.dur; m4.compose(b.a.clone().add(b.b).multiplyScalar(0.5), q, sc.set(w, len, w)); this.beam.setMatrixAt(bn, m4); this.beam.setColorAt(bn++, b.c || BEAM); return true; }); this.beam.count = bn; this.beam.instanceMatrix.needsUpdate = true; if (this.beam.instanceColor) this.beam.instanceColor.needsUpdate = bn > 0;
       let rn = 0; this.waves = this.waves.filter(w => { w.t += dt / w.dur; if (w.t >= 1) return false; this.rA.array.set([w.x, w.y, w.z, w.rad], rn * 4); this.rB.array.set([w.c.r, w.c.g, w.c.b, 0.2 + w.t * 0.8], rn * 4); rn++; return true; }); this.ring.geometry.instanceCount = rn; this.ring.visible = rn > 0; this.rA.needsUpdate = this.rB.needsUpdate = true;

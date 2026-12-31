@@ -4,11 +4,12 @@
   'use strict';
   const Sim = root.Sim || require('./sim.js');
   const { CFG, FIGHTERS, FOES, WAVES } = Sim;
+  // moves: other tiles it tries out when a wave would get through; scout: how often it works out which raid hurts a rival most.
   // safe: core damage per wave it will accept; eye: how well it plans; greed: windmills it aims for; raid: share of spare oil
   const STYLE = {
-    easy:   { safe: 45, eye: 0.45, dare: 0, flare: 0.2, mills: 0.55, raid: 0.35, ahead: 0, noise: 0.55 },
-    normal: { safe: 18, eye: 0.85, dare: 0.5, flare: 0.5, mills: 1, raid: 0.2, ahead: 1, noise: 0.08 },
-    hard:   { safe: 0, eye: 1, dare: 0.8, flare: 0.8, mills: 1, raid: 0.1, ahead: 1, noise: 0.04 }
+    easy:   { safe: 45, eye: 0.45, dare: 0, flare: 0.2, mills: 0.55, raid: 0.35, ahead: 0, noise: 0.55, moves: 0, scout: 0, tries: 1 },
+    normal: { safe: 18, eye: 0.85, dare: 0.5, flare: 0.5, mills: 1, raid: 0.2, ahead: 1, noise: 0.08, moves: 2, scout: 0.35, tries: 1 },
+    hard:   { safe: 0, eye: 1, dare: 0.8, flare: 0.8, mills: 1, raid: 0.1, ahead: 1, noise: 0.04, moves: 7, scout: 1, tries: 3 }
   };
   // What a computer player leans on. Each match deals these out, so one rival digs in behind pumps while another keeps raiding.
   const BENT = { even: { mills: 1, raid: 0.3 }, pumps: { mills: 1.25, raid: 0.08 }, raids: { mills: 0.55, raid: 0.6 } };
@@ -74,15 +75,17 @@
     return Math.sqrt((hp + Math.min(heal, hp * 0.06) * 20) * (dps + 1));
   }
 
-  function bestFighterMove(S, pid, st, wave) {
+  const bestFighterMove = (S, pid, st, wave) => goodMoves(S, pid, st, wave)[0] || null;
+  // Every purchase it can pay for, best first by rule of thumb.
+  function goodMoves(S, pid, st, wave) {
     const p = S.players[pid], mine = Sim.fightersOf(S, pid), value = list => worth(list, wave, S, pid) + worth(list, Math.min(S.waves, wave + 1), S, pid) * 0.6, base = value(mine);
-    let best = null, bs = 0;
+    const all = [];
     const judge = (list, cost, cmd) => {
       const same = cmd.k === 'build' ? mine.filter(f => f.type === cmd.type).length : 0; // variety keeps a lane ready for anything
       if (cost > p.brass) return;
       const siren = p.people === 'night' && (cmd.type === 'burst' || mine.some(f => f.id === cmd.id && f.type === 'burst' && f.lvl < 3));
       const gain = (siren ? 1.8 : 1) * (value(list) - base) / cost * (1 + (Sim.rnd(S) - 0.5) * 2 * st.noise) / (1 + same * 0.09);
-      if (gain > bs) { bs = gain; best = Object.assign({ cost }, cmd); }
+      if (gain > 0) all.push([gain, Object.assign({ cost }, cmd)]);
     };
     for (const type in FIGHTERS) {
       const at = spot(S, pid, p.people === 'night' && type === 'burst' ? 'strike' : FIGHTERS[type].role);
@@ -94,7 +97,7 @@
       const paths = f.lvl === 2 && Sim.PATHS[p.people]?.[f.type] ? [1, 2] : [f.path];
       for (const path of paths) judge(mine.map(g => g === f ? Object.assign({}, f, { lvl: f.lvl + 1, path }) : g), Sim.upCost(f), { k: 'up', id: f.id, ...(f.lvl === 2 && Sim.PATHS[p.people]?.[f.type] ? { path } : {}) });
     }
-    return best && best.cost <= p.brass ? best : null;
+    return all.sort((a, b) => b[0] - a[0]).map(q => q[1]);
   }
 
   // How well each item sits on each kind of fighter. An item on a strong fighter does more, and a pair more again.
@@ -116,7 +119,31 @@
     return best;
   }
 
-  function next(S, pid) {
+  /* Planning takes time to work out, so a computer player asks a question, thinks for half a second and acts on the answer.
+     The work is spread over those ticks. The answer depends only on the match at the moment of asking. */
+  const THINK = 10, desks = new WeakMap();
+  const later = {}; // what `next` returns while an answer is on its way
+  function ask(S, p, m, tag, roof, how) {
+    if (m.got && m.got[0] === tag) { const g = m.got[1]; m.got = null; return g; }
+    if (!m.ask) {
+      m.ask = { tag, at: S.tick, roof };
+      if (!desks.has(S)) desks.set(S, []);
+      desks.get(S)[p.id] = Sim.rehearse(S, roof, S.wave, how); m.how = how || {};
+    }
+    return null;
+  }
+  // True once the answer is there. A page opened again halfway works it out afresh.
+  function ponder(S, p, hurry) {
+    const m = p.mind, a = m.ask, all = desks.get(S) || [], q = all[p.id] || Sim.rehearse(S, a.roof, S.wave, m.how);
+    if (!desks.has(S)) desks.set(S, all); all[p.id] = q;
+    if (S.tick - a.at < THINK && !hurry) { q.run(80); return false; }
+    while (!q.run(400)); m.got = [a.tag, q.read()]; m.ask = null; m.how = null; all[p.id] = null;
+    return true;
+  }
+  const settle = (S, pid) => { for (let i = 0; i < 40; i++) { const c = plan(S, pid); if (c !== later) return c; ponder(S, S.players[pid], true); } return null; };
+  const next = settle; // for anybody who wants the answer at once
+
+  function plan(S, pid) {
     const p = S.players[pid], st = STYLE[p.ai] || STYLE.normal, bent = bentOf(S, p);
     if (S.sudden && S.phase === 'battle') {
       const foes = S.players.filter(q => q.team !== p.team);
@@ -132,41 +159,58 @@
       return { k: 'path', id: unpathed.id, path: scores[1] > scores[0] ? 2 : 1 };
     }
     const dress = p.bag.length && mine.length && outfit(S, p, mine);
-    if (dress) { if (p.mind) p.mind.safe = p.mind.done = false; return dress; }
-    if (!S.sudden && S.offers[S.wave]) {
-      const mind = p.mind && p.mind.wave === S.wave ? p.mind : (p.mind = { wave: S.wave, safe: false, done: false, since: 9 });
-      if (!mind.boss) {
-        let best = S.offers[S.wave][0], score = -Infinity;
-        for (const element of S.offers[S.wave]) {
-          const guess = Sim.forecast(S, pid, S.wave, undefined, element);
-          const item = S.loot[S.wave][S.offers[S.wave].indexOf(element)], fit = Math.max(0, ...mine.map(f => suits(S, f, item)));
-          const value = fit * 2 + (guess.bossWon ? 30 : 0) - guess.bite - guess.leaks * 4;
-          if (value > score) { score = value; best = element; }
-        }
-        mind.boss = true;
-        if (p.pick !== best) return { k: 'boss', element: best };
-      }
-    }
+    if (dress) { if (p.mind) p.mind.safe = p.mind.done = false, p.mind.since = 9; return dress; }
     if (S.sudden) return bestFighterMove(S, pid, st, S.wave);
-    const m = p.mind && p.mind.wave === S.wave ? p.mind : (p.mind = { wave: S.wave, safe: false, done: false, since: 9 });
+    const m = p.mind && p.mind.wave === S.wave ? p.mind : (p.mind = { wave: S.wave, safe: false, done: false, since: 9, n: 0 });
+    if (S.offers[S.wave] && !m.boss) {
+      const offers = S.offers[S.wave]; m.tried ??= [];
+      while (m.tried.length < offers.length) {
+        const i = m.tried.length, element = offers[i], guess = ask(S, p, m, 'boss' + i, pid, { element }); if (!guess) return later;
+        const item = S.loot[S.wave][i], fit = Math.max(0, ...mine.map(f => suits(S, f, item)));
+        m.tried.push(fit * 2 + (guess.bossWon ? 30 : 0) - guess.bite - guess.leaks * 4);
+      }
+      m.boss = true; const best = offers[m.tried.indexOf(Math.max(...m.tried))];
+      if (p.pick !== best) return { k: 'boss', element: best };
+    }
     if (m.done) return null;
     const left = S.waves - S.wave;
     // 1. Hold the lane: check by playing the coming wave ahead of time.
     if (!m.safe) {
       if (m.since >= 2) {
-        const guess = Sim.fightersOf(S, pid).length ? Sim.forecast(S, pid, S.wave) : { bite: 999 };
-        m.since = 0; m.safe = guess.bite <= st.safe * (1 + S.wave * 0.1) && Sim.fightersOf(S, pid).length > 1 || Sim.rnd(S) > st.eye && guess.bite < 120;
-        if (m.safe && m.first == null) m.first = 'easy';
+        const guess = mine.length ? ask(S, p, m, 'hold' + m.n, pid) : { bite: 999, leaks: 9 }; if (!guess) return later;
+        m.n++; m.since = 0; m.bite = guess.bite; m.safe = guess.bite <= st.safe * (1 + S.wave * 0.1) && mine.length > 1 || Sim.rnd(S) > st.eye && guess.bite < 120;
       }
-      if (!m.safe) { m.since++; const c = bestFighterMove(S, pid, st, S.wave); if (c) return c; m.done = true; return null; }
+      if (!m.safe) {
+        // The best computer players play the wave with each of a few purchases before they pay for one.
+        if (st.tries > 1 && m.bite < 900) {
+          m.menu ??= goodMoves(S, pid, st, S.wave).slice(0, st.tries).map(c => ({ c }));
+          for (const q of m.menu) if (q.bite == null) { const guess = ask(S, p, m, 'try' + m.n, pid, { act: q.c }); if (!guess) return later; m.n++; q.bite = guess.bite; }
+          let best = null, most = 0; for (const q of m.menu) { const v = (m.bite - q.bite) / q.c.cost; if (v > most) { most = v; best = q; } }
+          const first = m.menu[0]; m.menu = null;
+          if (best) { m.bite = best.bite; m.safe = m.bite <= st.safe * (1 + S.wave * 0.1); m.stale = false; return best.c; }
+          if (first) { m.stale = true; m.since = 2; return first.c; }
+        }
+        m.since++; const c = bestFighterMove(S, pid, st, S.wave); if (c) { m.stale = true; return c; }
+        // Out of oil: see whether the same fighters do better on other tiles.
+        if (m.stale) { const guess = ask(S, p, m, 'left' + m.n, pid); if (!guess) return later; m.n++; m.stale = false; m.bite = guess.bite; }
+        while (mine.length > 2 && m.bite > st.safe && (m.moves || 0) < st.moves && S.clock > 4) {
+          if (!m.shift) { const f = mine[Math.floor(Sim.rnd(S) * mine.length)], c = Math.floor(Sim.rnd(S) * CFG.COLS), r = Math.floor(Sim.rnd(S) * CFG.ROWS); if (f.c === c && f.r0 === r) continue; m.shift = [f.id, c, r]; }
+          const [id, c, r] = m.shift, guess = ask(S, p, m, 'move' + m.moves, pid, { shift: m.shift }); if (!guess) return later;
+          m.moves = (m.moves || 0) + 1; m.shift = null;
+          if (guess.bite < m.bite * 0.92) { m.bite = guess.bite; return { k: 'move', id, c, r }; }
+        }
+        m.done = true; return null;
+      }
     }
     // 2. Windmills while they still pay back.
     const goal = Math.min(Sim.millMax(S), Math.round(st.mills * bent.mills * (1 + S.wave * 1.1)));
     if (p.mills < goal && left * CFG.MILL_GAIN > Sim.millCost(p) * 1.05) { if (p.brass >= Sim.millCost(p)) return { k: 'mill' }; }
     // 3. Take the dare, if the lane would stay clean with it.
     if (!m.dared && S.wave >= CFG.DARE.from) {
-      m.dared = true;
-      if (Sim.rnd(S) < st.dare && Sim.forecast(S, pid, S.wave, undefined, undefined, true).leaks === 0) return { k: 'dare' };
+      if (st.dare > 1) { m.dared = true; return { k: 'dare' }; }
+      if (m.bold == null) m.bold = Sim.rnd(S) < st.dare;
+      const guess = m.bold ? ask(S, p, m, 'dare', pid, { dare: true }) : { leaks: 1 }; if (!guess) return later;
+      m.dared = true; if (guess.leaks === 0) return { k: 'dare' };
     }
     // 4. Raid the softer rival. Early on it's mostly for the pay it brings; later, to break through.
     if (S.wave >= 2) {
@@ -175,8 +219,17 @@
         m.purse = Sim.rnd(S) < 0.85 ? p.brass * bent.raid * pays * (0.7 + st.raid) : 0;
         const foes = S.players.filter(q => q.team !== p.team);
         m.target = (st.ahead ? foes.sort((a, b) => worth(Sim.fightersOf(S, a.id), S.wave, S, a.id) - worth(Sim.fightersOf(S, b.id), S.wave, S, b.id))[Sim.rnd(S) < 0.72 ? 0 : 1] : foes[Sim.rnd(S) < 0.5 ? 0 : 1]).id;
-        const roll = Sim.rnd(S);
+        const roll = Sim.rnd(S); m.scout = Sim.rnd(S) < st.scout ? { best: '', most: -1, n: 0 } : null;
         m.pick = WAVES[S.wave - 1].trait === 'Flyers' || roll < 0.3 ? 'bat' : roll < 0.55 ? 'hog' : roll < 0.8 ? 'rat' : 'wrecker';
+      }
+      // A good one works out which raid that roof is least ready for.
+      if (m.scout) {
+        const kinds = Object.keys(Sim.RAIDERS).filter(k => Sim.raidCost(k, S.wave) <= Math.min(m.purse, p.brass));
+        while (m.scout.n < kinds.length) {
+          const type = kinds[m.scout.n], cost = Sim.raidCost(type, S.wave), n = Math.min(14, Math.floor(m.purse / cost)), guess = ask(S, p, m, 'raid' + type, m.target, { extra: Array.from({ length: n }, () => ({ type, from: pid, cost })) }); if (!guess) return later;
+          const value = guess.bite / (n * cost); m.scout.n++; if (value > m.scout.most + 0.02) { m.scout.most = value; m.scout.best = type; }
+        }
+        if (m.scout.most > 0.1) m.pick = m.scout.best; m.scout = null;
       }
       for (const type of [m.pick, 'hog', 'bat']) {
         const cost = Sim.raidCost(type, S.wave);
@@ -230,10 +283,11 @@
         if (c) Sim.command(S, p.id, c);
         if (!S.sudden) continue;
       }
-      const hurry = S.phase === 'build' && S.clock <= 3, beat = hurry ? 2 : 24;
-      if ((S.tick + p.id * 7) % beat) continue;
-      const c = next(S, p.id);
-      if (c) Sim.command(S, p.id, c);
+      const hurry = S.phase === 'build' && S.clock <= 3, beat = hurry ? 2 : 24, asked = p.mind && p.mind.ask;
+      if (asked && S.phase !== 'build') { p.mind.ask = p.mind.how = null; continue; }
+      if (asked ? !ponder(S, p, hurry) : (S.tick + p.id * 7) % beat) continue;
+      const c = plan(S, p.id);
+      if (c && c !== later) Sim.command(S, p.id, c);
     }
   }
   root.AI = { text: players.toString(), next, drive, worth, SUITS, suits, STYLE, BENT, bentOf };

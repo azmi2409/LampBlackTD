@@ -50,7 +50,7 @@
       case 'move': return { k, at, c: int(c.c, CFG.COLS - 1) ?? -1, r: int(c.r, CFG.ROWS - 1) ?? -1 };
       case 'raid': return { k, type: word(c.type), target: int(c.target, 3) ?? -1 };
       case 'flare': return { k, x: int(c.x, 90) ?? -1, y: int(c.y, 210) ?? -1 };
-      case 'mill': case 'ready': case 'dare': return { k };
+      case 'mill': case 'ready': case 'dare': case 'over': return { k };
     }
     return { k: 'nothing' };
   }

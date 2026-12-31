@@ -18,7 +18,7 @@ const lost = t => t.max - t.hp;
 
 // Every skill sleeps until its wave, and every wave from 6 on has a robot whose skill is awake.
 for (const [type, skill] of [['tick', 'huddle'], ['runner', 'vault'], ['eye', 'light'], ['shutter', 'shell'], ['stamp', 'crate']]) assert(FOES[type][skill].from >= 6 && FOES[type][skill].from < 15, type);
-WAVES.forEach((w, i) => { if (i >= 5) assert(w.u.some(([type]) => FOES[type].move || ['huddle', 'vault', 'light', 'shell', 'crate'].some(k => FOES[type][k]?.from <= i + 1)), `wave ${i + 1} has a skill in it`); });
+WAVES.forEach((w, i) => { if (i >= 5) assert(w.u.some(([type]) => FOES[type].move || ['huddle', 'vault', 'light', 'shell', 'crate', 'rush', 'mend', 'lob', 'jam'].some(k => FOES[type][k]?.from <= i + 1)), `wave ${i + 1} has a skill in it`); });
 
 // Huddle: Ticks standing together take half from single hits, all of it from a Burster.
 for (const [wave, n, share] of [[8, 2, .5], [8, 1, 1], [5, 2, 1]]) {
@@ -40,6 +40,16 @@ for (const wave of [5, 6]) {
 // Bursting crate: every third shot of a Stamp Gun hits everyone around its target.
 { const { S, f, foe, ally, step, seen } = lab('night', 'guard', 7), o = ally('gun', f.x + 1, f.y), t = foe('stamp', f.x, f.y - 3, { stun: 0, cdT: 0, dmg: 50 }); f.stun = 1e6; f.hp = f.max = 1e6; const kinds = [];
   for (let i = 0; i < 160; i++) { step(); for (const s of S.shots) if (!s.seen) { s.seen = 1; kinds.push(s.kind); } } assert.deepEqual(kinds.slice(0, 3), ['spool', 'spool', 'crate']); assert(lost(o) > 0, 'the crate reaches the one beside'); }
+
+// Night Courier: it rides past a fighter that hits it, all the way to the edge.
+{ const { S, f, foe, step } = lab('night', 'guard', 9), t = foe('courier', f.x + .5, f.y - 2, { stun: 0, dmg: 50, r: .36 }); step(120); assert(lost(t) > 0, 'a fighter still hits it'); assert.equal(lost(f), 0, 'it never hits back'); assert(t.run > 0 || t.dead || t.y > CFG.END_Y - 1, 'and it gets to the edge'); assert.equal(S.players[0].stats.leaks, 1); }
+// Patch Clerk: the most damaged robot in reach gets health back, a boss far less, and one out of reach none.
+{ const { S, f, foe, step, seen } = lab('night', 'guard', 9), m = FOES.clerk.mend; f.x = f.px = 99; const c = foe('clerk', 0, 5, { stun: 0, ringT: 0 }), bad = foe('tick', 1, 5, { hp: 2e6 }), less = foe('tick', -1, 5, { hp: 6e6 }), far = foe('tick', 0, 5 + m.rad + 2, { hp: 1e6 }); step(); near(bad.hp, 2e6 + 1e7 * m.share, 'mends the worst off'); assert.equal(less.hp, 6e6); assert.equal(far.hp, 1e6); assert.equal(seen.filter(e => e.e === 'mend').length, 1);
+  const b = lab('night', 'guard', 9); b.f.x = 99; b.foe('clerk', 0, 5, { stun: 0, ringT: 0 }); const big = b.foe('bailiff', 1, 5, { hp: 2e6 }); b.step(); near(big.hp, 2e6 + 1e7 * m.boss, 'a boss far less'); }
+// Postal Mortar: shells the fighter farthest back and those beside it, and comes closer with each shot.
+{ const { S, f, foe, ally, step } = lab('night', 'guard', 9); f.stun = 1e6; f.hp = f.max = 1e6; const back = ally('gun', f.x, f.y + 4), by = ally('gun', f.x + 1, f.y + 4), t = foe('mortar', f.x, f.y - 5, { stun: 0, cdT: 0, dmg: 50, r: .5 }); step(45); assert(lost(back) > 0 && lost(by) > 0, 'the back row is hit'); assert.equal(lost(f), 0, 'the front row is not'); const y = t.y; step(800); assert(t.y > y + .3, 'it creeps closer'); }
+// Fuse Puller: items near it do nothing, and work again once it is gone.
+{ const { S, f, foe, step } = lab('night', 'breaker', 9); f.items = ['keg', 'coil']; f.gear = Sim.gearOf(f.items); f.stun = 1e6; f.hp = f.max = 1e6; const t = foe('puller', f.x, f.y - 2); t.stun = 0; t.cdT = 1e6; step(4); assert(!f.gear.keg && !f.gear.coil && f.off.keg, 'switched off'); t.dead = true; step(8); assert(f.gear.keg && !f.off, 'and on again'); }
 
 // Boss moves: announced, then landed where they were announced.
 const boss = (type, setup) => { const L = lab('night', 'guard'), { f, foe, step, seen } = L; f.stun = 1e6; f.hp = f.max = 1e6; const t = foe(type, f.x, f.y - 2.6, { stun: 0, dmg: 40, r: FOES[type].r }); L.t = t; const more = setup ? setup(L) : {};

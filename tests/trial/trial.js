@@ -8,7 +8,7 @@
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }, keep = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { } };
   let mode = read().mode || 'normal', how = 'new';
   const acts = document.querySelector('#menu .acts'), mine = document.createElement('div'); acts.style.display = 'none'; $('menuSay').style.display = 'none';
-  mine.innerHTML = `<p class="rule" id="trialSay"><b>Test version.</b> New: items in place of shards. Bosses drop them and the shop sells them. Put them on any fighter, move them between waves, and find the pairs that turn into something new. Computer players fill the other seats, and nothing here counts.</p>
+  mine.innerHTML = `<p class="rule" id="trialSay"><b>Test version.</b> New: four robots that each break a habit, waves that really cost your lamp, rivals that plan, a riskier dare, and a result screen that says what beat you. Computer players fill the other seats, and nothing here counts.</p>
     <div class="seg" role="group" aria-label="How hard the rivals play">${Object.entries(Sim.MODES).map(([k, m]) => btn(`data-mode="${k}"`, m.name)).join('')}</div>
     ${btn('id="foundB" aria-haspopup="dialog"', '')}
     <div class="acts" id="trialActs">${btn('class="big" id="fromStart"', 'Play from wave 1')}${btn('class="plain" id="jumpIn"', 'Jump in at wave 7')}</div>`;

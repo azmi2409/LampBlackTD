@@ -25,8 +25,9 @@
     // Your one act during a wave. In the last `perfect` seconds before a boss strikes, it staggers the boss, which then takes `more` damage.
     // A team `behind` by this much lamp health gets a second one. In sudden death a new one comes every `swarms` swarms, up to two in hand.
     FLARE: { edge: 4.5, rad: 2.1, stun: 1.2, boss: 0.5, perfect: 0.8, stagger: 2.5, more: 0.5, behind: 300, swarms: 2, most: 2 },
-    // A bet before the wave: tougher robots on your own roof, for oil if none get past you. Each clean one in a row pays `step` more.
-    DARE: { from: 2, hp: 1.3, dmg: 1.15, pay: 0.4, step: 0.5, steps: 2 }
+    // A bet before the wave: tougher robots on your own roof, for oil if none get past you. Any that do cost the lamp `lamp` times as much.
+    // Each clean one in a row pays `step` more, and makes the next lot tougher still.
+    DARE: { from: 2, hp: 1.3, dmg: 1.15, pay: 0.4, step: 0.5, steps: 3, moreHp: 0.2, moreDmg: 0.1, lamp: 1.5 }
   };
 
   // Three sides, two elements each. Forge (Fire, Rock) beats Wild (Leaf, Thunder), Wild beats Tide (Air, Water), Tide beats Forge.
@@ -80,17 +81,17 @@
 
   // Home slots and combat rules for each people. quick: wave pay in a Quick match, where dear fighters have less time to pay off.
   const PEOPLES = {
-    kiln: { name: 'Kiln Union', kin: 'Orcs', jobs: ['gun', 'breaker'], cost: 1.26, hp: 1.36, melee: 1.25, quick: 1.09,
+    kiln: { name: 'Kiln Union', kin: 'Orcs', jobs: ['gun', 'breaker'], cost: 1.29, hp: 1.36, melee: 1.25, quick: 1.09,
       kit: { guard: 'Water', blade: 'Thunder', gun: 'Fire', burst: 'Air', mender: 'Leaf', breaker: 'Rock' },
       rage: 0.04, rageMax: 0.4, flyers: 0.65, ground: { rad: 1.6, time: 3, mult: 0.15 }, slam: { rad: 1.8, mult: 0.6 }, shield: 1.5, story: 'Foundry orcs who walked off the job and took their furnaces with them.',
       units: { guard: 'Grate Guard', blade: 'Rivet Hook', gun: 'Slag Slinger', burst: 'Bellows Hand', mender: 'Tea Boiler', breaker: 'Hammer Boss' } },
-    glass: { name: 'Vitrine', kin: 'Elves', jobs: ['gun', 'guard'], hp: 0.82, guardHp: 0.95, swift: 1.25, dodge: 5, cost: 1.12, dmg: 1.14,
+    glass: { name: 'Vitrine', kin: 'Elves', jobs: ['gun', 'guard'], hp: 0.86, guardHp: 0.98, swift: 1.25, dodge: 5, cost: 1.12, dmg: 1.14,
       kit: { guard: 'Water', blade: 'Air', gun: 'Leaf', burst: 'Fire', mender: 'Thunder', breaker: 'Rock' }, beam: { width: 0.18, secondary: 0.25 }, reflect: 0.25, shelter: { rad: 2, cut: 0.1 }, story: 'Glassmakers from the shattered greenhouse towers, dressed in what is left of the windows.',
       units: { guard: 'Pane Bearer', blade: 'Shard Dancer', gun: 'Lens Shot', burst: 'Bowl Singer', mender: 'Stem Grafter', breaker: 'Long Cutter' } },
-    night: { name: 'Night Shift', kin: 'Humans', jobs: ['burst', 'breaker'], hp: 0.8, reach: 1.3, mill: 0.8, crew: 2,
+    night: { name: 'Night Shift', kin: 'Humans', jobs: ['burst', 'breaker'], hp: 0.86, reach: 1.3, mill: 0.8, crew: 2,
       kit: { guard: 'Leaf', blade: 'Air', gun: 'Fire', burst: 'Thunder', mender: 'Water', breaker: 'Rock' }, aura: { rad: 4.9, haste: 0.40, hit: 0.7 }, pierce: true, story: 'Tram crews and medics who still turn up for work, though nobody has paid them in years.',
       units: { guard: 'Door Warden', blade: 'Track Runner', gun: 'Flare Gunner', burst: 'Siren Crank', mender: 'Shift Medic', breaker: 'Drill Hand' } },
-    due: { name: 'The Overdue', kin: 'Undead', jobs: ['burst', 'mender'], cost: 0.77, hp: 0.72, dmg: 1, quick: 1.1,
+    due: { name: 'The Overdue', kin: 'Undead', jobs: ['burst', 'mender'], cost: 0.79, hp: 0.72, dmg: 1, quick: 1.1,
       kit: { guard: 'Air', blade: 'Water', gun: 'Thunder', burst: 'Rock', mender: 'Leaf', breaker: 'Fire' },
       helper: { rad: 4, time: 6, cap: 4, power: 0.35 }, nurse: { cost: 0.2, hp: 0.35 }, rise: 0.2, story: 'The dead who still owed money. They were dug up to work it off, and quit.',
       units: { guard: 'Lid Porter', blade: 'Page Cutter', gun: 'Nail Clerk', burst: 'Toll Ringer', mender: 'Wax Nurse', breaker: 'Spade Hand' } }
@@ -130,11 +131,23 @@
       shell: { from: 9, cut: 0.6 } },
     stamp:   { name: 'Stamp Gun',  hp: 105, dmg: 13, cd: 1.5, range: 4.2, speed: 2.0, plate: 1, r: 0.44, bite: 15, shot: 'spool',
       crate: { from: 7, every: 3, rad: 1.5 } },
-    bailiff:  { name: 'The Bailiff',      hp: 1080, dmg: 28, cd: 1.5, range: 1.0, speed: 1.6, plate: 3, r: 1.0, bite: 130, boss: true, splash: 1.5,
+    // It never stops to fight. Only a slow, a stun or enough damage on the way keeps it from the lamp.
+    courier: { name: 'Night Courier', hp: 88, dmg: 0, cd: 1, range: 0.5, speed: 3.5, plate: 0, r: 0.36, bite: 20,
+      rush: { from: 1 } },
+    // Stays behind and mends the most damaged robot near it.
+    clerk:   { name: 'Patch Clerk', hp: 120, dmg: 5, cd: 1.4, range: 3.6, speed: 1.9, plate: 0, r: 0.38, bite: 16, shot: 'spool',
+      mend: { from: 1, every: 2.6, rad: 4.2, share: 0.3, boss: 0.03 } },
+    // Shells whoever stands farthest back, from beyond their reach, and creeps closer with each shot.
+    mortar:  { name: 'Postal Mortar', hp: 150, dmg: 30, cd: 2.6, range: 13, speed: 1.7, plate: 2, r: 0.5, bite: 24, shot: 'spool',
+      lob: { from: 1, rad: 1.6, creep: 1, near: 3.5 } },
+    // Items on fighters near it do nothing.
+    puller:  { name: 'Fuse Puller', hp: 230, dmg: 16, cd: 1.3, range: 0.7, speed: 2.0, plate: 3, r: 0.46, bite: 26,
+      jam: { from: 1, rad: 3 } },
+    bailiff:  { name: 'The Bailiff',      hp: 1700, dmg: 32, cd: 1.5, range: 1.0, speed: 1.6, plate: 3, r: 1.0, bite: 130, boss: true, splash: 1.5,
       move: { kind: 'line', first: 3, every: 7, wind: 1.6, reach: 3, len: 5.5, wide: 0.75, mult: 1.8 } },
     eviction: { name: 'The Eviction',     hp: 3000, dmg: 48, cd: 1.6, range: 1.4, speed: 1.6, plate: 3, r: 1.05, bite: 190, boss: true, splash: 1.7,
       move: { kind: 'shove', first: 2, every: 6, wind: 1.6, reach: 2, rad: 3.4, mult: 1.2, push: 3.9, stun: 1 } },
-    auditor:  { name: 'The Last Auditor', hp: 2150, dmg: 38, cd: 1.4, range: 1.2, speed: 1.5, plate: 4, r: 1.2, bite: 190, boss: true, splash: 1.6,
+    auditor:  { name: 'The Last Auditor', hp: 2150, dmg: 38, cd: 1.4, range: 1.2, speed: 1.5, plate: 4, r: 1.2, bite: 130, boss: true, splash: 1.6,
       move: { kind: 'alarm', first: 3, every: 7, wind: 1.6, reach: 2.4, rad: 3.9, stun: 1.8, heal: 0.02 } }
   };
 
@@ -203,9 +216,9 @@
   const TWISTS = {
     dark:     { name: 'Blackout', sight: 2.4, glow: 7, flares: 1 },
     stampede: { name: 'Stampede', n: 2, hp: 0.5, dmg: 0.6, speed: 1.45, most: 17 },
-    colossus: { name: 'Colossus', hp: 0.62, dmg: 3.2, speed: 0.72, r: 1.05, size: 2.7, splash: 1.7, inside: 7 },
+    colossus: { name: 'Colossus', hp: 0.9, dmg: 3.2, speed: 0.72, r: 1.05, size: 2.7, splash: 1.7, inside: 7 },
     breach:   { name: 'Break-in', share: 0.7 },
-    convoy:   { name: 'Oil Run', n: 5, hp: 1.5, speed: 2.3, oil: 9, keep: 0.6 }
+    convoy:   { name: 'Oil Run', n: 5, hp: 1.5, speed: 2.3, oil: 9, keep: 0.9, share: 0.5 }
   };
   const fitsWave = (k, w) => { const u = WAVES[w - 1].u, n = u.reduce((a, q) => a + q[1], 0); return k === 'stampede' ? n <= TWISTS.stampede.most : k === 'colossus' ? !FOES[u[0][0]].fly : true; };
   function twists(seed, waves = WAVES.length) {
@@ -232,30 +245,30 @@
     { u: [['tick', 8]], trait: 'Swarm', tip: 'Small and many.' },
     { u: [['runner', 6]], trait: 'Quick', tip: 'They close in fast. Put a Guard in front.' },
     { u: [['eye', 6]], trait: 'Flyers', tip: 'Guards and Breakers can\'t reach them.' },
-    { u: [['shutter', 6]], trait: 'Plated', tip: 'Small hits bounce off. Heavy hits don\'t.' },
-    { u: [['bailiff', 1], ['tick', 6]], trait: 'Boss', tip: 'It marks a line, then strikes it. Don\'t line up behind your Guard.' },
-    { u: [['runner', 9], ['tick', 5]], trait: 'Quick', tip: 'Runners now vault the first fighter they meet. Keep a second row.' },
-    { u: [['stamp', 10]], trait: 'Shooters', tip: 'Every third shot is a crate that bursts. Spread your shooters.' },
+    { u: [['courier', 6], ['tick', 5]], trait: 'Rush', tip: 'Couriers never stop to fight. Keep somebody at the back.' },
+    { u: [['bailiff', 1], ['tick', 8]], trait: 'Boss', tip: 'It marks a line, then strikes it. Don\'t line up behind your Guard.' },
+    { u: [['runner', 9], ['stamp', 3]], trait: 'Quick', tip: 'Runners now vault the first fighter they meet. Keep a second row.' },
+    { u: [['shutter', 9], ['clerk', 3]], trait: 'Plated', tip: 'The Clerks patch up the plated ones. Beat the Clerks first.' },
     { u: [['tick', 30]], trait: 'Swarm', tip: 'In a huddle, single hits do half damage. Bursters break it.' },
-    { u: [['eye', 14], ['shutter', 3]], trait: 'Flyers', tip: 'Whoever their light touches takes 40% more. Shoot them down first.' },
-    { u: [['eviction', 1], ['runner', 6]], trait: 'Boss', tip: 'It throws all but Guards off their tiles. A Breaker\'s stun stops it.' },
-    { u: [['shutter', 9], ['stamp', 4]], trait: 'Plated', tip: 'Closed shells shrug off shots until a Breaker pries them open.' },
-    { u: [['tick', 24], ['eye', 10]], trait: 'Swarm', tip: 'Huddles on the ground, spotlights above.' },
-    { u: [['stamp', 10], ['runner', 6]], trait: 'Shooters', tip: 'Runners vault in while crates burst behind them.' },
-    { u: [['shutter', 6], ['eye', 6]], trait: 'Plated', tip: 'Breakers for the shells, shooters for the sky.' },
-    { u: [['auditor', 1], ['tick', 9], ['shutter', 1]], trait: 'Boss', tip: 'Its alarm stuns everyone near and heals it. Spread out, or stun it.' },
+    { u: [['mortar', 3], ['runner', 8]], trait: 'Siege', tip: 'Mortars shell your back row from afar. Shooters answer them; a flare stops them.' },
+    { u: [['eviction', 1], ['runner', 8]], trait: 'Boss', tip: 'It throws all but Guards off their tiles. A Breaker\'s stun stops it.' },
+    { u: [['courier', 8], ['eye', 9]], trait: 'Rush', tip: 'Couriers below, spotlights above. Slow them, and guard the back.' },
+    { u: [['puller', 4], ['shutter', 6], ['stamp', 4]], trait: 'Plated', tip: 'Items near a Fuse Puller go dead. Keep yours apart, and beat it first.' },
+    { u: [['stamp', 9], ['runner', 6], ['clerk', 3]], trait: 'Shooters', tip: 'Crates burst while Clerks undo your work. Reach their back row.' },
+    { u: [['tick', 24], ['mortar', 3], ['courier', 5]], trait: 'Siege', tip: 'A huddle in front, shells on your back row, Couriers slipping past.' },
+    { u: [['auditor', 1], ['tick', 9], ['puller', 2]], trait: 'Boss', tip: 'Its alarm stuns everyone near and heals it. Spread out, or stun it.' },
     { u: [['runner', 13], ['stamp', 8]], trait: 'Quick', tip: 'They vault your front row. Guard your shooters.' },
-    { u: [['eye', 12], ['shutter', 5]], trait: 'Flyers', tip: 'Spotlights first, then pry the shells open.' },
-    { u: [['tick', 16], ['runner', 9], ['stamp', 9]], trait: 'Swarm', tip: 'A huddle in front, vaulters in it, crates behind.' },
-    { u: [['stamp', 11], ['shutter', 5]], trait: 'Shooters', tip: 'Shells soak up shots while crates burst on you.' },
+    { u: [['eye', 12], ['shutter', 5], ['clerk', 2]], trait: 'Flyers', tip: 'Spotlights first, then the Clerks behind the shells.' },
+    { u: [['tick', 16], ['runner', 9], ['mortar', 4]], trait: 'Swarm', tip: 'A huddle in front, vaulters in it, shells from behind.' },
+    { u: [['courier', 12], ['shutter', 6]], trait: 'Rush', tip: 'The plated ones hold you up while Couriers run.' },
     { u: [['bailiff', 2], ['eye', 8]], trait: 'Boss', tip: 'Two marked lines, with spotlights above.' },
     { u: [['runner', 14], ['eye', 9], ['stamp', 5]], trait: 'Quick', tip: 'Vaulters, spotlights and crates at once.' },
-    { u: [['shutter', 10], ['stamp', 6]], trait: 'Plated', tip: 'Pry the shells open, and keep your shooters apart.' },
-    { u: [['eye', 14], ['stamp', 5]], trait: 'Flyers', tip: 'Cover the sky, and spread out for the crates.' },
-    { u: [['tick', 21], ['shutter', 8], ['stamp', 4]], trait: 'Swarm', tip: 'Bursters for the huddle, Breakers for the shells.' },
-    { u: [['auditor', 1], ['eviction', 1], ['runner', 5], ['stamp', 2]], trait: 'Boss', tip: 'One throws you together, the other stuns the crowd.' }
+    { u: [['puller', 5], ['shutter', 7], ['clerk', 2]], trait: 'Plated', tip: 'Your items go dead around the Pullers. Strike from far away.' },
+    { u: [['mortar', 6], ['eye', 9], ['courier', 5]], trait: 'Siege', tip: 'Shells, spotlights and Couriers. No tile is safe.' },
+    { u: [['tick', 21], ['shutter', 8], ['clerk', 4]], trait: 'Swarm', tip: 'Bursters for the huddle, Breakers for the shells, and somebody for the Clerks.' },
+    { u: [['auditor', 1], ['eviction', 1], ['runner', 5], ['puller', 2]], trait: 'Boss', tip: 'One throws you together, the other stuns the crowd.' }
   ];
-  const HP_GROW = 1.215, DMG_GROW = 1.14, LATE = 1.06;
+  const HP_GROW = 1.31, DMG_GROW = 1.14, LATE = 1.06;
 
   const hpScale = w => raise(HP_GROW, Math.min(14, w - 1)) * raise(LATE, Math.max(0, w - 15)), dmgScale = w => raise(DMG_GROW, Math.min(14, w - 1)) * raise(LATE, Math.max(0, w - 15));
   const plateScale = w => 1 + (w - 1) * 0.16;
@@ -334,6 +347,7 @@
     if (f.gear.heart) { const m = ITEMS.heart; f.max = f.hp = Math.round(v.hp * m.hp); f.dmg = v.dmg * m.dmg; f.big = m.size; f.r *= m.r; }
   }
   function rest(f) {
+    if (f.off) { f.gear = f.off; f.off = null; } f.jam = 0;
     f.x = f.px = cellX(f.c); f.y = f.py = cellY(f.r0); f.dead = false; f.hp = f.max;
     f.rage = 0; f.shield = 0; f.nursed = false; f.chain = 0;
     f.cdT = 0; f.tid = 0; f.stun = 0; f.slow = 0; f.guard = 0; f.hits = 0; f.look = 0; f.moving = false; f.rose = false; f.call = 0; f.callT = 0; f.sing = 0; f.dodged = 0; f.lit = 0; f.relit = 0; f.arcs = 0; f.q = 0; f.pullT = 2; f.iceT = 2.5; f.pealT = 0;
@@ -476,7 +490,8 @@
     }
     return no('Unknown command.');
   }
-  const darePay = (p, w) => Math.round(bountyPool(w) * CFG.DARE.pay * (1 + Math.min(CFG.DARE.steps, p.dares) * CFG.DARE.step));
+  const dareStreak = p => Math.min(CFG.DARE.steps, p.dares), dareFoes = p => ({ hp: CFG.DARE.hp + dareStreak(p) * CFG.DARE.moreHp, dmg: CFG.DARE.dmg + dareStreak(p) * CFG.DARE.moreDmg });
+  const darePay = (p, w) => Math.round(bountyPool(w) * CFG.DARE.pay * (1 + dareStreak(p) * CFG.DARE.step));
   function flare(S, lane, x, y) {
     const m = CFG.FLARE, p = S.players[lane]; let perfect = false;
     if (twistOf(S) === 'dark') p.glow = TWISTS.dark.glow;
@@ -582,13 +597,13 @@
     const d = from == null ? FOES[type] : RAIDERS[type];
     let { hp, dmg, plate } = foeStats(d, w, S.waves === CFG.QUICK);
     const element = from == null ? waveElement(S, lane, w) : DEFAULT[type];
-    if (from == null && S.players[lane].dare) { hp = Math.round(hp * CFG.DARE.hp); dmg *= CFG.DARE.dmg; }
+    const bold = from == null && S.players[lane].dare; if (bold) { const q = dareFoes(S.players[lane]); hp = Math.round(hp * q.hp); dmg *= q.dmg; }
     // Older saves mid-battle finish that wave on their original stream.
     const stream = from == null && S.robots ? S.robots[lane] : S;
     let x = d.boss ? 0 : (rnd(stream) - 0.5) * 6.2;
     const u = {
       id: S.nextId++, f: false, lane, type, element, from: from == null ? -1 : from, x, y: 0, px: x, py: 0, r: d.r, hp, max: hp, dmg,
-      plate, cdT: 0.3, tid: 0, stun: 0, slow: 0, guard: 0, hits: 0, look: 0, run: 0, ringT: d.move ? d.move.first : 0, wind: 0, wx: 0, wy: 0, used: 0, open: 0, dead: false, moving: true
+      plate, cdT: 0.3, tid: 0, stun: 0, slow: 0, guard: 0, hits: 0, look: 0, run: 0, ringT: d.move ? d.move.first : d.mend ? d.mend.every : 0, wind: 0, wx: 0, wy: 0, used: 0, open: 0, dead: false, moving: true, ...(bold ? { bold: 1 } : {})
     };
     if (mod === 'half') { const m = TWISTS.stampede; u.hp = u.max = Math.round(hp * m.hp); u.dmg = dmg * m.dmg; u.pace = m.speed; u.worth = 1 / m.n; u.size = 0.86; }
     if (mod === 'side') { u.x = u.px = (rnd(stream) < 0.5 ? -1 : 1) * (CFG.HALF_W + 0.1); u.y = u.py = CFG.GRID_Y + CFG.CELL * (1.6 + rnd(stream) * 3.4); u.stun = 0.5; emit(S, { e: 'breach', lane, x: u.x, y: u.y }); }
@@ -599,7 +614,7 @@
   }
   const defOf = u => u.f ? FIGHTERS[u.type] : u.from >= 0 ? RAIDERS[u.type] : FOES[u.type];
 
-  const SWARM = ['runner', 'tick', 'shutter', 'eye', 'stamp'];
+  const SWARM = ['runner', 'tick', 'shutter', 'eye', 'stamp', 'courier', 'clerk'];
   function swarm(S) {
     const size = CFG.SWARM_SIZE + S.swarm++;
     if (S.swarm > 1 && S.swarm % CFG.FLARE.swarms === 1) for (const p of S.players) p.flares = Math.min(CFG.FLARE.most, p.flares + 1);
@@ -899,8 +914,8 @@
         if (u.lvl >= 3) { const o = nearest(S, u, d, range + d.second.far, t.id); if (o) hurt(S, o, dmg * d.second.mult, u, 'beam'); }
         return;
       }
-      const kind = !u.f && awake(S, d.crate) && u.count % d.crate.every === 0 ? 'crate' : d.shot;
-      const fire = (tt, m) => S.shots.push({ id: S.nextId++, lane: u.lane, f: u.f, kind, x: u.x, y: u.y, px: u.x, py: u.y, tid: tt.id, tx: tt.x, ty: tt.y, dmg: dmg * m, lvl: u.lvl || 1, src: u.id, element: u.element, sp: d.shot === 'gun' ? 15 : 10 });
+      const kind = !u.f && (d.lob || awake(S, d.crate) && u.count % d.crate.every === 0) ? 'crate' : d.shot;
+      const fire = (tt, m) => S.shots.push({ id: S.nextId++, lane: u.lane, f: u.f, kind, x: u.x, y: u.y, px: u.x, py: u.y, tid: tt.id, tx: tt.x, ty: tt.y, dmg: dmg * m, lvl: u.lvl || 1, src: u.id, element: u.element, sp: d.shot === 'gun' ? 15 : d.lob ? 7 : 10, ...(d.lob ? { rad: d.lob.rad, fx: u.x, fy: u.y } : {}) });
       fire(t, 1);
       if (u.type === 'gun' && u.lvl >= 3) { const o = nearest(S, u, d, reach(u) + d.second.far, t.id); if (o) fire(o, d.second.mult); }
       return;
@@ -938,9 +953,15 @@
     return best;
   }
 
+  const lobAt = (u, d) => Math.max(d.lob.near, d.range - (u.count || 0) * d.lob.creep);
   const aggroOf = (d, fighter) => fighter ? d.shot ? Math.max(CFG.AGGRO.fighterRanged, d.range + d.r + 0.2) : CFG.AGGRO.fighterMelee : d.shot ? CFG.AGGRO.foeRanged : CFG.AGGRO.foeMelee;
   function notice(S, u, d, lane) {
     const noticeRange = u.dim && d.shot ? TWISTS.dark.sight + u.r : aggroOf(d, u.f);
+    if (d.lob && !u.big) { // whoever stands farthest back within reach
+      let back = null; const far = lobAt(u, d) + u.r;
+      for (const t of lane) if (t.f && !t.dead && away(t.x - u.x, t.y - u.y) - t.r <= far && (!back || t.y > back.y)) back = t;
+      return back || nearest(S, u, d, d.range + u.r, null, lane);
+    }
     if (!u.f || d.shot) {
       const near = nearest(S, u, d, u.f ? Math.max(noticeRange, reach(u) + u.r) : noticeRange, null, lane);
       return near || !u.f || u.callT <= S.battleT ? near : lane.find(t => t.id === u.call && !t.dead && !(t.run > 0)) || null;
@@ -1009,6 +1030,15 @@
       if (leaf) o.hp = Math.min(o.max, o.hp + o.max * FX.Leaf.regen * leaf * d.cd);
       if (rock) o.guard = Math.max(o.guard || 0, d.cd * rock);
     }
+  }
+
+  // The Clerk's work: the most damaged robot near it gets part of its health back.
+  function mend(S, u, m, lane) {
+    let worst = null, low = 0.92;
+    for (const o of lane) if (!o.f && !o.dead && o !== u && !o.gold && !(o.run > 0) && o.hp / o.max < low && away(o.x - u.x, o.y - u.y) <= m.rad) { low = o.hp / o.max; worst = o; }
+    u.ringT = worst ? m.every : 0.3; if (!worst) return;
+    worst.hp = Math.min(worst.max, worst.hp + worst.max * (heavy(worst) ? m.boss : m.share));
+    emit(S, { e: 'mend', lane: u.lane, id: u.id, to: worst.id, x: u.x, y: u.y, tx: worst.x, ty: worst.y });
   }
 
   // A boss marks the ground, holds still for `wind` seconds, then strikes what is still standing there. A Breaker's stun breaks it off.
@@ -1104,6 +1134,7 @@
         continue;
       }
       if (u.ice > 0) u.ice -= dt;
+      if (u.jam > 0 && (u.jam -= dt) < 1e-9 && u.off) { u.gear = u.off; u.off = null; }
       if (u.f && u.items && u.items.length || u.shade) gear(S, u, lanes[u.lane], dt);
       if (u.guard > 0) u.guard -= dt;
       if (u.slow > 0) u.slow -= dt;
@@ -1111,6 +1142,8 @@
       if (u.open > 0) u.open -= dt;
       u.cdT -= dt;
       if (u.stun > 0 && !(u.f && S.players[u.lane].over > 0)) { u.stun -= dt; u.moving = false; continue; }
+      if (d.mend && (u.ringT -= dt) <= 0) mend(S, u, d.mend, lanes[u.lane]);
+      if (d.jam && S.tick % 4 === 0) for (const o of lanes[u.lane]) if (o.f && !o.dead && away(o.x - u.x, o.y - u.y) <= d.jam.rad + o.r) { if (!o.off && o.items && (o.items.length || o.shade)) { o.off = o.gear; o.gear = {}; emit(S, { e: 'jam', id: o.id, lane: o.lane, x: o.x, y: o.y }); } o.jam = 0.3; }
       if (d.move && !bolt && bossMove(S, u, d.move, dt, lanes[u.lane])) { u.moving = false; continue; }
 
       if (u.f && u.type === 'burst' && PEOPLES[u.people].aura) siren(S, u, d, lanes[u.lane], dt);
@@ -1118,7 +1151,7 @@
       let t = u.tid ? byId.get(u.tid) : null;
       if (t && (t.dead || t.run > 0)) t = null;
       u.look -= dt;
-      if (u.gold) { t = null; u.tid = 0; u.look = 1; }
+      if (u.gold || d.rush) { t = null; u.tid = 0; u.look = 1; }
       else if ((!t || u.look <= 0) && !(bolt && !u.f)) { t = notice(S, u, d, lanes[u.lane]); u.tid = t ? t.id : 0; u.look = 0.3; }
       if (bolt && !u.f) { t = null; u.tid = 0; }
       const sp = d.speed * (u.f && PEOPLES[u.people].swift || 1) * (1 - (u.chill || 0)) * (u.slow > 0 ? CFG.SLOW_MOVE : 1) * (bolt && !u.f ? 1.6 : 1) * (u.pace || 1);
@@ -1131,7 +1164,7 @@
           const y = u.y;
           u.used = 1; u.y = Math.min(CFG.END_Y - 0.6, Math.max(u.y, t.y) + d.vault.far); u.py = u.y; u.stun = d.vault.land; u.tid = 0; u.look = 0;
           emit(S, { e: 'vault', id: u.id, lane: u.lane, x: u.x, y, to: u.y, time: d.vault.land });
-        } else if (dist - t.r - u.r <= (u.f ? reach(u) : u.big ? 1.1 : d.range)) {
+        } else if (dist - t.r - u.r <= (u.f ? reach(u) : u.big ? 1.1 : d.lob ? lobAt(u, d) : d.range)) {
           if (u.cdT <= 0) { u.cdT = (u.f ? cooldown(S, u, d) : d.cd) * (u.slow > 0 ? CFG.SLOW_CD : 1) * (1 + (u.chill || 0) * 0.8); strike(S, u, t, d); if (u.dead) continue; }
         } else { gx = u.fx; gy = u.fy; }
       } else if (!u.f) { gy = 1; gx = u.y > CFG.END_Y - 4 ? -u.x * 0.35 : 0; const l = away(gx, gy); gx /= l; gy /= l; u.fx = gx; u.fy = gy; }
@@ -1140,7 +1173,10 @@
         if (l > 0.12) { gx = hx / l; gy = hy / l; u.fx = gx; u.fy = gy; } else { u.fx = 0; u.fy = -1; }
       }
       if (gx || gy) { u.x += gx * sp * dt; u.y += gy * sp * dt; u.moving = true; }
-      if (u.gold && u.y >= CFG.END_Y) { u.dead = true; emit(S, { e: 'away', lane: u.lane, id: u.id }); continue; }
+      if (u.gold && u.y >= CFG.END_Y) { // whatever gets away ends up with the rivals
+        u.dead = true; const got = Math.round((u.gold + S.wave * 1.6) * TWISTS.convoy.share); for (const q of S.players) if (q.team !== u.lane >> 1) { q.brass += got; q.stats.earned += got; }
+        emit(S, { e: 'away', lane: u.lane, id: u.id, got }); continue;
+      }
       if (!u.f && u.y >= CFG.END_Y) {
         u.run = 0.001; u.rx = u.x; S.players[u.lane].stats.leaks++; S.teams[u.lane >> 1].leaks++;
         emit(S, { e: 'leak', lane: u.lane, id: u.id, type: u.type });
@@ -1170,7 +1206,7 @@
       const patch = s.kind === 'gun' && PEOPLES[src.people]?.ground && { ...PEOPLES[src.people].ground, ...pathOf(src) };
       if (patch) S.ground.push({ lane: s.lane, x: s.tx, y: s.ty, rad: patch.rad, left: patch.time, dmg: s.dmg * patch.mult, element: src.element });
       if (s.kind === 'ring') { emit(S, { e: 'chime', lane: s.lane, x: s.tx, y: s.ty }); area(S, src, s.tx, s.ty, FIGHTERS.burst.splash, s.dmg, false, 'ring', s.lvl >= 3); }
-      else if (s.kind === 'crate') { emit(S, { e: 'slam', lane: s.lane, x: s.tx, y: s.ty }); area(S, src, s.tx, s.ty, FOES.stamp.crate.rad, s.dmg, false, 'crate'); }
+      else if (s.kind === 'crate') { emit(S, { e: 'slam', lane: s.lane, x: s.tx, y: s.ty }); area(S, src, s.tx, s.ty, s.rad || FOES.stamp.crate.rad, s.dmg, false, 'crate'); }
       else if (t && !t.dead && !(t.run > 0)) hurt(S, t, s.dmg, src, s.kind);
       return false;
     });
@@ -1189,10 +1225,10 @@
   }
 
   // What reaching the lamp costs it; a hurt machine does less.
-  const lampHit = (d, wave, health) => Math.round(d.bite * (0.45 + 0.55 * health) * (1 + (wave - 1) * 0.05));
+  const lampHit = (d, wave, health) => Math.round(d.bite * (0.45 + 0.55 * health) * (1 + (wave - 1) * 0.08));
   function bite(S, u, d) {
     const ti = u.lane >> 1, T = S.teams[ti];
-    const n = Math.round((u.toll ? u.toll / d.bite * 0.8 : u.worth ?? 1) * lampHit(d, S.wave, u.hp / u.max));
+    const n = Math.round((u.toll ? u.toll / d.bite * 0.8 : u.worth ?? 1) * lampHit(d, S.wave, u.hp / u.max) * (u.bold ? CFG.DARE.lamp : 1));
     T.core = Math.max(0, T.core - n); u.dead = true;
     emit(S, { e: 'bite', team: ti, n, lane: u.lane, type: u.type });
     if (u.from >= 0) {
@@ -1203,22 +1239,27 @@
   }
 
   // Plays the coming wave for one lane on a copy. Used by the computer players.
-  function forecast(S, pid, wave, extra, element, dare) {
+  // It can be run a piece at a time, so planning never holds up a frame. shift: [id, column, row], a fighter tried on another tile. act: a purchase tried first.
+  function forecast(S, pid, wave, extra, element, dare) { const q = rehearse(S, pid, wave, { extra, element, dare }); while (!q.run(400)); return q.read(); }
+  function rehearse(S, pid, wave, { extra, element, dare, shift, act } = {}) {
     const me = S.players[pid], C = create(S.seed ^ (S.tick * 31 + pid), [0, 0, 0, 0].map(() => ({ name: '' })), S.waves);
     C.seed ^= 0x80000000; // Even seat zero at tick zero must not forecast the real robot stream.
     C.events = null; C.elements = S.elements; C.offers = S.offers; C.twists = S.twists; C.wave = wave;
     C.teams.forEach(T => { T.core = T.max = 1e9; });
     const seat = C.players[pid];
     seat.people = me.people; seat.jobs = me.jobs; 
-    seat.pick = element || waveElement(S, pid, wave); seat.dare = dare === true || wave === S.wave && me.dare;
+    seat.pick = element || waveElement(S, pid, wave); seat.dares = me.dares; seat.dare = dare === true || wave === S.wave && me.dare;
     C.units = S.units.filter(u => u.f && u.lane === pid).map(u => Object.assign({}, u)); C.units.forEach(rest);
+    if (shift) { const f = C.units.find(u => u.id === shift[0]), o = f && C.units.find(u => u.c === shift[1] && u.r0 === shift[2]); if (f) { if (o) { o.c = f.c; o.r0 = f.r0; place(o); } f.c = shift[1]; f.r0 = shift[2]; place(f); } }
     C.nextId = 1e6;
+    if (act) { seat.brass = 1e9; command(C, pid, act); }
     C.players[pid].incoming = (wave === S.wave ? me.incoming : []).concat(extra || []);
     startBattle(C); C.queue = C.queue.filter(q => q.lane === pid);
     let n = 0;
-    while (C.phase === 'battle' && n++ < 2400) step(C);
-    const T = C.teams[pid >> 1];
-    return { bossWon: seat.stats.items > 0, bite: 1e9 - T.core, leaks: seat.stats.leaks, time: C.battleT };
+    return {
+      run(steps) { while (steps-- > 0 && C.phase === 'battle' && n++ < 2400) step(C); return C.phase !== 'battle' || n >= 2400; },
+      read() { return { bossWon: seat.stats.items > 0, bite: 1e9 - C.teams[pid >> 1].core, leaks: seat.stats.leaks, time: C.battleT }; }
+    };
   }
 
   // Difficulty: who the rivals are and how much income they draw. Your ally always plays the middle style.
@@ -1275,6 +1316,6 @@
     S.units = S.units.filter(u => u.f); S.units.forEach(u => { u.type = map[u.type] || u.type; u.people = keys[u.lane]; setStats(u); rest(u); }); S.shots = []; S.queue = []; S.v = 2; return upgrade(S);
   }
 
-  root.Sim = { text: rules.toString(), ITEMS, FUSED, GEAR, gearBy, loot, owns, pairOn, SHOP, itemOf, fuses, gearOf, shopCost, lootOf, OVER, COMBO, TWISTS, twistOf, REACT, darePay, PATHS, reach, FX, cost, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, income, millCost, upCost, raidCost, refund, fightersOf, millMax, tradeOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
+  root.Sim = { text: rules.toString(), ITEMS, FUSED, GEAR, gearBy, loot, owns, pairOn, SHOP, itemOf, fuses, gearOf, shopCost, lootOf, OVER, COMBO, TWISTS, twistOf, REACT, darePay, dareFoes, PATHS, reach, FX, cost, waveElement, ELEMENTS, SIDES, side, huddled, DEFAULT, counter, matchup, aggroOf, lampHit, fighterStats, foeStats, MODES, PEOPLES, solo, upgrade, CFG, FIGHTERS, FOES, RAIDERS, WAVES, create, command, step, forecast, rehearse, income, millCost, upCost, raidCost, refund, fightersOf, millMax, tradeOf, cellX, cellY, defOf, rnd, bountyPool, hpScale };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

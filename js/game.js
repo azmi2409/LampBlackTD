@@ -22,7 +22,7 @@ window.startLampblack = ready => {
     const T = THREE, r = view.r, sc = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, 0.1, 50), size = 176;
     sc.add(new T.HemisphereLight('#d9d2dc', '#7a5a4c', 0.95)); const d = new T.DirectionalLight('#ffd2a8', 0.55); d.position.set(3, 6, 5); sc.add(d);
     r.setPixelRatio(1); r.setSize(size * 2, size * 2, false); // twice the size, then halved, for smooth edges
-    const BG = { kiln: '#5a3428', glass: '#3c4a30', night: '#3d4650', due: '#50303e' }, tall = { bailiff: 2.5, eviction: 2.8, auditor: 3.5, wrecker: 2.2, mill: 1.6, runner: 1.4, eye: 1.05, shutter: 1.3, hog: 1.2, bat: 1.4, stamp: 1.35 };
+    const BG = { kiln: '#5a3428', glass: '#3c4a30', night: '#3d4650', due: '#50303e' }, tall = { bailiff: 2.5, eviction: 2.8, auditor: 3.5, wrecker: 2.2, mill: 1.6, runner: 1.4, eye: 1.05, shutter: 1.3, hog: 1.2, bat: 1.4, stamp: 1.35, courier: 1.5, clerk: 1.5, mortar: 1.3, puller: 1.8 };
     for (const n of [...Models.names, ...Robots.names, ...Figures.names]) {
       const bot = Robots.has(n), live = Figures.has(n), g = (bot ? Robots : live ? Figures : Models).model(n, 1).clone(), one = (a) => new T.InstancedBufferAttribute(new Float32Array(a), 4); g.setAttribute('iAnim', one([0.6, bot ? 0.7 : live ? 0 : 0.4, 0, live ? 2 : 0])); const who = n.split('_')[0], own = PEOPLES[who], team = own ? [0.72, 0.78, 0.8] : [0.31, 0.7, 0.63]; g.setAttribute('iTint', one([...team, 1]));
       const grp = new T.Group(); for (const m of bot ? [view.metal] : live ? [Figures.skin(n).mat] : [view.ink, view.mat]) { const q = new T.InstancedMesh(g, m, 1); q.setMatrixAt(0, new T.Matrix4().makeRotationY(0.55)); q.frustumCulled = false; grp.add(q); }
@@ -99,7 +99,7 @@ window.startLampblack = ready => {
       view.event(e, S);
       const near = !reel && (e.lane === ME || view.spot !== 'mine'), heard = !demo && !reel; // a scene has its own sounds
       switch (e.e) {
-        case 'atk': if (near && !demo && view.look.has(e.id)) { const u = e.type === 'gun' && S.units.find(q => q.id === e.id), s = u && u.people ? 'gun_' + u.people : { blade: 'stab', gun: 'gun', burst: 'chime', breaker: 'thud', guard: 'thud', bailiff: 'slam', eviction: 'slam', auditor: 'slam', wrecker: 'slam' }[e.type]; if (s) Sound.play(s); } break;
+        case 'atk': if (near && !demo && view.look.has(e.id)) { const u = e.type === 'gun' && S.units.find(q => q.id === e.id), s = u && u.people ? 'gun_' + u.people : { blade: 'stab', gun: 'gun', burst: 'chime', breaker: 'thud', guard: 'thud', bailiff: 'slam', eviction: 'slam', auditor: 'slam', wrecker: 'slam', mortar: 'blast', puller: 'thud' }[e.type]; if (s) Sound.play(s); } break;
         case 'heal': if (near && !demo) Sound.play('heal'); break;
         case 'zap': if (e.team === 0 && heard) Sound.play('zap'); break;
         case 'die': if (e.lane === ME && !demo) { if (heard) Sound.play(e.boss ? 'bossdie' : 'die'); if (e.boss && !e.run && !S.sudden) fallen.push(e.type); } break;
@@ -108,16 +108,17 @@ window.startLampblack = ready => {
         case 'flare': if (e.lane === ME && !demo) { if (!reel) Sound.play(e.perfect ? 'perfect' : 'flare'); if (e.perfect) { bump($('flare'), 'bump'); toast(`Perfect! ${Info.pct(CFG.FLARE.more)} more damage for ${CFG.FLARE.stagger} seconds`, 'good'); } } break;
         case 'react': if (e.lane === ME && !demo && !pref.met[e.kind]) { pref.met = { ...pref.met, [e.kind]: 1 }; store.set(PREF, pref); toast(Info.react[e.kind]); } break;
         case 'boom': if (near && heard && performance.now() - boomed > 130) { boomed = performance.now(); Sound.play('blast'); } break;
+        case 'jam': if (e.lane === ME && !demo) { if (heard) Sound.play('zap'); if (!pref.met.jam) { pref.met = { ...pref.met, jam: 1 }; store.set(PREF, pref); toast('A Fuse Puller switched an item off', 'bad'); } } break;
         case 'sky': if (near && heard) Sound.play('zap'); break;
         case 'leap': if (near && heard) Sound.play('slam'); break;
         case 'breach': if (near && heard) Sound.play('thud'); break;
         case 'refill': if (e.lane === ME && !demo) { bump($('flare'), 'bump'); if (heard) Sound.play('up'); toast('Your flare is back', 'good'); } break;
         case 'gold': if (e.lane === ME && !demo) { if (heard) Sound.play('pay'); toast(`Oil carrier stopped: +${e.got} oil`, 'good'); } break;
-        case 'away': if (e.lane === ME && !demo) toast('An oil carrier got away', 'bad'); break;
+        case 'away': if (e.lane === ME && !demo) toast(`An oil carrier got away: your rivals split its oil`, 'bad'); break;
         case 'early': if (e.lane === ME && !demo) toast(`Early start: +${e.got} oil`, 'good'); break;
         case 'combo': if (e.lane === ME && !demo) { const c = $('combo'), at = view.screen(World.toWorld(ME, e.x, e.y)); if (view.spot === 'mine' && at) { c.hidden = true; void c.offsetWidth; c.style.left = Math.max(70, Math.min(innerWidth - 70, at.x)) + 'px'; c.style.top = Math.max(130, at.y) + 'px'; c.innerHTML = `×${e.n}<small>+${e.got} oil</small>`; c.className = e.n >= 8 ? 'huge' : e.n >= 5 ? 'big' : ''; c.hidden = false; } if (heard) Sound.play(e.n >= 5 ? 'perfect' : 'pay'); hold = Math.min(0.16, 0.05 + e.n * 0.012); bump($('purse'), 'bump'); } break;
         case 'over-ready': if (e.lane === ME && !demo) { if (heard) Sound.play('now'); toast('Overdrive is ready. Press it when you need it most.', 'good'); } break;
-        case 'over-on': if (e.lane === ME && !demo) { if (heard) { Sound.play('perfect'); Sound.play('boss'); } banner('Overdrive', 'Nothing can hurt your fighters. Every robot pays.', 'over'); document.body.classList.add('driven'); hold = 0.25; } break;
+        case 'over-on': if (e.lane === ME && !demo) { if (heard) { Sound.play('perfect'); Sound.play('boss'); } banner('Overdrive', `Attacks ${Sim.OVER.haste} times as fast, and nothing hurts them. ${Sim.OVER.time} seconds.`, 'over'); document.body.classList.add('driven'); hold = 0.25; } break;
         case 'over-warn': if (e.lane === ME && !demo) { document.body.classList.add('ending'); if (heard) Sound.play('now'); } break;
         case 'over-off': if (e.lane === ME) document.body.classList.remove('driven', 'ending'); break;
         case 'phoenix': if (near && heard) Sound.play('rise'); break;
@@ -125,7 +126,7 @@ window.startLampblack = ready => {
         case 'wear': if (e.lane === ME && !demo) { if (e.fuse) { const first = !known(e.fuse); pref.pairs = { ...pref.pairs, [e.fuse]: 1 }; store.set(PREF, pref); if (heard) Sound.play('perfect'); banner(itemName(e.fuse), `${first ? 'New pair' : 'Pair'}: ${Info.item[e.fuse]}`, 'fuse'); } else toast(`${itemName(e.item)}: ${Info.item[e.item]}`, 'good'); } break;
         case 'freeze': if (near && heard) Sound.play('zap'); break;
         case 'hook': case 'sink': if (near && heard) Sound.play('thud'); break;
-        case 'dare': if (e.lane === ME && !demo) toast(e.won ? `Dare won: +${e.got} oil` : 'They got past you, so the dare pays nothing', e.won ? 'good' : 'bad'); break;
+        case 'dare': if (e.lane === ME && !demo) toast(e.won ? `Dare won: +${e.got} oil` : 'Dare lost: some got past you', e.won ? 'good' : 'bad'); break;
         case 'broke': if (e.flare) { if (e.lane === ME && !demo) toast('Your flare stopped it', 'good'); break; } if (e.lane === ME && !demo) { if (heard) Sound.play('up'); toast('Your Breaker stopped it', 'good'); } break;
         case 'rise': if (e.lane === ME && heard) Sound.play('rise'); break;
         case 'blast': if (e.lane === ME && !reel) Sound.play('blast'); break;
@@ -341,7 +342,7 @@ window.startLampblack = ready => {
     put('phase', b ? lesson ? 'Build' : `Build 0:${String(sec).padStart(2, '0')}` : S.phase === 'over' ? 'Match over' : mine ? `${mine} left` : 'Roof clear');
     $('clock').classList.toggle('hurry', b && sec <= 5);
     const dare = b && !lesson && !S.sudden && S.wave >= CFG.DARE.from; if ($('dare').hidden === dare) $('dare').hidden = !dare;
-    if (dare) { const pays = Sim.darePay(p, S.wave), k = p.dare + ':' + pays; if (shown.dare !== k) { shown.dare = k; $('dare').setAttribute('aria-pressed', p.dare); $('dareSay').textContent = `${p.dare ? 'Dare on' : 'Dare'}: +${pays} oil`; $('dareTip').textContent = p.dare ? 'If none get past you' : `Robots ${Info.pct(CFG.DARE.hp - 1)} tougher`; } }
+    if (dare) { const pays = Sim.darePay(p, S.wave), k = p.dare + ':' + pays + ':' + p.dares; if (shown.dare !== k) { shown.dare = k; $('dare').setAttribute('aria-pressed', p.dare); $('dareSay').textContent = `${p.dare ? 'Dare on' : 'Dare'}: +${pays} oil`; $('dareTip').textContent = Info.dare(p); } }
     Best.watch(S); const old = lesson ? null : Best.ghost(S), mark = old == null ? '' : (old / CFG.CORE * 100).toFixed(1) + '%'; if (shown.ghost !== mark) { shown.ghost = mark; $('ghostA').hidden = !mark; $('ghostA').style.right = mark; }
     S.teams.forEach((t, i) => { const k = i ? 'coreB' : 'coreA'; put(k + 'n', String(t.core)); const wd = t.core / t.max * 100 + '%'; if (shown[k] !== wd) { shown[k] = wd; $(k).style.width = wd; $(k).closest('.core').classList.toggle('low', t.core < t.max * 0.3); } });
     const list = w.u.map(([t, n]) => FOES[t].boss ? (n > 1 ? n + ' × ' : '') + FOES[t].name : `${n} ${FOES[t].name}${n === 1 ? '' : 's'}`).join(', '), inc = p.incoming.length;

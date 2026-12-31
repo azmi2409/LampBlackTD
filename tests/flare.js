@@ -23,8 +23,14 @@ for (const [gap, n] of [[FLARE.behind - 1, 1], [FLARE.behind, 2]]) { const S = S
 // The dare: tougher robots on your roof alone, paid only when none get past, and more for each one in a row.
 { const S = Sim.solo(3, 'normal', 'kiln'); assert(!Sim.command(S, 0, { k: 'dare' }).ok, 'not in the first wave'); S.wave = 2; assert(Sim.command(S, 0, { k: 'dare' }).ok && S.players[0].dare); Sim.command(S, 0, { k: 'dare' }); assert(!S.players[0].dare, 'it can be dropped'); Sim.command(S, 0, { k: 'dare' });
   S.clock = 0; while (S.queue.length || S.phase === 'build') Sim.step(S); const mine = S.units.filter(u => !u.f && u.lane === 0), theirs = S.units.filter(u => !u.f && u.lane === 1); assert(mine.length && theirs.length); near(mine[0].max, Math.round(theirs[0].max * DARE.hp), 'health'); near(mine[0].dmg, theirs[0].dmg * DARE.dmg, 'damage');
-  for (const [leaks, pays, row] of [[0, 1, 1], [0, 1 + DARE.step, 2], [0, 1 + 2 * DARE.step, 3], [0, 1 + 2 * DARE.step, 4], [1, 0, 0]]) { const q = Sim.solo(3, 'normal', 'kiln'); q.wave = 2; q.players[0].dares = row ? row - 1 : 4; q.players[0].dare = true; q.clock = 0; Sim.step(q); q.queue = []; q.players[0].stats.leaks += leaks; Sim.step(q);
+  for (const [leaks, pays, row] of [[0, 1, 1], [0, 1 + DARE.step, 2], [0, 1 + 2 * DARE.step, 3], [0, 1 + 3 * DARE.step, 4], [1, 0, 0]]) { const q = Sim.solo(3, 'normal', 'kiln'); q.wave = 2; q.players[0].dares = row ? row - 1 : 4; q.players[0].dare = true; q.clock = 0; Sim.step(q); q.queue = []; q.players[0].stats.leaks += leaks; Sim.step(q);
     const e = q.events.find(e => e.e === 'dare'); assert.equal(e.won, !leaks); near(e.got, Math.round(Sim.bountyPool(2) * DARE.pay * pays), 'pay'); assert.equal(q.players[0].dares, row); assert(!q.players[0].dare, 'each wave asks again'); } }
+
+{ // it gets harder with each one won in a row, and whatever slips past a dare costs the lamp more
+  const max = dares => { const S = Sim.solo(3, 'normal', 'kiln'); S.wave = 2; S.players[0].dares = dares; S.players[0].dare = true; S.clock = 0; while (S.queue.length || S.phase === 'build') Sim.step(S); return S.units.find(u => !u.f && u.lane === 0); };
+  const a = max(0), b = max(2), c = max(9), d = max(3); assert(b.max > a.max * 1.2 && b.dmg > a.dmg); assert.equal(c.max, d.max, 'up to a point'); assert(a.bold);
+  const cost = bold => { const S = Sim.solo(3, 'normal', 'kiln'); S.wave = 2; S.players.forEach(p => { p.ai = null; }); S.players[0].dare = bold; S.clock = 0; Sim.step(S); S.queue = S.queue.filter(q => q.lane === 0).slice(0, 1); while (S.phase === 'battle') Sim.step(S); return 2000 - S.teams[0].core; }; near(cost(true) / cost(false), DARE.lamp, 'the lamp pays more', 0.35);
+}
 
 // Two elements on one robot.
 const burn = dmg => ({ left: 3, next: 1e9, dmg }), hitWith = (L, element, t) => { L.f.element = [element]; L.f.x = t.x; L.f.y = t.y + 1; L.f.cdT = 0; L.f.dmg = 1; Sim.step(L.S); };
@@ -44,5 +50,9 @@ assert.deepEqual(Match.clean({ k: 'flare', x: 12, y: 90, z: 1 }), { k: 'flare', 
   const run = (win, us, them) => { const S = Sim.solo(3, 'normal', 'kiln', 15); Best.start(S); for (S.wave = 2; S.wave < 4; S.wave++) { S.teams[0].core -= 30; Best.bite(S, { team: 0, n: 30 }); Best.wave(S); } S.teams[0].core = us; S.teams[1].core = them; S.result = { win }; S.phase = 'over'; return Best.card(S, ''); };
   const best = () => JSON.parse(kept['lampblack-best'])[15];
   assert(/first finished match/.test(run(1, 0, 60)) && best().them === 60); assert(/As close as it gets: 60/.test(run(1, 0, 60))); assert(/Your best, the dashed line: lost with 60/.test(run(1, 0, 900)) && best().them === 60); assert(/Your best so far/.test(run(0, 200, 0)) && best().us === 200); assert(/dashed line: won with 200/.test(run(1, 0, 10))); assert(!/NaN|undefined|null/.test(run(-1, 0, 0)));
+  { // where the lamp went: over whose roof, in which wave, to which robot, and which swarm
+    const S = Sim.solo(3, 'normal', 'kiln', 15); Best.start(S); S.wave = 11; for (const [lane, type, n] of [[1, 'courier', 40], [1, 'courier', 40], [0, 'eye', 20], [1, 'tick', 5]]) Best.bite(S, { team: 0, lane, type, n }); S.wave = 15; S.sudden = true; S.swarm = 3; Best.bite(S, { team: 0, lane: 1, type: 'runner', n: 30 }); S.swarm = 5; Best.bite(S, { team: 0, lane: 0, type: 'stamp', n: 90 });
+    const say = Best.why(S).join(' '); assert(/51% of the damage came over|about the same/.test(say), say); assert(/11 cost 105, mostly Night Couriers over Juno's roof/.test(say), say); assert(/Juno's roof broke first, in swarm 3\. Swarm 5 cost the most, 90/.test(say), say); assert(/Next time:<\/b> Night Couriers never stop/.test(say), say); assert(!/undefined|NaN/.test(say));
+    for (const k of [...Object.keys(Sim.FOES), ...Object.keys(Sim.RAIDERS)]) assert(require('../js/info.js').beat[k], k + ' has advice'); Best.start(S); assert(/Nothing reached/.test(Best.why(S)[0])); }
   delete globalThis.localStorage; }
 console.log('flare, dare, mixes and result card ok');

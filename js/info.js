@@ -31,9 +31,32 @@
     eye: ({ light: l }) => ['Spotlight', `The fighter it hits takes ${pct(l.more)} more damage from everything for ${sec(l.time)}. Shoot these down first.`],
     shutter: ({ shell: c }) => ['Closed shell', `Shots do ${pct(c.cut)} less to it, until a Breaker's first blow pries it open for good. Blades and Guards hit it as usual.`],
     stamp: ({ crate: c }) => ['Bursting crate', `Every ${nth(c.every)} shot is a crate that hits every fighter within ${tiles(c.rad)}. Leave gaps between your shooters.`],
+    courier: () => ['Never stops', `Rides past every fighter, straight for the lamp. Water, a Burster's slow, a stun or a hook hold it back, and somebody at the back catches it.`],
+    clerk: ({ mend: m }) => ['Patch up', `Every ${sec(m.every)} it gives the most damaged robot within ${tiles(m.rad)} ${pct(m.share)} of its health back, or a boss ${pct(m.boss)}. Beat it first: shooters, a Dock Hook or a flare reach it.`],
+    mortar: ({ lob: l }) => ['Long shells', `Shells the fighter standing farthest back, and everyone within ${tiles(l.rad)} of it. It fires from beyond most reach and comes closer with each shot. Shooters walk up to answer it.`],
+    puller: ({ jam: j }) => ['Dead fuses', `Items on fighters within ${tiles(j.rad)} of it do nothing. Don't put all your best items side by side, and strike it from far away.`],
     bailiff: ({ move: m }) => ['Final notice', `Marks a line ${tiles(m.len)} long, holds still for ${sec(m.wind)}, then strikes everyone on it for ${m.mult} times its damage. Don't line up behind your Guard.`],
     eviction: ({ move: m }) => ['Clear the roof', `Marks a circle of ${tiles(m.rad)}, holds still for ${sec(m.wind)}, then hits everyone in it and throws them ${tiles(m.push)} away. Guards hold their ground, so put more than one in front.`],
     auditor: ({ move: m }) => ['Audit alarm', `Marks a circle of ${tiles(m.rad)}, holds still for ${sec(m.wind)}, then stuns everyone in it for ${sec(m.stun)}, and gets ${pct(m.heal)} of its health back for each. Spread out.`]
+  };
+  // One line of advice for each robot, for the end of a match.
+  const beat = {
+    tick: 'Tallyticks come in crowds. A Burster or two hits them all at once.',
+    runner: 'Writ Runners jump your front row. Put fighters in a second row behind it.',
+    eye: 'Guards and Breakers can\'t reach Watch Eyes. Add Gunners, Blades or Bursters.',
+    shutter: 'Shots bounce off Shutterbacks. A Breaker opens them.',
+    stamp: 'Stamp Guns burst on groups. Leave gaps between your shooters.',
+    courier: 'Night Couriers never stop to fight. Slow them, and keep a Blade or a Breaker near the back edge.',
+    clerk: 'Patch Clerks undo your work from behind. Reach them with Gunners, a hook or your flare.',
+    mortar: 'Postal Mortars shell your back row. Stun them with your flare, and spread that row out.',
+    puller: 'Fuse Pullers switch items off. Spread your items over the roof and beat the Puller first.',
+    bailiff: 'The Bailiff strikes in a line. Don\'t stand behind your Guard, and flare it in the last moment.',
+    eviction: 'The Eviction throws your crew around. Two Guards in front, and a Breaker or a flare to stop it.',
+    auditor: 'The Last Auditor heals from everyone it stuns. Spread out, and break its alarm with a flare or a Breaker.',
+    bat: 'Sootwings fly. Keep something that can shoot on that roof.',
+    hog: 'Gate Hogs are plated. Heavy hits stop them.',
+    rat: 'Powder Rats blow up next to a fighter. Shoot them before they arrive.',
+    wrecker: 'Wreckers take a lot of hits. A Breaker\'s stun buys time.'
   };
   function skill(type) {
     if (!SKILLS[type]) return null;
@@ -113,19 +136,19 @@
   const item = {
     ember: `Its hits set robots on fire`,
     coil: `Every ${nth(V.coil.every)} hit leaps to ${V.coil.jumps} more robots`,
-    keg: `What it beats blows up`,
+    keg: `What it beats blows up. A Mender beats too little for it`,
     heart: `A giant with ${V.heart.hp === 2 ? 'double' : V.heart.hp + ' times'} health`,
     hook: `Drags the farthest robot to it`,
     frost: `Robots near it are ${pct(V.frost.slow)} slower`,
     wick: `Goes down, blows up, stands up again`,
-    mask: `Its shadow fights beside it`,
-    fang: `Heals ${pct(V.fang.heal)} of the damage it does`,
+    mask: `A shadow at ${pct(V.mask.power)} strength fights beside it`,
+    fang: `Heals ${pct(V.fang.heal)} of the damage it does. Wasted on a Mender`,
     bell: `Robots go for it, and it takes ${pct(V.bell.cut)} less`,
     inferno: `What it beats blows up and sets the rest on fire`,
     titan: `A giant whose every hit leaps to ${F.titan.jumps} more robots`,
     sink: `Drags the whole crowd to it every ${sec(F.sink.every)}`,
     phoenix: `Stands up again ${F.phoenix.times === 2 ? 'twice' : F.phoenix.times + ' times'} and leaves the ground burning`,
-    pack: `${F.pack.n} shadows that heal it with every bite`,
+    pack: `${F.pack.n} shadows at ${pct(V.mask.power)} strength that heal it with every bite`,
     peal: `Whatever hits it is struck by lightning`,
     short: `Blows up each time it loses a quarter of its health`,
     cold: `Freezes everything around it every ${sec(F.cold.every)}`
@@ -133,11 +156,13 @@
   const twist = {
     dark: { says: `Your shooters see only ${tiles(X.dark.sight)}. A flare lights your roof up for ${sec(X.dark.glow)}, and you get one more.`, cry: 'Light it up with a flare' },
     stampede: { says: `Twice as many, half as strong, and running. Bring something that hits a crowd.`, cry: 'They all come at once' },
-    colossus: { says: `One giant instead of a crowd. It breaks open into Tallyticks when it falls.`, cry: 'One of them is enough' },
+    colossus: { says: `One giant with nearly the health of the whole wave. It breaks open into Tallyticks when it falls.`, cry: 'One of them is enough' },
     breach: { says: `Most of them climb in over the sides, at the red marks. Guard your back rows.`, cry: 'They come over the sides' },
-    convoy: { says: `${X.convoy.n} oil carriers run past without fighting. Stop them before the edge: each one pays.`, cry: 'Stop the carriers' }
+    convoy: { says: `${X.convoy.n} oil carriers run past without fighting. Each one you stop pays; the rivals share the oil of any that get away.`, cry: 'Stop the carriers' }
   };
+  // The two short lines under the dare button. It gets harder with each one won in a row.
+  const dare = p => { const q = Sim.dareFoes(p); return p.dare ? `Any that get past cost ${CFG.DARE.lamp} times as much` : `Robots: ${pct(q.hp - 1)} more health, hit ${pct(q.dmg - 1)} harder`; };
   const effect = element => effects[element];
-  root.Info = { item, twist, edge, gift, skill, effect, react, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
+  root.Info = { beat, dare, item, twist, edge, gift, skill, effect, react, fighter, machine, raider, cantFly, aggroSays, plateSays, tiles, pct };
   if (typeof module !== 'undefined') module.exports = root.Info;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
