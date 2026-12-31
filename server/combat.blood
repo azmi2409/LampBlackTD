@@ -156,7 +156,8 @@ priv fn effects(mut s: Game, src: u64, i: u64, hit: f64, base: f64) {
         s.units[i].y = std.num.max(0.0, s.units[i].y - air * E_Air_push)
     }
     if air != 0.0 && !s.units[i].burns.is_empty() { fan(mut s, i) }
-    if thunder == 0.0 { return }
+    // A shot whose shooter is gone has nobody to count its hits, so it never jumps.
+    if thunder == 0.0 || s.units[src].id == 0 { return }
     s.units[src].chain += 1
     if s.units[src].chain % (E_Thunder_every / thunder).to_u64() != 0 { return }
     let other = NONE

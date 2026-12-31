@@ -2,8 +2,10 @@
 const assert = require('node:assert/strict');
 const { DAY, EPOCH, Sim, TIMEOUT, R, Q, harness, db, row, ready, summary, send, start, resume, step, advance, leave, verify } = require('./daily-helpers.js');
 
+const AI = require('../js/ai.js'), mine0 = (S, id) => S.units.find(u => u.id === id);
+
 // Build different roofs without copying candidate AI state into human seat or logs.
-function drive(c, { style = 0, strong = false, readyUp = true } = {}) {
+function drive(c, { style = 0, strong = false, readyUp = true, clever = false } = {}) {
   const m = c.match, S = m?.S;
   if (!S || m.pending.length || Date.now() < (c.moveAt || 0)) return;
   const p = S.players[0];
@@ -11,6 +13,11 @@ function drive(c, { style = 0, strong = false, readyUp = true } = {}) {
   if (S.phase !== 'build' || p.ready) return;
   c.moveAt = Date.now() + 40;
   const move = cmd => c.net.send(cmd).ok;
+  if (clever) { // the move a computer player would make, worked out on a copy
+    const T = structuredClone({ ...S, events: [] }); T.players[0].ai = 'normal';
+    const cmd = AI.next(T, 0) || { k: 'ready' }, f = cmd.id && mine0(S, cmd.id); c.moveAt = Date.now() + 10;
+    move(f ? { ...cmd, at: [f.c, f.r0] } : cmd); return;
+  }
   if (readyUp && S.wave >= Sim.CFG.DARE.from && !S.sudden && !p.dare && move({ k: 'dare' })) return;
   const mine = Sim.fightersOf(S, 0), ranged = style % 2 ? 'burst' : 'gun';
   if (!mine.length || strong && mine.length < 2) {

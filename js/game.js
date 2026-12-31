@@ -434,7 +434,7 @@ window.startLampblack = ready => {
 
   function pause(v) {
     if (!playing || S.phase === 'over' || !$('over').hidden) return; paused = v; $('paused').hidden = !v; if (!v) { stage.focus && document.activeElement && document.activeElement.blur(); return; }
-    $('pauseCard').innerHTML = `<h2>How to play</h2><p>${net && !net.waits ? 'The match goes on while you read.' : 'The match waits while you read.'}</p><ul>
+    $('pauseCard').innerHTML = `<h2>How to play</h2><p>${lesson ? 'The tutorial waits while you read.' : net && !net.waits ? 'The match goes on while you read.' : 'The match waits while you read.'}</p><ul>
       <li><b>Your people:</b> ${PEOPLES[S.players[ME].people].name}, ${PEOPLES[S.players[ME].people].kin.toLowerCase()}. ${Info.edge(S.players[ME].people)}</li>
       <li><b>Front to back:</b> ${unit('guard')} near the gate, ${unit('blade')} and ${unit('breaker')} behind, then ${unit('gun')}, ${unit('burst')} and ${unit('mender')}.</li>
       <li><b>Paths:</b> special fighters choose one permanent path at level 3, included in the upgrade price.</li>
@@ -499,7 +499,8 @@ window.startLampblack = ready => {
   }
   function teach() {
     if (!lesson.at) return; if (S.phase === 'build' && !me().ready) S.clock = CFG.FIRST_BUILD; // no hurry here
-    if (lesson.at.done()) return next(); const need = lesson.at.oil ? lesson.at.oil() : 0; if (S.phase === 'build' && me().brass < need) me().brass = need;
+    if (lesson.at.done()) return next(); const say = lesson.at.say(); if ($('coachSay').textContent !== say) { $('coachSay').textContent = say; layout(); }
+    const need = lesson.at.oil ? lesson.at.oil() : 0; if (S.phase === 'build' && me().brass < need) me().brass = need;
   }
   function learned() {
     pref.taught = true; store.set(PREF, pref); paused = true; $('coach').hidden = true; type = picked = null; Sound.tense = 0; Sound.play('win'); look('core');

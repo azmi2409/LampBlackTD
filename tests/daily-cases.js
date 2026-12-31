@@ -348,7 +348,7 @@ async function nearSuddenDeath(args) {
     const p = await summary(h), conn = new DatabaseSync(R.dbFile(h.server));
     // Fixed ordinary Quick seed with scripted roof reaching wave 15; no run
     // state, judge reply or authoritative clock ever supplied by this fixture.
-    try { conn.exec('PRAGMA busy_timeout=1000'); conn.prepare("UPDATE daily_boards SET seed=99,people='kiln' WHERE id=?").run(p.board); }
+    try { conn.exec('PRAGMA busy_timeout=1000'); conn.prepare("UPDATE daily_boards SET seed=23,people='due' WHERE id=?").run(p.board); }
     finally { conn.close(); }
     h.startWorker();
     const c = await start(h, h.accounts[0], p.board);
@@ -357,7 +357,7 @@ async function nearSuddenDeath(args) {
         c.left = true; leave(c);
       }
     };
-    await advance([c], q => q.left || final(q), q => { if (!q.left) drive(q, { strong: true }); });
+    await advance([c], q => q.left || final(q), q => { if (!q.left) drive(q, { clever: true }); });
     assert(c.left && !final(c), 'Fixture did not reach last robot before sudden death');
     await checked(h, c);
     const { saved } = verify(h, c);
