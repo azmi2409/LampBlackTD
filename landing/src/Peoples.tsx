@@ -4,9 +4,9 @@ import SpotlightCard from './bits/SpotlightCard';
 
 const edge = {
   kiln: 'Each hit an orc takes makes them hit harder, up to 40% more damage.',
-  glass: 'Their shots reach farther. At full health, elves deal 20% more damage.',
+  glass: 'Elves move and attack 25% faster, hit 14% harder and dodge every fifth hit.',
   night: 'Humans get twice the attack speed bonus from fighting side by side.',
-  due: 'They cost 25% less oil and get back up once per wave until sudden death.',
+  due: 'They cost 23% less oil and get back up once per wave until sudden death.',
 };
 type People = keyof typeof edge;
 declare const __PEOPLES__: Record<People, { name: string; kin: string; units: Record<string, string> }>;

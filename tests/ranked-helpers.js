@@ -172,7 +172,8 @@ function play(match) {
   if (me.ai || match.pending.length) return null;
   // A flare and a dare change the fight, so the shared fingerprints prove that ranked rooms pass them on.
   if (S.phase === 'battle' && me.flares > 0 && S.units.some(u => !u.f && u.lane === seat && u.y > 8)) return { k: 'flare', x: 45, y: 100 };
-  if (S.phase === 'battle' && me.wait <= 0 && Sim.championOf(S, seat) && S.units.some(u => !u.f && u.lane === seat && u.y > 6)) return { k: 'skill', x: 45, y: 90 };
+  const lead = S.phase === 'battle' && me.wait <= 0 && S.tick % 6 === 0 && Sim.championOf(S, seat), spot = lead && !lead.act && !(lead.stun > 0) && Sim.aim(S, seat);
+  if (spot && spot.score > 0) return { k: 'skill', x: Math.max(0, Math.min(90, Math.round((spot.x + Sim.CFG.FLARE.edge) * 10))), y: Math.max(0, Math.min(210, Math.round(spot.y * 10))) };
   if (S.phase !== 'build' || me.ready) return null;
   if (S.wave >= Sim.CFG.DARE.from && !S.sudden && !me.dare) return { k: 'dare' };
   if (seat < 2) {
