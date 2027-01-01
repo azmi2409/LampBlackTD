@@ -51,7 +51,10 @@ self.onmessage = async ({ data }: MessageEvent<Shot & { canvas: OffscreenCanvas;
   self.addEventListener('unhandledrejection', () => self.postMessage(false));
   // Static imports would load the game before checking worker WebGL support.
   // These unbundled platform scripts publish globals in boot order.
+  (globalThis as { SculptWasmUrl?: string }).SculptWasmUrl = '/game/sculpt.wasm';
   for (const name of __CITY_SCRIPTS__) await import(/* @vite-ignore */ `/game/${name}.js`);
+  const ready = (globalThis as { SculptReady?: Promise<void> }).SculptReady;
+  if (ready) await ready;
   const view = new View(canvas, { context: gl });
   const flare = solarFlare(THREE, view.world.sky);
   for (const overlay of [view.hp, view.arrows, view.pads]) overlay.layers.set(3);

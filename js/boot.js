@@ -21,11 +21,12 @@
   (async () => {
     let heard; step('lib', 0.1, 'Fetching the 3D engine');
     try { await load('https://cdn.jsdelivr.net/npm/' + lib); } catch (e) { try { await load('https://unpkg.com/' + lib); } catch (e2) { return fail('The 3D library did not load. Check your connection.'); } }
-    step('lib', 1, 'Building the city'); const files = ['audio', 'sim', 'ai', 'match', 'daily', 'net', 'info', 'best', 'surface', 'light', 'models', 'robots', 'sculpt', 'figures', 'fighters', 'world', 'wet', 'reel', 'view', 'game', 'online'];
+    step('lib', 1, 'Building the city'); const files = ['audio', 'sim', 'ai', 'match', 'daily', 'net', 'info', 'best', 'surface', 'light', 'sculpt', 'models', 'robots', 'figures', 'fighters', 'world', 'wet', 'reel', 'view', 'game', 'online'];
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         await load((archive && ['sim', 'ai', 'match'].includes(file) ? `/rules/${archive}/` : 'js/') + file + '.js');
+        if (file === 'sculpt' && window.SculptReady) await window.SculptReady;
         if (!i) heard = sounds();
         if (archive && file === 'match' && window.Match.VERSION !== archive) throw new Error('Daily rules version mismatch');
         step('code', (i + 1) / files.length);

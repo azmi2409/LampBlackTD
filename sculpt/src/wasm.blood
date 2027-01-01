@@ -1,0 +1,88 @@
+/// WebAssembly entry point for LampblackTD Blood hard-surface geometry generation
+/// (robots, bosses, wrecks, oil pump, and city architecture).
+/// Fighter bodies stay pre-baked in js/sculpt.js so startup matches main.
+/// Built by sculpt/build.sh into js/sculpt.wasm.
+namespace bloodshot
+
+priv fn put_u32_at(mut out: [u8], off: u64, v: u32) {
+    out[off] = (v & 255u32).to_u8()
+    out[off + 1] = ((v >> 8u32) & 255u32).to_u8()
+    out[off + 2] = ((v >> 16u32) & 255u32).to_u8()
+    out[off + 3] = ((v >> 24u32) & 255u32).to_u8()
+}
+
+priv fn write_mesh(mut out: [u8], points: u64, tris: u64, extra: u32, data: Vec<u8>) -> i32 {
+    let n = data.len()
+    let total = 16u64 + n
+    if out.len() < total {
+        return -(total.to_i32())
+    }
+    put_u32_at(mut out, 0, points.to_u32())
+    put_u32_at(mut out, 4, tris.to_u32())
+    put_u32_at(mut out, 8, extra)
+    put_u32_at(mut out, 12, n.to_u32())
+    for i in 0..n {
+        out[16 + i] = data[i]
+    }
+    total.to_i32()
+}
+
+priv fn build_robot_by_idx(idx: i32) -> CastBot fails { Error } {
+    if idx == 0 { return pack_bot("tick", build_tick())? }
+    if idx == 1 { return pack_bot("runner", build_runner())? }
+    if idx == 2 { return pack_bot("eye", build_eye())? }
+    if idx == 3 { return pack_bot("shutter", build_shutter())? }
+    if idx == 4 { return pack_bot("stamp", build_stamp())? }
+    if idx == 5 { return pack_bot("courier", build_courier())? }
+    if idx == 6 { return pack_bot("clerk", build_clerk())? }
+    if idx == 7 { return pack_bot("mortar", build_mortar())? }
+    if idx == 8 { return pack_bot("puller", build_puller())? }
+    if idx == 9 { return pack_bot("wrecker", build_wrecker())? }
+    if idx == 10 { return pack_bot("bailiff", build_bailiff())? }
+    if idx == 11 { return pack_bot("eviction", build_eviction())? }
+    if idx == 12 { return pack_bot("auditor", build_auditor())? }
+    if idx == 13 { return pack_wreck("bailiff_wreck", build_bailiff(), 0.46, 1.05)? }
+    if idx == 14 { return pack_wreck("eviction_wreck", build_eviction(), 0.34, 1.0)? }
+    pack_wreck("auditor_wreck", build_auditor(), 0.5, 1.15)?
+}
+
+priv fn build_city_by_idx(idx: i32) -> CastCity {
+    if idx == 0 { return build_team_city(0).0 }
+    if idx == 1 { return build_team_city(0).1 }
+    if idx == 2 { return build_team_city(1).0 }
+    if idx == 3 { return build_team_city(1).1 }
+    if idx == 4 { return build_city_far() }
+    if idx == 5 { return build_city_siren() }
+    if idx == 6 { return build_home_kiln().0 }
+    if idx == 7 { return build_home_kiln().1 }
+    if idx == 8 { return build_home_glass().0 }
+    if idx == 9 { return build_home_glass().1 }
+    if idx == 10 { return build_home_night().0 }
+    if idx == 11 { return build_home_night().1 }
+    if idx == 12 { return build_home_due().0 }
+    build_home_due().1
+}
+
+priv fn wasm_build_inner(kind: i32, idx: i32, mut out: [u8]) -> i32 fails { Error } {
+    if kind == 1 && idx >= 0 && idx < 16 {
+        let b = build_robot_by_idx(idx)?
+        let w: u32 = if b.is_wreck { 1u32 } else { 0u32 }
+        return write_mesh(mut out, b.points, b.tris, w, b.data)
+    }
+    if kind == 2 && idx == 0 {
+        let ml = build_mill()
+        return write_mesh(mut out, ml.points, ml.tris, 0u32, ml.data)
+    }
+    if kind == 3 && idx >= 0 && idx < 14 {
+        let c = build_city_by_idx(idx)
+        return write_mesh(mut out, c.points, c.tris, c.scale.to_u32(), c.data)
+    }
+    0
+}
+
+@export("build_mesh")
+pub fn wasm_build_mesh(kind: i32, idx: i32, mut out: [u8]) -> i32 {
+    wasm_build_inner(kind, idx, mut out) catch {
+        Error => -1
+    }
+}

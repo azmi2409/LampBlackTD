@@ -13,6 +13,7 @@ const scripts = ['sim', 'ai', 'surface', 'light', 'models', 'robots', 'sculpt', 
 for (const script of scripts) {
   copyFileSync(new URL(`../js/${script}.js`, import.meta.url), new URL(`${script}.js`, game));
 }
+copyFileSync(new URL('../js/sculpt.wasm', import.meta.url), new URL('sculpt.wasm', game));
 for (const asset of ['lantern.svg', 'rooftops.svg']) {
   copyFileSync(new URL(`../css/${asset}`, import.meta.url), new URL(asset, game));
 }

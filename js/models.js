@@ -43,14 +43,30 @@
   const tor = (r, t, arc = Math.PI * 2, n = 14) => new T.TorusGeometry(r, t, 5, n, arc);
   const lathe = (pts, n = 14) => new T.LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? pts.slice().reverse() : pts).map(p => new T.Vector2(p[0], p[1])), n);
 
-  const bone = '#e9dfca';
-  const MODELS = {
-    mill(b) { // oil pump: the nodding beam that earns your income
-      b.add(box(0.7, 0.12, 1.1), '#4b464f', { p: [0, 0.06, 0] }).both(box(0.07, 0.95, 0.09), '#8a6a4a', { p: [0.15, 0.55, 0], r: [0, 0, 0.16] }).add(cyl(0.13, 0.16, 0.36, 9), '#5b463c', { p: [0, 0.3, 0.42] });
-      const pv = [0, 1.02, 0]; b.add(box(0.12, 0.13, 1.05), '#fff', { p: [0, 1.04, 0.02], pv, k: 10, trim: 1 }).add(box(0.17, 0.34, 0.16), '#6d6a70', { p: [0, 0.96, 0.54], pv, k: 10 }).add(cyl(0.02, 0.02, 0.5, 5), bone, { p: [0, 0.62, 0.56], pv, k: 10 }).add(box(0.26, 0.26, 0.24), '#55525a', { p: [0, 1.0, -0.5], pv, k: 10 }).add(sph(0.06, 7, 5), '#ffd98a', { p: [0, 1.18, 0], glow: 1 });
+  function unpackModel(name) {
+    const [n, tris, src] = root.SculptedModels[name];
+    const d = src instanceof Uint8Array ? src : Uint8Array.from(atob(src), c => c.charCodeAt(0));
+    const v = new DataView(d.buffer, d.byteOffset, d.byteLength), g = new T.BufferGeometry();
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), sm = new Float32Array(n * 3), pv = new Float32Array(n * 3), k = new Float32Array(n * 4), mt = new Float32Array(n);
+    const oNor = n * 6, oSm = n * 9, oCol = n * 12, oPv = n * 15, oK = n * 21, oMt = n * 25;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < 3; j++) {
+        pos[i * 3 + j] = (v.getUint16((i * 3 + j) * 2, true) - 32768) / 8000;
+        nor[i * 3 + j] = d[oNor + i * 3 + j] / 127.5 - 1;
+        col[i * 3 + j] = d[oCol + i * 3 + j] / 255;
+        sm[i * 3 + j] = d[oSm + i * 3 + j] / 127.5 - 1;
+        pv[i * 3 + j] = (v.getUint16(oPv + (i * 3 + j) * 2, true) - 32768) / 8000;
+      }
+      k[i * 4] = d[oK + i * 4]; k[i * 4 + 1] = d[oK + i * 4 + 1]; k[i * 4 + 2] = d[oK + i * 4 + 2] / 255; k[i * 4 + 3] = d[oK + i * 4 + 3] / 255;
+      mt[i] = d[oMt + i] / 255;
     }
-  };
-  const cache = {}, model = name => cache[name] || (cache[name] = (() => { const b = new Build(); MODELS[name](b); return b.geo(); })());
+    g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3));
+    g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setAttribute('aSm', new T.BufferAttribute(sm, 3));
+    g.setAttribute('aPv', new T.BufferAttribute(pv, 3)); g.setAttribute('aK', new T.BufferAttribute(k, 4));
+    g.setAttribute('aMt', new T.BufferAttribute(mt, 1));
+    return g;
+  }
+  const cache = {}, model = name => cache[name] || (cache[name] = unpackModel(name));
 
   const RIG = `
     attribute vec3 aSm, aPv; attribute vec4 aK; attribute vec4 iAnim; attribute vec4 iTint;
@@ -72,5 +88,5 @@
     fragmentShader: 'uniform vec3 ink; void main(){ gl_FragColor = vec4(ink, 1.); }'
   });
 
-  root.Models = { model, Build, names: Object.keys(MODELS), creatureMaterial, creatureDepth, outlineMaterial, sph, dome, cyl, cone, box, tor, lathe, INK };
+  root.Models = { model, Build, names: ['mill'], creatureMaterial, creatureDepth, outlineMaterial, sph, dome, cyl, cone, box, tor, lathe, INK };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

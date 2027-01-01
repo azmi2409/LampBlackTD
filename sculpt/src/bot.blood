@@ -1,0 +1,530 @@
+/// Hard-surface robot builder, look palette, vertex welder, wreck splitter, and binary packer.
+namespace bloodshot
+
+@derive(Copy)
+pub struct BotLook { pub color: V3, pub mat: f32, pub glow: f32, pub tint: f32 }
+
+priv fn bl(hex: u32, mat: f32, glow: f32, tint: f32) -> BotLook {
+    BotLook { color: rgb_hex(hex), mat, glow, tint }
+}
+
+pub fn bot_look(id: u8) -> BotLook {
+    if id == 0u8 { bl(0xcfccc2u32, 1.0, 0.0, 0.0) }       // shell
+    else if id == 1u8 { bl(0x94979au32, 1.0, 0.0, 0.0) }  // ash
+    else if id == 2u8 { bl(0x3b3d42u32, 1.0, 0.0, 0.0) }  // coal
+    else if id == 3u8 { bl(0x202226u32, 1.0, 0.0, 0.0) }  // black
+    else if id == 4u8 { bl(0x9c2d22u32, 1.0, 0.0, 0.0) }  // oxide
+    else if id == 5u8 { bl(0x7a2a36u32, 1.0, 0.0, 0.0) }  // wine
+    else if id == 6u8 { bl(0xd29a26u32, 1.0, 0.0, 0.0) }  // amber
+    else if id == 7u8 { bl(0xa4552au32, 1.0, 0.0, 0.0) }  // rust
+    else if id == 8u8 { bl(0x55585eu32, 2.0, 0.0, 0.0) }  // frame
+    else if id == 9u8 { bl(0x35373cu32, 2.0, 0.0, 0.0) }  // iron
+    else if id == 10u8 { bl(0x9a9da2u32, 2.0, 0.0, 0.0) } // steel
+    else if id == 11u8 { bl(0xc09544u32, 2.0, 0.0, 0.0) } // brass
+    else if id == 12u8 { bl(0xdfe3e8u32, 3.0, 0.0, 0.0) } // chrome
+    else if id == 13u8 { bl(0x0b0c10u32, 3.0, 0.0, 0.0) } // glass
+    else if id == 14u8 { bl(0x1b1c1fu32, 0.0, 0.0, 0.0) } // rubber
+    else if id == 15u8 { bl(0x4c86a6u32, 0.0, 0.0, 0.0) } // wood
+    else if id == 16u8 { bl(0x76acc6u32, 0.0, 0.0, 0.0) } // wood2
+    else if id == 17u8 { bl(0xd8d0bdu32, 0.0, 0.0, 0.0) } // paper
+    else if id == 18u8 { bl(0xff4230u32, 0.0, 1.0, 0.0) } // eye
+    else if id == 19u8 { bl(0xffb54au32, 0.0, 1.0, 0.0) } // lamp
+    else if id == 20u8 { bl(0xffffffu32, 1.0, 0.0, 1.0) } // team
+    else if id == 21u8 { bl(0x242730u32, 1.0, 0.0, 0.0) } // hull (obsidian mech)
+    else if id == 22u8 { bl(0x3d424eu32, 1.0, 0.0, 0.0) } // plate2
+    else if id == 23u8 { bl(0xc5c8cfu32, 2.0, 0.0, 0.0) } // trim
+    else if id == 24u8 { bl(0x8c2224u32, 1.0, 0.0, 0.0) } // accent (crimson mech)
+    else if id == 25u8 { bl(0x16181fu32, 2.0, 0.0, 0.0) } // spine
+    else if id == 26u8 { bl(0x7b8290u32, 2.0, 0.0, 0.0) } // metal
+    else if id == 27u8 { bl(0x090a0eu32, 3.0, 0.0, 0.0) } // visor
+    else if id == 28u8 { bl(0xff3b28u32, 0.0, 1.0, 0.0) } // core (crimson plasma)
+    else if id == 29u8 { bl(0xb58cffu32, 0.0, 1.0, 0.0) } // volt
+    else if id == 30u8 { bl(0x8fe4ffu32, 0.0, 1.0, 0.0) } // weld
+    else { bl(0xff9933u32, 0.0, 1.0, 0.0) }               // glow2
+}
+
+pub const LK_SHELL: u8 = 0u8
+pub const LK_ASH: u8 = 1u8
+pub const LK_COAL: u8 = 2u8
+pub const LK_BLACK: u8 = 3u8
+pub const LK_OXIDE: u8 = 4u8
+pub const LK_WINE: u8 = 5u8
+pub const LK_AMBER: u8 = 6u8
+pub const LK_RUST: u8 = 7u8
+pub const LK_FRAME: u8 = 8u8
+pub const LK_IRON: u8 = 9u8
+pub const LK_STEEL: u8 = 10u8
+pub const LK_BRASS: u8 = 11u8
+pub const LK_CHROME: u8 = 12u8
+pub const LK_GLASS: u8 = 13u8
+pub const LK_RUBBER: u8 = 14u8
+pub const LK_WOOD: u8 = 15u8
+pub const LK_WOOD2: u8 = 16u8
+pub const LK_PAPER: u8 = 17u8
+pub const LK_EYE: u8 = 18u8
+pub const LK_LAMP: u8 = 19u8
+pub const LK_TEAM: u8 = 20u8
+pub const LK_HULL: u8 = 21u8
+pub const LK_PLATE2: u8 = 22u8
+pub const LK_TRIM: u8 = 23u8
+pub const LK_ACCENT: u8 = 24u8
+pub const LK_SPINE: u8 = 25u8
+pub const LK_METAL: u8 = 26u8
+pub const LK_VISOR: u8 = 27u8
+pub const LK_CORE: u8 = 28u8
+pub const LK_VOLT: u8 = 29u8
+pub const LK_WELD: u8 = 30u8
+pub const LK_GLOW2: u8 = 31u8
+
+@derive(Copy)
+pub struct BotBone {
+    pub k: f32 = 0.0
+    pub pv: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+    pub q0: f32 = 0.0
+    pub q1: f32 = 0.0
+    pub q2: f32 = 0.0
+    pub q3: f32 = 0.0
+    pub end0: f32 = 0.0
+    pub end1: f32 = 0.0
+    pub turn: bool = false
+    pub still: bool = false
+}
+
+pub struct Bot {
+    pub pos: Vec<V3>
+    pub nor: Vec<V3>
+    pub col: Vec<V3>
+    pub pv: Vec<V3>
+    pub k0: Vec<f32>
+    pub k1: Vec<f32>
+    pub k2: Vec<f32>
+    pub k3: Vec<f32>
+    pub q0: Vec<f32>
+    pub q1: Vec<f32>
+    pub q2: Vec<f32>
+    pub q3: Vec<f32>
+    pub mt0: Vec<f32>
+    pub mt1: Vec<f32>
+    pub mt2: Vec<f32>
+    pub mt3: Vec<f32>
+    pub parts: Vec<u64>
+    pub side: f32
+    pub bob: f32
+    pub mid: f32
+    pub roll: f32
+    pub lean: f32
+    pub bone: BotBone
+}
+
+pub fn bot_new(bob: f32, mid: f32, roll: f32, lean: f32) -> Bot {
+    Bot {
+        pos: [], nor: [], col: [], pv: [],
+        k0: [], k1: [], k2: [], k3: [],
+        q0: [], q1: [], q2: [], q3: [],
+        mt0: [], mt1: [], mt2: [], mt3: [],
+        parts: [], side: 1.0, bob, mid, roll, lean,
+        bone: BotBone {}
+    }
+}
+
+pub fn Bot.add_xf(mut b: Bot, s_in: Shape, look_id: u8, m: Transform3D) {
+    b.parts.push(b.pos.len())
+    let lk = bot_look(look_id)
+    let s = if s_in.plated && lk.mat == 1.0 && lk.glow == 0.0 { armor(s_in) } else { s_in }
+    let f = b.side
+    let bn = b.bone
+    let is_leg = bn.k > 10.5 && bn.k < 13.5
+    let is_chain = bn.k > 7.5 && bn.k < 10.5
+    let q2_val = bn.q2 + (if f < 0.0 && bn.turn { 3.14159265 } else { 0.0 })
+    let mt1_val = if bn.still { 0.0 } else { b.bob }
+    let mt2_val = if is_leg || is_chain { bn.end0 } else { b.mid }
+    let mt3_val = if is_leg || is_chain { bn.end1 } else if bn.still { 0.0 } else { b.roll }
+    let pv_out = v3(bn.pv.x * f, bn.pv.y, bn.pv.z)
+    let nv = s.p.len()
+    for i in 0..nv {
+        let j = if f > 0.0 { i } else { i - (i % 3) + 2 - (i % 3) }
+        let p = m.point(s.p[j])
+        let n = xf_normal(m, s.n[j])
+        let lit = s.dim[j]
+        b.pos.push(v3(p.x * f, p.y, p.z))
+        b.nor.push(v3(n.x * f, n.y, n.z))
+        b.col.push(v3(lk.color.x * lit, lk.color.y * lit, lk.color.z * lit))
+        b.pv.push(pv_out)
+        b.k0.push(bn.k)
+        b.k1.push(b.lean)
+        b.k2.push(lk.tint)
+        b.k3.push(lk.glow)
+        b.q0.push(bn.q0)
+        b.q1.push(bn.q1)
+        b.q2.push(q2_val)
+        b.q3.push(bn.q3)
+        b.mt0.push(lk.mat + s.e[j] * 0.4)
+        b.mt1.push(mt1_val)
+        b.mt2.push(mt2_val)
+        b.mt3.push(mt3_val)
+    }
+}
+
+pub fn Bot.add(mut b: Bot, s: Shape, look_id: u8, p: V3, r: V3, sc: V3) {
+    b.add_xf(s, look_id, xf_trs(p, r, sc))
+}
+
+pub fn Bot.add_p(mut b: Bot, s: Shape, look_id: u8, p: V3) {
+    b.add_xf(s, look_id, xf_trs(p, ZERO3, ONE3))
+}
+
+pub fn Bot.add_pr(mut b: Bot, s: Shape, look_id: u8, p: V3, r: V3) {
+    b.add_xf(s, look_id, xf_trs(p, r, ONE3))
+}
+
+pub fn Bot.rod(mut b: Bot, a: V3, c: V3, r: f32, look_id: u8, n: u64, r2: f32) {
+    let d = c.sub(a)
+    let l = d.length()
+    let mid = a.add(c).mul(0.5)
+    let sh = if r2 < 0.0 {
+        drum_c(r, l, n, 0.001)
+    } else {
+        turn([pr(0.0, -l * 0.5), pr(r, -l * 0.5), pr(r2, l * 0.5), pr(0.0, l * 0.5)], n)
+    }
+    b.add_xf(sh, look_id, xf_from_y(mid, d))
+}
+
+pub fn Bot.ram(mut b: Bot, a: V3, c: V3, r: f32, n: u64) {
+    let p58 = a.lerp(c, 0.58)
+    let p55 = a.lerp(c, 0.55)
+    let p61 = a.lerp(c, 0.61)
+    let p60 = a.lerp(c, 0.60)
+    b.rod(a, p58, r, LK_IRON, n, -1.0)
+    b.rod(p55, p61, r * 1.22, LK_STEEL, n, -1.0)
+    b.rod(p60, c, r * 0.52, LK_CHROME, 6, -1.0)
+}
+
+pub fn Bot.lens(mut b: Bot, p: V3, r: f32, rot: V3, n: u64, rim: u8, glow: u8) {
+    let q = xf_trs(p, rot, ONE3)
+    b.add_xf(turn([pr(r * 1.35, -r * 0.5), pre(r * 1.35, r * 0.25), pr(r * 1.22, r * 0.42), pr(r, r * 0.42), pr(r * 0.9, r * 0.1)], n), rim, Transform3D.compose(q, xf_trs(ZERO3, v3(HPI, 0.0, 0.0), ONE3)))
+    b.add_xf(turn([pr(r * 0.92, 0.0), pr(r * 0.6, r * 0.16), pr(0.0, r * 0.24)], n), LK_GLASS, Transform3D.compose(q, xf_trs(v3(0.0, 0.0, r * 0.05), v3(HPI, 0.0, 0.0), ONE3)))
+    b.add_xf(turn([pr(r * 0.62, 0.0), pr(r * 0.4, r * 0.12), pr(0.0, r * 0.17)], n), glow, Transform3D.compose(q, xf_trs(v3(0.0, 0.0, r * 0.18), v3(HPI, 0.0, 0.0), ONE3)))
+}
+
+pub fn Bot.slit(mut b: Bot, p: V3, w: f32, h: f32, d: f32) {
+    b.add_p(cbox(w * 1.22, h * 2.6, d, 0.008), LK_GLASS, p)
+    b.add_p(slab(w, h, d), LK_EYE, v3(p.x, p.y, p.z + d * 0.35))
+}
+
+pub fn Bot.vent(mut b: Bot, p: V3, w: f32, h: f32, n: u64, r: V3, look_id: u8) {
+    let q = xf_trs(p, r, ONE3)
+    b.add_xf(slab(w, h, 0.02), LK_RUBBER, q)
+    for i in 0..n {
+        let ly = h * ((i.to_f32() + 0.5) / n.to_f32() - 0.5)
+        let local = xf_trs(v3(0.0, ly, 0.015), v3(0.6, 0.0, 0.0), ONE3)
+        b.add_xf(slab(w * 0.94, h / n.to_f32() * 0.5, 0.05), look_id, Transform3D.compose(q, local))
+    }
+}
+
+pub fn Bot.hazard(mut b: Bot, p: V3, w: f32, h: f32, n: u64, r: V3) {
+    let q = xf_trs(p, r, ONE3)
+    let s = w / n.to_f32()
+    for i in 0..n {
+        let x = -w * 0.5 + i.to_f32() * s
+        let k = h * 0.5
+        let sh = shape_new()
+        sh.poly([
+            v3(std.f32.max(-w * 0.5, x - k * 0.5), -h * 0.5, 0.0),
+            v3(std.f32.min(w * 0.5, x + s - k * 0.5), -h * 0.5, 0.0),
+            v3(std.f32.min(w * 0.5, x + s + k * 0.5), h * 0.5, 0.0),
+            v3(std.f32.max(-w * 0.5, x + k * 0.5), h * 0.5, 0.0),
+        ], 0.0, v3(0.0, 0.0, -1.0))
+        b.add_xf(sh, if i % 2 == 1 { LK_BLACK } else { LK_AMBER }, q)
+    }
+}
+
+pub fn Bot.bolts(mut b: Bot, p: V3, r: f32, n: u64, s: f32, axis_x: bool) {
+    let ax = if axis_x { AX_X } else { AX_Z }
+    for i in 0..n {
+        let a = (i.to_f32() + 0.5) / n.to_f32() * TAU
+        let at = if axis_x {
+            v3(p.x, p.y + std.f32.cos(a) * r, p.z + std.f32.sin(a) * r)
+        } else {
+            v3(p.x + std.f32.sin(a) * r, p.y + std.f32.cos(a) * r, p.z)
+        }
+        b.add_pr(drum_c(s, s * 1.1, 6, s * 0.2), LK_STEEL, at, ax)
+    }
+}
+
+pub fn leg_bone(k: f32, hip: V3, knee: V3, ankle: V3, ph: f32, stride: f32, lift: f32, side: f32) -> BotBone {
+    BotBone {
+        k,
+        pv: v3(lift * side, hip.y, hip.z),
+        q0: knee.y, q1: knee.z, q2: ph, q3: stride,
+        end0: ankle.y, end1: ankle.z,
+        turn: true, still: false
+    }
+}
+
+// ---- Vertex welding & binary packing ----
+
+pub struct CastBot {
+    pub name: str
+    pub points: u64
+    pub tris: u64
+    pub is_wreck: bool
+    pub data: Vec<u8>
+}
+
+@inline @overflow(wrap)
+priv fn hash_mix(h: u64, v: i64) -> u64 {
+    let x = h ^ (v.to_u64() * 0x9e37_79b9_7f4a_7c15u64)
+    (x ^ (x >> 30u64)) * 0xbf58_476d_1ce4_e5b9u64
+}
+
+priv fn q4000(v: f32) -> i64 { std.f32.round(v * 4000.0).to_i64() }
+
+priv fn bot_vert_eq(b: Bot, i: u64, j: u64, is_wreck: bool, aC: [f32], aS: [f32]) -> bool {
+    if q4000(b.pos[i].x) != q4000(b.pos[j].x) || q4000(b.pos[i].y) != q4000(b.pos[j].y) || q4000(b.pos[i].z) != q4000(b.pos[j].z) { return false }
+    if q4000(b.nor[i].x) != q4000(b.nor[j].x) || q4000(b.nor[i].y) != q4000(b.nor[j].y) || q4000(b.nor[i].z) != q4000(b.nor[j].z) { return false }
+    if q4000(b.col[i].x) != q4000(b.col[j].x) || q4000(b.col[i].y) != q4000(b.col[j].y) || q4000(b.col[i].z) != q4000(b.col[j].z) { return false }
+    if q4000(b.pv[i].x) != q4000(b.pv[j].x) || q4000(b.pv[i].y) != q4000(b.pv[j].y) || q4000(b.pv[i].z) != q4000(b.pv[j].z) { return false }
+    if q4000(b.k0[i]) != q4000(b.k0[j]) || q4000(b.k1[i]) != q4000(b.k1[j]) || q4000(b.k2[i]) != q4000(b.k2[j]) || q4000(b.k3[i]) != q4000(b.k3[j]) { return false }
+    if q4000(b.q0[i]) != q4000(b.q0[j]) || q4000(b.q1[i]) != q4000(b.q1[j]) || q4000(b.q2[i]) != q4000(b.q2[j]) || q4000(b.q3[i]) != q4000(b.q3[j]) { return false }
+    if q4000(b.mt0[i]) != q4000(b.mt0[j]) || q4000(b.mt1[i]) != q4000(b.mt1[j]) || q4000(b.mt2[i]) != q4000(b.mt2[j]) || q4000(b.mt3[i]) != q4000(b.mt3[j]) { return false }
+    if is_wreck {
+        for c in 0..4 {
+            if q4000(aC[i * 4 + c]) != q4000(aC[j * 4 + c]) { return false }
+            if q4000(aS[i * 4 + c]) != q4000(aS[j * 4 + c]) { return false }
+        }
+    }
+    true
+}
+
+priv fn pack_bot_raw(name: str, b: Bot, is_wreck: bool, aC: [f32], aS: [f32]) -> CastBot fails { Error } {
+    let n = b.pos.len()
+    let head: Map<u64, u32> = Map.with_capacity(n)
+    let next: Vec<Option<u32>> = Vec.with_capacity(n)
+    let keep: Vec<u64> = Vec.with_capacity(n)
+    let idx: Vec<u32> = Vec.with_capacity(n)
+    for i in 0..n {
+        let h = hash_mix(0x1234_5678_9abc_def0u64, q4000(b.pos[i].x))
+        h = hash_mix(h, q4000(b.pos[i].y))
+        h = hash_mix(h, q4000(b.pos[i].z))
+        h = hash_mix(h, q4000(b.nor[i].x))
+        h = hash_mix(h, q4000(b.nor[i].y))
+        h = hash_mix(h, q4000(b.nor[i].z))
+        h = hash_mix(h, q4000(b.col[i].x))
+        h = hash_mix(h, q4000(b.k0[i]))
+        h = hash_mix(h, q4000(b.mt0[i]))
+        let hit: Option<u32> = .None
+        let cur = head.lookup(h)
+        while cur is .Some(ki) {
+            if bot_vert_eq(b, i, keep[ki.to_u64()], is_wreck, aC, aS) {
+                hit = .Some(ki)
+                break
+            }
+            cur = next[ki.to_u64()]
+        }
+        if hit is .Some(ki) {
+            idx.push(ki)
+        } else {
+            let ki = keep.len().to_u32()
+            keep.push(i)
+            let prev = head.lookup(h)
+            head.insert(h, ki)
+            next.push(prev)
+            idx.push(ki)
+        }
+    }
+    let nv = keep.len()
+    if nv > 65535 { fail err(ErrorKind.Verify, "too many points in robot ${name}: ${nv}") }
+    // Deduplicate bone records (pv, k, q, mt) into a compact table
+    let bone_rep: Vec<u64> = []
+    let bone_of: Vec<u32> = Vec.with_capacity(nv)
+    for k in 0..nv {
+        let i = keep[k]
+        let found: i64 = -1
+        for bi in 0..bone_rep.len() {
+            let j = bone_rep[bi]
+            if q4000(b.pv[i].x) == q4000(b.pv[j].x) && q4000(b.pv[i].y) == q4000(b.pv[j].y) && q4000(b.pv[i].z) == q4000(b.pv[j].z) &&
+               q4000(b.k0[i]) == q4000(b.k0[j]) && q4000(b.k1[i]) == q4000(b.k1[j]) && q4000(b.k2[i]) == q4000(b.k2[j]) && q4000(b.k3[i]) == q4000(b.k3[j]) &&
+               q4000(b.q0[i]) == q4000(b.q0[j]) && q4000(b.q1[i]) == q4000(b.q1[j]) && q4000(b.q2[i]) == q4000(b.q2[j]) && q4000(b.q3[i]) == q4000(b.q3[j]) &&
+               q4000(b.mt0[i]) == q4000(b.mt0[j]) && q4000(b.mt1[i]) == q4000(b.mt1[j]) && q4000(b.mt2[i]) == q4000(b.mt2[j]) && q4000(b.mt3[i]) == q4000(b.mt3[j]) {
+                found = bi.to_i64()
+                break
+            }
+        }
+        if found >= 0 {
+            bone_of.push(found.to_u32())
+        } else {
+            bone_of.push(bone_rep.len().to_u32())
+            bone_rep.push(i)
+        }
+    }
+    let nb = bone_rep.len()
+    let wreck_rep: Vec<u64> = []
+    let wreck_of: Vec<u32> = Vec.with_capacity(if is_wreck { nv } else { 0 })
+    if is_wreck {
+        for k in 0..nv {
+            let i = keep[k]
+            let found: i64 = -1
+            for wi in 0..wreck_rep.len() {
+                let j = wreck_rep[wi]
+                if q4000(aC[i * 4]) == q4000(aC[j * 4]) && q4000(aC[i * 4 + 1]) == q4000(aC[j * 4 + 1]) &&
+                   q4000(aC[i * 4 + 2]) == q4000(aC[j * 4 + 2]) && q4000(aC[i * 4 + 3]) == q4000(aC[j * 4 + 3]) &&
+                   q4000(aS[i * 4]) == q4000(aS[j * 4]) && q4000(aS[i * 4 + 1]) == q4000(aS[j * 4 + 1]) &&
+                   q4000(aS[i * 4 + 2]) == q4000(aS[j * 4 + 2]) && q4000(aS[i * 4 + 3]) == q4000(aS[j * 4 + 3]) {
+                    found = wi.to_i64()
+                    break
+                }
+            }
+            if found >= 0 {
+                wreck_of.push(found.to_u32())
+            } else {
+                wreck_of.push(wreck_rep.len().to_u32())
+                wreck_rep.push(i)
+            }
+        }
+    }
+    let nw = wreck_rep.len()
+    let data: Vec<u8> = Vec.with_capacity(4 + nb * 26 + nw * 16 + nv * (if is_wreck { 16 } else { 14 }) + idx.len() * 2)
+    put_u16(mut data, nb.to_u32())
+    put_u16(mut data, nw.to_u32())
+    for bi in 0..nb {
+        let i = bone_rep[bi]
+        put_q16(mut data, b.pv[i].x, 8000.0)
+        put_q16(mut data, b.pv[i].y, 8000.0)
+        put_q16(mut data, b.pv[i].z, 8000.0)
+        data.push(std.num.clamp<f32>(b.k0[i] + 0.5, 0.0, 255.0).to_u8())
+        put_u8(mut data, b.k1[i] + 0.5)
+        put_u8(mut data, if is_wreck { 0.0 } else { b.k2[i] })
+        put_u8(mut data, b.k3[i])
+        put_q16(mut data, b.q0[i], 800.0)
+        put_q16(mut data, b.q1[i], 800.0)
+        put_q16(mut data, b.q2[i], 800.0)
+        put_q16(mut data, b.q3[i], 800.0)
+        put_q16(mut data, b.mt0[i], 4000.0)
+        put_q16(mut data, b.mt1[i], 4000.0)
+        put_q16(mut data, b.mt2[i], 4000.0)
+        put_q16(mut data, b.mt3[i], 4000.0)
+    }
+    for wi in 0..nw {
+        let i = wreck_rep[wi]
+        put_q16(mut data, aC[i * 4], 4000.0)
+        put_q16(mut data, aC[i * 4 + 1], 4000.0)
+        put_q16(mut data, aC[i * 4 + 2], 4000.0)
+        put_q16(mut data, aC[i * 4 + 3], 4000.0)
+        put_q16(mut data, aS[i * 4], 4000.0)
+        put_q16(mut data, aS[i * 4 + 1], 4000.0)
+        put_q16(mut data, aS[i * 4 + 2], 4000.0)
+        put_q16(mut data, aS[i * 4 + 3], 4000.0)
+    }
+    for k in 0..nv {
+        let i = keep[k]
+        put_q16(mut data, b.pos[i].x, 8000.0)
+        put_q16(mut data, b.pos[i].y, 8000.0)
+        put_q16(mut data, b.pos[i].z, 8000.0)
+    }
+    for k in 0..nv {
+        let i = keep[k]
+        put_u8(mut data, b.nor[i].x * 0.5 + 0.5)
+        put_u8(mut data, b.nor[i].y * 0.5 + 0.5)
+        put_u8(mut data, b.nor[i].z * 0.5 + 0.5)
+    }
+    for k in 0..nv {
+        let i = keep[k]
+        put_u8(mut data, b.col[i].x * 0.5)
+        put_u8(mut data, b.col[i].y * 0.5)
+        put_u8(mut data, b.col[i].z * 0.5)
+    }
+    for k in 0..nv { put_u16(mut data, bone_of[k]) }
+    if is_wreck {
+        for k in 0..nv { put_u16(mut data, wreck_of[k]) }
+    }
+    for i in 0..idx.len() {
+        put_u16(mut data, idx[i])
+    }
+    CastBot { name: name.clone(), points: nv, tris: idx.len() / 3, is_wreck, data: move data }
+}
+
+pub fn pack_bot(name: str, b: Bot) -> CastBot fails { Error } {
+    let empty: Vec<f32> = []
+    pack_bot_raw(name, b, false, empty, empty)?
+}
+
+priv struct WreckPart {
+    pub from: u64, pub to: u64
+    pub c: V3, pub r: f32
+    pub lk: i64, pub lpx: i64, pub lpy: i64, pub lpz: i64, pub lq2: i64
+    pub is_big: bool
+    pub a: f32, pub b: f32, pub late: f32
+}
+
+pub fn pack_wreck(name: str, b: Bot, deep: f32, hard: f32) -> CastBot fails { Error } {
+    let n = b.pos.len()
+    let list: Vec<WreckPart> = []
+    for i in 0..b.parts.len() {
+        let from = b.parts[i]
+        let to = if i + 1 < b.parts.len() { b.parts[i + 1] } else { n }
+        if to <= from { continue }
+        let lo = v3(9.0, 9.0, 9.0)
+        let hi = v3(-9.0, -9.0, -9.0)
+        for j in from..to {
+            lo = lo.min(b.pos[j])
+            hi = hi.max(b.pos[j])
+        }
+        let c = lo.add(hi).mul(0.5)
+        let r = hi.sub(lo).length() * 0.5
+        list.push(WreckPart {
+            from, to, c, r,
+            lk: q4000(b.k0[from]),
+            lpx: q4000(b.pv[from].x), lpy: q4000(b.pv[from].y), lpz: q4000(b.pv[from].z),
+            lq2: q4000(b.q2[from]),
+            is_big: r > 0.2,
+            a: 0.0, b: 0.0, late: 0.05
+        })
+    }
+    let seed: u64 = 11
+    for i in 0..list.len() {
+        if list[i].is_big {
+            seed = (seed * 16807u64) % 2147483647u64
+            let ra = seed.to_f32() / 2147483647.0
+            seed = (seed * 16807u64) % 2147483647u64
+            let rb = seed.to_f32() / 2147483647.0
+            seed = (seed * 16807u64) % 2147483647u64
+            let rc = seed.to_f32() / 2147483647.0
+            list[i].a = ra
+            list[i].b = rb
+            list[i].late = 0.05 + std.f32.min(0.32, std.f32.abs(list[i].c.y - 1.25) * 0.14 + rc * 0.08)
+        }
+    }
+    let aC = Vec.filled<f32>(n * 4, 0.0)
+    let aS = Vec.filled<f32>(n * 4, 0.0)
+    for i in 0..list.len() {
+        let host = i
+        if !list[i].is_big {
+            let best: f32 = 9.0
+            for j in 0..list.len() {
+                if list[j].is_big && list[j].lk == list[i].lk && list[j].lpx == list[i].lpx && list[j].lpy == list[i].lpy && list[j].lpz == list[i].lpz && list[j].lq2 == list[i].lq2 {
+                    let d = list[j].c.distance(list[i].c)
+                    if d < best {
+                        best = d
+                        host = j
+                    }
+                }
+            }
+            if host == i {
+                seed = (seed * 16807u64) % 2147483647u64
+                list[i].a = seed.to_f32() / 2147483647.0
+                seed = (seed * 16807u64) % 2147483647u64
+                list[i].b = seed.to_f32() / 2147483647.0
+                list[i].late = 0.05
+            }
+        }
+        let hc = list[host].c
+        let ha = list[host].a
+        let hb = list[host].b
+        let hl = list[host].late
+        for j in list[i].from..list[i].to {
+            aC[j * 4] = hc.x; aC[j * 4 + 1] = hc.y; aC[j * 4 + 2] = hc.z; aC[j * 4 + 3] = hard
+            aS[j * 4] = ha; aS[j * 4 + 1] = hb; aS[j * 4 + 2] = deep; aS[j * 4 + 3] = hl
+        }
+    }
+    pack_bot_raw(name, b, true, aC, aS)?
+}
