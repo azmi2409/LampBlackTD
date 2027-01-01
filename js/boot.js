@@ -32,9 +32,7 @@
         step('code', (i + 1) / files.length);
       }
     } catch (e) { return fail(archive ? 'The rules for this daily run could not load. Reconnect and try again.' : 'Part of the game did not load. Check your connection.'); }
-    step('game', 0.1, 'Sculpting the fighters'); await painted();
-    if (window.SculptPreload) await window.SculptPreload(p => step('game', 0.1 + 0.75 * p));
-    step('game', 0.85, 'Waking the fighters'); await painted();
+    step('game', 0.2, 'Waking the fighters'); await painted();
     let state; try { state = await new Promise(ok => window.startLampblack(ok)); } catch (e) { console.error(e); return fail(/webgl/i.test(e && e.message) ? 'This browser could not start 3D graphics (WebGL).' : 'The game could not start in this browser.'); }
     step('game', 1, 'Tuning the sounds'); if (state.sound) await Promise.race([heard, wait(PATIENCE)]);
     if (dead) return; step('sound', 1); $('loadBar').hidden = true; $('loadSay').hidden = true; $('enter').hidden = false; body.add('lit'); $('load').onclick = enter; addEventListener('keydown', key);

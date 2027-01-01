@@ -16,25 +16,6 @@ pub fn main() fails { std.sys.IoError, std.Malformed, Error } {
                 out.push("\n\"${c.name}\": [${c.points}, ${c.tris}, \"${base64(c.data)?}\"],")
             }
         }
-        out.push("\n};\nglobalThis.SculptedRobots = {")
-        let bots = all_robots()?
-        for i in 0..bots.len() {
-            let b = bots[i]
-            let w: u64 = if b.is_wreck { 1 } else { 0 }
-            std.sys.Stdio.eprintln("robot ${b.name}: ${b.points} points, ${b.tris} triangles")
-            out.push("\n\"${b.name}\": [${b.points}, ${b.tris}, ${w}, \"${base64(b.data)?}\"],")
-        }
-        out.push("\n};\nglobalThis.SculptedModels = {")
-        let ml = build_mill()
-        std.sys.Stdio.eprintln("model ${ml.name}: ${ml.points} points, ${ml.tris} triangles")
-        out.push("\n\"${ml.name}\": [${ml.points}, ${ml.tris}, \"${base64(ml.data)?}\"],")
-        out.push("\n};\nglobalThis.SculptedCity = {")
-        let city = all_city()
-        for i in 0..city.len() {
-            let c = city[i]
-            std.sys.Stdio.eprintln("city ${c.name}: ${c.points} points, ${c.tris} triangles")
-            out.push("\n\"${c.name}\": [${c.points}, ${c.tris}, ${c.scale}, \"${base64(c.data)?}\"],")
-        }
         out.push("\n};\n")
         std.sys.write_text(args[0], out)?
     }

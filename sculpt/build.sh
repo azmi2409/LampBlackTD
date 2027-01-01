@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Rebuilds js/sculpt.wasm from the Blood sculpts. Needs Linux or macOS on a CPU Blood supports; downloads Blood and Bloodshot once.
+# Rebuilds js/sculpt.js (pre-baked fighter bodies + WASM loader) and js/sculpt.wasm (robots, oil pump, city).
+# Needs Linux or macOS on a CPU Blood supports; downloads Blood and Bloodshot once.
 set -euo pipefail
 cd "$(dirname "$0")"
 REV=924fdbb
@@ -12,3 +13,5 @@ cp "$B"/src/geometry/sdf/sdf3d_tests.blood src/bloodshot/sdf3d_checks.blood # th
 BIN=$(ls -d "$PWD/$B"/.toolchain/blood-*/bin 2>/dev/null || ls -d "$B"/.toolchain/blood-*/bin)
 export BLOOD_STD_STORE="$BIN/std-store"
 "$BIN/blood" build bloodshot.wasm_build_mesh --target wasm32-unknown-unknown --emit cdylib --release --opt 2 -o ../js/sculpt.wasm
+"$BIN/blood" run bloodshot.main --release -- ../js/sculpt.js
+cat wasm-loader.js >> ../js/sculpt.js
