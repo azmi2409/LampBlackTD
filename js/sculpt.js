@@ -20,12 +20,17 @@
     'home_night_low', 'home_night_high', 'home_due_low', 'home_due_high'
   ];
 
-  let ex = null, bufPtr = 0, bufCap = 0;
+  let ex = null, bufPtr = 0, bufCap = 0, wasmMod = null;
   function initInstance(inst) {
     ex = inst.exports;
     if (ex.__wasm_call_ctors) ex.__wasm_call_ctors();
     bufCap = 1024 * 1024;
     bufPtr = ex.blood_alloc(bufCap, 8);
+  }
+
+  function packResult(kind, points, tris, extra, bytes) {
+    if (kind === 1 || kind === 3) return [points, tris, extra, bytes];
+    return [points, tris, bytes];
   }
 
   function buildMesh(kind, idx) {
@@ -44,9 +49,12 @@
     const extra = view.getUint32(8, true);
     const len = view.getUint32(12, true);
     const bytes = new Uint8Array(ex.memory.buffer.slice(bufPtr + 16, bufPtr + 16 + len));
-    if (kind === 1) return [points, tris, extra, bytes];
-    if (kind === 3) return [points, tris, extra, bytes];
-    return [points, tris, bytes];
+    return packResult(kind, points, tris, extra, bytes);
+  }
+
+  function cacheEntry(obj, name, val) {
+    Object.defineProperty(obj, name, { value: val, enumerable: true, writable: false, configurable: false });
+    return val;
   }
 
   function makeCatalog(kind, names) {
@@ -56,11 +64,7 @@
       Object.defineProperty(obj, name, {
         enumerable: true,
         configurable: true,
-        get() {
-          const val = buildMesh(kind, idx);
-          Object.defineProperty(obj, name, { value: val, enumerable: true, writable: false, configurable: false });
-          return val;
-        }
+        get() { return cacheEntry(obj, name, buildMesh(kind, idx)); }
       });
     }
     return obj;
@@ -71,23 +75,102 @@
   root.SculptedModels = makeCatalog(2, MODELS);
   root.SculptedCity = makeCatalog(3, CITY);
 
+  const CATALOGS = [
+    [root.Sculpted, BODIES],
+    [root.SculptedRobots, ROBOTS],
+    [root.SculptedModels, MODELS],
+    [root.SculptedCity, CITY]
+  ];
+
+  function pendingJobs() {
+    const jobs = [];
+    for (let kind = 0; kind < CATALOGS.length; kind++) {
+      const [cat, names] = CATALOGS[kind];
+      for (let idx = 0; idx < names.length; idx++) {
+        const desc = Object.getOwnPropertyDescriptor(cat, names[idx]);
+        if (desc && desc.get) jobs.push({ kind, idx, cat, name: names[idx] });
+      }
+    }
+    return jobs;
+  }
+
+  async function preloadCooperative(jobs, done, total, onProgress) {
+    for (const j of jobs) {
+      const desc = Object.getOwnPropertyDescriptor(j.cat, j.name);
+      if (desc && desc.get) void j.cat[j.name];
+      done++;
+      if (onProgress) onProgress(done / total);
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+
+  root.SculptPreload = async onProgress => {
+    if (root.SculptReady) await root.SculptReady;
+    const jobs = pendingJobs(), total = jobs.length;
+    if (!total) { if (onProgress) onProgress(1); return; }
+    if (typeof Worker !== 'function' || !wasmMod) {
+      await preloadCooperative(jobs, 0, total, onProgress);
+      return;
+    }
+    const count = Math.min(4, Math.max(1, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency - 1 : 2)), total);
+    let next = 0, done = 0;
+    const ok = await new Promise(resolve => {
+      const workers = [];
+      let settled = false;
+      const finish = good => {
+        if (settled) return;
+        settled = true;
+        for (const w of workers) w.terminate();
+        resolve(good);
+      };
+      const feed = w => {
+        if (settled) return;
+        if (next < total) { const j = jobs[next++]; w.postMessage({ kind: j.kind, idx: j.idx }); }
+        else w.terminate();
+      };
+      try {
+        for (let i = 0; i < count; i++) {
+          const w = new Worker('js/sculpt-worker.js');
+          workers.push(w);
+          w.onmessage = e => {
+            const m = e.data;
+            if (m.error) { finish(false); return; }
+            if (m.ready) { feed(w); return; }
+            const [cat, names] = CATALOGS[m.kind];
+            cacheEntry(cat, names[m.idx], packResult(m.kind, m.points, m.tris, m.extra, new Uint8Array(m.buf)));
+            done++;
+            if (onProgress) onProgress(done / total);
+            if (done === total) finish(true);
+            else feed(w);
+          };
+          w.onerror = () => finish(false);
+          w.postMessage({ mod: wasmMod });
+        }
+      } catch (e) { finish(false); }
+    });
+    if (!ok) {
+      const rem = pendingJobs();
+      await preloadCooperative(rem, total - rem.length, total, onProgress);
+    }
+  };
+
   if (typeof module !== 'undefined' && module.exports && typeof require === 'function') {
     const fs = require('fs'), path = require('path');
     const bytes = fs.readFileSync(path.join(__dirname, 'sculpt.wasm'));
-    initInstance(new WebAssembly.Instance(new WebAssembly.Module(bytes), {}));
+    wasmMod = new WebAssembly.Module(bytes);
+    initInstance(new WebAssembly.Instance(wasmMod, {}));
     root.SculptReady = Promise.resolve();
   } else {
     const url = 'js/sculpt.wasm';
     root.SculptReady = (async () => {
       const res = await fetch(url);
       if (!res.ok) throw new Error('Failed to fetch ' + url + ' (' + res.status + ')');
-      let inst;
-      if (WebAssembly.instantiateStreaming && (res.headers.get('content-type') || '').includes('wasm')) {
-        inst = (await WebAssembly.instantiateStreaming(res, {})).instance;
+      if (WebAssembly.compileStreaming && (res.headers.get('content-type') || '').includes('wasm')) {
+        wasmMod = await WebAssembly.compileStreaming(res);
       } else {
-        inst = (await WebAssembly.instantiate(await res.arrayBuffer(), {})).instance;
+        wasmMod = await WebAssembly.compile(await res.arrayBuffer());
       }
-      initInstance(inst);
+      initInstance(new WebAssembly.Instance(wasmMod, {}));
     })();
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window);
