@@ -41,8 +41,9 @@
   const cityGeoCache = {};
   function unpackCity(name) {
     if (cityGeoCache[name]) return cityGeoCache[name];
-    const [n, , scale, text] = root.SculptedCity[name];
-    const d = Uint8Array.from(atob(text), c => c.charCodeAt(0)), v = new DataView(d.buffer), g = new T.BufferGeometry();
+    const [n, , scale, src] = root.SculptedCity[name];
+    const d = src instanceof Uint8Array ? src : Uint8Array.from(atob(src), c => c.charCodeAt(0));
+    const v = new DataView(d.buffer, d.byteOffset, d.byteLength), g = new T.BufferGeometry();
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), mat = new Float32Array(n * 3);
     const oCol = n * 6, oMat = n * 9;
     for (let i = 0; i < n; i++) {

@@ -59,8 +59,9 @@
 
   /* ---- unpack a Blood-baked robot or boss wreck from globalThis.SculptedRobots ---- */
   function unpackBot(name) {
-    const [n, tris, isWreck, text] = root.SculptedRobots[name];
-    const d = Uint8Array.from(atob(text), c => c.charCodeAt(0)), v = new DataView(d.buffer), g = new T.BufferGeometry();
+    const [n, tris, isWreck, src] = root.SculptedRobots[name];
+    const d = src instanceof Uint8Array ? src : Uint8Array.from(atob(src), c => c.charCodeAt(0));
+    const v = new DataView(d.buffer, d.byteOffset, d.byteLength), g = new T.BufferGeometry();
     const nb = v.getUint16(0, true), nw = v.getUint16(2, true);
     let off = 4;
     const bPv = new Float32Array(nb * 3), bK = new Float32Array(nb * 4), bQ = new Float32Array(nb * 4), bMt = new Float32Array(nb * 4);

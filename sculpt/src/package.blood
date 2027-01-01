@@ -1,1 +1,1 @@
-Package { name: "bloodshot", caps: [.Fs, .Stdio, .Scheduler, .Env] }
+Package { name: "bloodshot", caps: [.Fs, .Stdio, .Scheduler, .Env], ffi: Ffi { symbols: ["build_mesh"] } }

@@ -26,6 +26,7 @@
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         await load((archive && ['sim', 'ai', 'match'].includes(file) ? `/rules/${archive}/` : 'js/') + file + '.js');
+        if (file === 'sculpt' && window.SculptReady) await window.SculptReady;
         if (!i) heard = sounds();
         if (archive && file === 'match' && window.Match.VERSION !== archive) throw new Error('Daily rules version mismatch');
         step('code', (i + 1) / files.length);

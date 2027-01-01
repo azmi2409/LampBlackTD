@@ -44,8 +44,9 @@
   const lathe = (pts, n = 14) => new T.LatheGeometry((pts[0][1] > pts[pts.length - 1][1] ? pts.slice().reverse() : pts).map(p => new T.Vector2(p[0], p[1])), n);
 
   function unpackModel(name) {
-    const [n, tris, text] = root.SculptedModels[name];
-    const d = Uint8Array.from(atob(text), c => c.charCodeAt(0)), v = new DataView(d.buffer), g = new T.BufferGeometry();
+    const [n, tris, src] = root.SculptedModels[name];
+    const d = src instanceof Uint8Array ? src : Uint8Array.from(atob(src), c => c.charCodeAt(0));
+    const v = new DataView(d.buffer, d.byteOffset, d.byteLength), g = new T.BufferGeometry();
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), sm = new Float32Array(n * 3), pv = new Float32Array(n * 3), k = new Float32Array(n * 4), mt = new Float32Array(n);
     const oNor = n * 6, oSm = n * 9, oCol = n * 12, oPv = n * 15, oK = n * 21, oMt = n * 25;
     for (let i = 0; i < n; i++) {

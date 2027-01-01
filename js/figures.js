@@ -19,8 +19,10 @@
   const bodies = {};
   function body(name) { // every point: place, direction, color, two bones with the share of the second, material
     if (bodies[name]) return bodies[name];
-    const [n, tris, text] = root.Sculpted[name], raw = atob(text), d = new DataView(new ArrayBuffer(raw.length)), out = { pos: [], nor: [], col: [], bone: [], mat: [], idx: [] };
-    for (let i = 0; i < raw.length; i++) d.setUint8(i, raw.charCodeAt(i));
+    const [n, tris, src] = root.Sculpted[name], out = { pos: [], nor: [], col: [], bone: [], mat: [], idx: [] };
+    let d;
+    if (src instanceof Uint8Array) d = new DataView(src.buffer, src.byteOffset, src.byteLength);
+    else { const raw = atob(src); d = new DataView(new ArrayBuffer(raw.length)); for (let i = 0; i < raw.length; i++) d.setUint8(i, raw.charCodeAt(i)); }
     const three = f => [f(0), f(1), f(2)], N = n * 6, C = n * 9, B = n * 12, I = n * 16;
     for (let i = 0; i < n; i++) {
       out.pos.push(three(q => (d.getUint16(i * 6 + q * 2, true) - 32768) / 16000)); out.nor.push(unit(three(q => d.getUint8(N + i * 3 + q) / 127.5 - 1))); out.col.push(three(q => d.getUint8(C + i * 3 + q) / 255));
