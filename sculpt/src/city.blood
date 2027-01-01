@@ -1,0 +1,466 @@
+/// City, skyline, tollgates, bridges, lamp towers, sirens, and rooftop homes built in Blood.
+namespace bloodshot
+
+pub struct CastCity {
+    pub name: str
+    pub points: u64
+    pub tris: u64
+    pub scale: f32
+    pub data: Vec<u8>
+}
+
+priv struct CityBag {
+    pub pos: Vec<V3>
+    pub col: Vec<V3>
+    pub mat: Vec<V3>
+}
+
+priv fn cbag_new() -> CityBag { CityBag { pos: [], col: [], mat: [] } }
+
+priv fn is_city_metal(hex: u32) -> bool {
+    hex == 0x2c282cu32 || hex == 0x26232au32 || hex == 0x3d3a40u32 || hex == 0x4f6358u32 ||
+    hex == 0x6b5a4au32 || hex == 0x5c4c40u32 || hex == 0x8c3a33u32 || hex == 0xefb73au32 ||
+    hex == 0xb8324au32 || hex == 0x3a3438u32 || hex == 0x5f564eu32 || hex == 0x6d6358u32
+}
+
+priv fn is_city_scatter(hex: u32) -> bool {
+    hex == 0xefe3c8u32 || hex == 0xa9c95au32 || hex == 0x5f8f5au32
+}
+
+priv fn CityBag.put(mut b: CityBag, s: Shape, hex: u32, p: V3, r: V3, sc: V3, v: f32, glow: f32) {
+    let xf = xf_trs(p, r, sc)
+    let c = rgb_hex(hex)
+    let metal: f32 = if is_city_metal(hex) { 1.0 } else { 0.0 }
+    let soft: f32 = if is_city_scatter(hex) { 1.0 } else { 0.0 }
+    let n = s.p.len()
+    for i in 0..n {
+        let f = if v > 0.0 { 1.0 + (std.f32.sin((i / 6).to_f32() * 12.9) * 0.5) * v } else { 1.0 }
+        b.pos.push(xf.point(s.p[i]))
+        b.col.push(v3(c.x * f, c.y * f, c.z * f))
+        b.mat.push(v3(glow, metal, soft))
+    }
+}
+
+priv fn CityBag.pack(b: CityBag, name: str, scale: f32) -> CastCity {
+    let nv = b.pos.len()
+    let data: Vec<u8> = Vec.with_capacity(nv * 12)
+    for i in 0..nv {
+        put_q16(mut data, b.pos[i].x, scale)
+        put_q16(mut data, b.pos[i].y, scale)
+        put_q16(mut data, b.pos[i].z, scale)
+    }
+    for i in 0..nv {
+        put_u8(mut data, b.col[i].x)
+        put_u8(mut data, b.col[i].y)
+        put_u8(mut data, b.col[i].z)
+    }
+    for i in 0..nv {
+        put_u8(mut data, b.mat[i].x)
+        put_u8(mut data, b.mat[i].y * 0.5 + 0.5)
+        put_u8(mut data, b.mat[i].z)
+    }
+    CastCity { name: name.clone(), points: nv, tris: nv / 3, scale, data: move data }
+}
+
+priv fn split_city(b: CityBag, name_low: str, name_high: str, scale: f32) -> (CastCity, CastCity) {
+    let low = cbag_new()
+    let high = cbag_new()
+    let i: u64 = 0
+    while i + 2 < b.pos.len() {
+        let my = std.f32.max(b.pos[i].y, std.f32.max(b.pos[i + 1].y, b.pos[i + 2].y))
+        if my > 0.14 {
+            for k in 0..3 { high.pos.push(b.pos[i + k]); high.col.push(b.col[i + k]); high.mat.push(b.mat[i + k]) }
+        } else {
+            for k in 0..3 { low.pos.push(b.pos[i + k]); low.col.push(b.col[i + k]); low.mat.push(b.mat[i + k]) }
+        }
+        i += 3
+    }
+    (low.pack(name_low, scale), high.pack(name_high, scale))
+}
+
+priv struct Rng { pub t: u64 }
+priv fn rng_new(n: u64) -> Rng { Rng { t: n * 9301 + 7 } }
+priv fn Rng.next(mut r: Rng) -> f32 {
+    r.t = (r.t * 16807u64) % 2147483647u64
+    r.t.to_f32() / 2147483647.0
+}
+
+const LANE_X: f32 = 7.7
+const Z0: f32 = -11.0
+const MID: f32 = -26.0
+const CORE_Z: f32 = 19.0
+const END_Y: f32 = 20.4
+const GRID_Y: f32 = 8.5
+const CELL: f32 = 1.3
+const ROWS_F: f32 = 7.0
+
+const PAL_DECK: u32 = 0x5a5250u32
+const PAL_LIP: u32 = 0x6d6461u32
+const PAL_WALL: u32 = 0x453d3fu32
+const PAL_WALL2: u32 = 0x393236u32
+const PAL_ROOT: u32 = 0x241f24u32
+const PAL_WIN: u32 = 0xd98a3cu32
+
+priv fn at_team(team: u64, x: f32, y: f32, z: f32) -> V3 {
+    if team == 1 { v3(-x, y, 2.0 * MID - z) } else { v3(x, y, z) }
+}
+
+priv fn bridge_pt(lane: u64, p: f32) -> V3 {
+    let ax = (if lane % 2 == 1 { LANE_X } else { -LANE_X })
+    let az = Z0 + END_Y
+    let bz = CORE_Z
+    let side: f32 = if ax < 0.0 { -1.0 } else { 1.0 }
+    let mx = side * 6.6
+    let mz = az + 4.2
+    let ex = side * 2.4
+    let ez = bz - 0.4
+    let q = 1.0 - p
+    let py = std.f32.sin(std.num.clamp<f32>((p - 0.06) / 0.62, 0.0, 1.0) * 3.14159265) * 0.45
+    v3(q * q * ax + 2.0 * q * p * mx + p * p * ex, py, q * q * az + 2.0 * q * p * mz + p * p * ez)
+}
+
+priv fn put_block(mut b: CityBag, cx: f32, cz: f32, hw: f32, hl: f32, deep: f32, mut r: Rng) {
+    b.put(prim_box(hw * 2.0, 0.5, hl * 2.0), PAL_DECK, v3(cx, -0.25, cz), ZERO3, ONE3, 0.0, 0.0)
+    b.put(prim_box(hw * 2.0 + 0.34, 0.3, hl * 2.0 + 0.34), PAL_LIP, v3(cx, -0.42, cz), ZERO3, ONE3, 0.0, 0.0)
+    let y: f32 = -0.55
+    let w = hw * 0.96
+    let l = hl * 0.96
+    let cols: [u32] = [PAL_WALL, PAL_WALL2, PAL_WALL2, PAL_ROOT]
+    for i in 0..4 {
+        let h = deep * (0.2 + i.to_f32() * 0.06)
+        b.put(prim_box(w * 2.0, h, l * 2.0), cols[i], v3(cx, y - h * 0.5, cz), ZERO3, ONE3, 0.05, 0.0)
+        if i < 3 {
+            b.put(prim_box(w * 2.0 + 0.2, 0.16, l * 2.0 + 0.2), PAL_WALL, v3(cx, y - h, cz), ZERO3, ONE3, 0.0, 0.0)
+        }
+        let nw = std.f32.round(w * 1.3).to_u64()
+        for f in 0..2 {
+            for k in 0..nw {
+                let lit = r.next() < 0.2
+                let x = cx - w + (k.to_f32() + 0.5) * (2.0 * w / nw.to_f32())
+                for ei in 0..2 {
+                    let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+                    b.put(prim_box(0.5, 0.62, 0.05), if lit { PAL_WIN } else { 0x1b171bu32 }, v3(x, y - h * (0.32 + f.to_f32() * 0.4), cz + e * (l + 0.02)), ZERO3, ONE3, 0.0, if lit { 0.85 } else { 0.0 })
+                }
+            }
+        }
+        let nl = std.f32.round(l * 1.1).to_u64()
+        for f in 0..2 {
+            for k in 0..nl {
+                let lit = r.next() < 0.17
+                let z = cz - l + (k.to_f32() + 0.5) * (2.0 * l / nl.to_f32())
+                for ei in 0..2 {
+                    let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+                    b.put(prim_box(0.05, 0.62, 0.5), if lit { PAL_WIN } else { 0x1b171bu32 }, v3(cx + e * (w + 0.02), y - h * (0.32 + f.to_f32() * 0.4), z), ZERO3, ONE3, 0.0, if lit { 0.85 } else { 0.0 })
+                }
+            }
+        }
+        y -= h
+        if i == 1 { w *= 0.92; l *= 0.96 }
+    }
+}
+
+priv fn put_wire(mut b: CityBag, team: u64, x: f32, z1: f32, z2: f32) {
+    let z = z1
+    while z <= z2 + 0.001 {
+        b.put(prim_box(0.08, 0.7, 0.08), 0x2c282cu32, at_team(team, x, 0.35, z), ZERO3, ONE3, 0.0, 0.0)
+        z += 1.5
+    }
+    b.put(prim_box(0.035, 0.035, z2 - z1), 0x6d6461u32, at_team(team, x, 0.35, (z1 + z2) * 0.5), ZERO3, ONE3, 0.0, 0.0)
+    b.put(prim_box(0.035, 0.035, z2 - z1), 0x6d6461u32, at_team(team, x, 0.62, (z1 + z2) * 0.5), ZERO3, ONE3, 0.0, 0.0)
+}
+
+priv fn build_team_city(team: u64) -> (CastCity, CastCity) {
+    let b = cbag_new()
+    let r = rng_new(31 + team * 7)
+    let s: f32 = if team == 1 { -1.0 } else { 1.0 }
+    let tc: u32 = if team == 1 { 0xc05a83u32 } else { 0x4fb3a1u32 }
+    for si in 0..2 {
+        let side: f32 = if si == 0 { -1.0 } else { 1.0 }
+        let X = side * LANE_X
+        let c0 = at_team(team, X, 0.0, Z0 + 10.6)
+        put_block(mut b, c0.x, c0.z, 6.55, 12.1, 17.0, mut r)
+        let y1 = Z0 + GRID_Y - 0.1
+        let y2 = Z0 + GRID_Y + ROWS_F * CELL + 0.1
+        for ei in 0..2 {
+            let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+            b.put(prim_box(0.16, 0.2, y2 - y1), tc, at_team(team, X + e * 4.05, 0.03, (y1 + y2) * 0.5), ZERO3, ONE3, 0.0, 0.6)
+        }
+        for ei in 0..2 {
+            let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+            b.put(prim_box(1.1, 4.3, 1.1), 0x6d6461u32, at_team(team, X + e * 3.25, 2.1, Z0 - 0.7), ZERO3, ONE3, 0.0, 0.0)
+            for i in 0..4 {
+                b.put(prim_box(1.14, 0.3, 1.14), if i % 2 == 1 { 0xb8324au32 } else { 0xc9bda0u32 }, at_team(team, X + e * 3.25, 0.5 + i.to_f32() * 0.3, Z0 - 0.7), ZERO3, ONE3, 0.0, 0.0)
+            }
+            b.put(prim_box(0.5, 0.5, 0.2), 0x26232au32, at_team(team, X + e * 2.0, 4.55, Z0 - 0.1), ZERO3, ONE3, 0.0, 0.0)
+            b.put(prim_sph(0.17, 8, 6), 0xff4a3au32, at_team(team, X + e * 2.0, 4.55, Z0 + 0.02), ZERO3, ONE3, 0.0, 1.0)
+        }
+        b.put(prim_box(8.2, 0.9, 1.3), 0x4b4544u32, at_team(team, X, 4.6, Z0 - 0.7), ZERO3, ONE3, 0.0, 0.0)
+        b.put(prim_box(8.5, 0.16, 1.6), 0x6d6461u32, at_team(team, X, 5.12, Z0 - 0.7), ZERO3, ONE3, 0.0, 0.0)
+        for ei in 0..2 {
+            let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+            let g = at_team(team, X + e * 4.85, 0.0, Z0 - 0.35)
+            b.put(prim_cyl(0.4, 0.4, 0.95, 12), 0x5c4c40u32, v3(g.x, 0.47, g.z), ZERO3, ONE3, 0.0, 0.0)
+            let ys: [f32] = [0.18, 0.5, 0.84]
+            for yi in 0..3 { b.put(prim_cyl(0.43, 0.43, 0.05, 12), 0x3d3a40u32, v3(g.x, ys[yi], g.z), ZERO3, ONE3, 0.0, 0.0) }
+            b.put(prim_cyl(0.35, 0.35, 0.03, 12), 0xff8a3cu32, v3(g.x, 0.95, g.z), ZERO3, ONE3, 0.0, 1.0)
+            let ks: [f32] = [-0.22, 0.0, 0.22]
+            for ki in 0..3 {
+                let k = ks[ki]
+                b.put(prim_box(0.09, 0.14, 0.06), 0xff8a3cu32, v3(g.x + k, 0.33, g.z + s * (0.4 - std.f32.abs(k) * 0.28)), ZERO3, ONE3, 0.0, 1.0)
+            }
+        }
+        // Catwalk to the lamp
+        let lane: u64 = if side < 0.0 { 0 } else { 1 }
+        for i in 0..15 {
+            let p = 0.1 + i.to_f32() * 0.0385
+            let v = bridge_pt(lane, p)
+            let v2 = bridge_pt(lane, p + 0.02)
+            let a = std.f32.atan2(v2.x - v.x, v2.z - v.z)
+            let rot_y = a + (if team == 1 { 3.14159265 } else { 0.0 })
+            b.put(prim_box(2.3, 0.1, 0.4), if i % 2 == 1 { 0x6b5a4au32 } else { 0x5c4c40u32 }, at_team(team, v.x, v.y - 0.06, v.z), v3(0.0, rot_y, 0.0), ONE3, 0.0, 0.0)
+            for ei in 0..2 {
+                let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+                let px = v.x + std.f32.cos(a) * e * 1.14
+                let pz = v.z - std.f32.sin(a) * e * 1.14
+                b.put(prim_box(0.07, 0.6, 0.07), 0x8f8679u32, at_team(team, px, v.y + 0.25, pz), ZERO3, ONE3, 0.0, 0.0)
+                b.put(prim_box(0.05, 0.05, 0.5), 0x8f8679u32, at_team(team, px, v.y + 0.55, pz), v3(0.0, rot_y, 0.0), ONE3, 0.0, 0.0)
+            }
+        }
+        put_wire(mut b, team, X - 6.4, Z0 - 0.5, Z0 + 21.4)
+        put_wire(mut b, team, X + 6.4, Z0 - 0.5, Z0 + 21.4)
+        for i in 0..8 {
+            let e: f32 = if i % 2 == 1 { 1.0 } else { -1.0 }
+            let rr = 0.14 + r.next() * 0.2
+            let rx = X + e * (4.6 + r.next() * 1.4)
+            let rz = Z0 + 1.0 + r.next() * 19.0
+            let a0 = r.next(); let a1 = r.next(); let a2 = r.next()
+            b.put(prim_ico(rr, 0), if i % 3 != 0 { 0x6d6461u32 } else { 0x4b4544u32 }, at_team(team, rx, 0.06, rz), v3(a0, a1, a2), v3(1.0, 0.6, 1.0), 0.0, 0.0)
+        }
+    }
+    // Canal trough
+    let cz = at_team(team, 0.0, 0.0, Z0 + 10.6).z
+    b.put(prim_box(2.9, 0.4, 24.4), 0x6d6461u32, v3(0.0, -1.55, cz), ZERO3, ONE3, 0.0, 0.0)
+    for ei in 0..2 {
+        let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+        b.put(prim_box(2.84, 1.5, 0.3), 0x5a5250u32, v3(0.0, -0.76, cz + e * 12.0), ZERO3, ONE3, 0.0, 0.0)
+    }
+    for i in 0..26 {
+        let rr = 0.1 + r.next() * 0.16
+        let rx = (r.next() - 0.5) * 2.0
+        let rz = cz + (r.next() - 0.5) * 23.0
+        let a0 = r.next(); let a1 = r.next(); let a2 = r.next()
+        b.put(prim_ico(rr, 0), if i % 3 != 0 { 0x8f8679u32 } else { 0x5b4a40u32 }, v3(rx, -1.3, rz), v3(a0, a1, a2), v3(1.0, 0.6, 1.0), 0.0, 0.0)
+    }
+    for i in 0..9 {
+        let rx = (r.next() - 0.5) * 1.5
+        let ry = (r.next() - 0.5) * 1.2
+        b.put(prim_box(0.12, 0.12, 2.2), if i % 2 == 1 { 0x5c4c40u32 } else { 0x3d3a40u32 }, v3(rx, -1.26, cz + (i.to_f32() - 4.0) * 2.6), v3(0.0, ry, 0.0), ONE3, 0.0, 0.0)
+    }
+    // Lamp tower
+    let cp = at_team(team, 0.0, 0.0, CORE_Z)
+    put_block(mut b, cp.x, cp.z, 5.1, 4.9, 19.0, mut r)
+    b.put(prim_cyl(2.3, 2.6, 0.5, 8), 0x6d6461u32, v3(cp.x, 0.25, cp.z), ZERO3, ONE3, 0.0, 0.0)
+    b.put(prim_cyl(1.9, 2.1, 0.4, 8), tc, v3(cp.x, 0.68, cp.z), ZERO3, ONE3, 0.0, 0.35)
+    b.put(prim_cyl(1.6, 1.75, 0.3, 8), 0x4b4544u32, v3(cp.x, 1.0, cp.z), ZERO3, ONE3, 0.0, 0.0)
+    for i in 0..4 {
+        let a = i.to_f32() * HPI + 0.78539816
+        b.put(prim_box(0.16, 4.2, 0.16), 0x2c282cu32, v3(cp.x + std.f32.sin(a) * 1.35, 3.1, cp.z + std.f32.cos(a) * 1.35), ZERO3, ONE3, 0.0, 0.0)
+        let ys: [f32] = [1.9, 3.2, 4.5]
+        for yi in 0..3 {
+            b.put(prim_box(1.95, 0.08, 0.08), 0x2c282cu32, v3(cp.x + std.f32.sin(a + 0.78539816) * 0.95, ys[yi], cp.z + std.f32.cos(a + 0.78539816) * 0.95), v3(0.0, a + 0.78539816, 0.0), ONE3, 0.0, 0.0)
+        }
+        b.put(prim_box(0.05, 1.7, 0.7), tc, v3(cp.x + std.f32.sin(a) * 2.3, 1.7, cp.z + std.f32.cos(a) * 2.3), v3(0.0, a, 0.0), ONE3, 0.0, 0.35)
+        b.put(prim_cyl(0.05, 0.05, 2.8, 5), 0x2c282cu32, v3(cp.x + std.f32.sin(a) * 2.3, 1.4, cp.z + std.f32.cos(a) * 2.3), ZERO3, ONE3, 0.0, 0.0)
+    }
+    b.put(prim_cyl(1.75, 1.5, 0.3, 8), 0x4b4544u32, v3(cp.x, 5.25, cp.z), ZERO3, ONE3, 0.0, 0.0)
+    b.put(prim_cone(1.8, 1.1, 8), 0x3a3438u32, v3(cp.x, 5.95, cp.z), ZERO3, ONE3, 0.0, 0.0)
+    b.put(prim_cyl(0.09, 0.09, 1.0, 6), 0x2c282cu32, v3(cp.x, 6.9, cp.z), ZERO3, ONE3, 0.0, 0.0)
+    b.put(prim_sph(0.13, 7, 5), 0xff4a3au32, v3(cp.x, 7.4, cp.z), ZERO3, ONE3, 0.0, 1.0)
+    for i in 0..7 {
+        let a = i.to_f32() / 7.0 * 6.28 + 0.4
+        let h = 0.4 + r.next() * 0.6
+        b.put(prim_box(0.7, h, 0.6), if i % 2 == 1 { 0x5b4a40u32 } else { 0x4b4544u32 }, v3(cp.x + std.f32.sin(a) * 4.0, h * 0.5, cp.z + s * (std.f32.abs(std.f32.cos(a)) * 2.6 + 1.3)), v3(0.0, a, 0.0), ONE3, 0.0, 0.0)
+    }
+    if team == 0 {
+        split_city(b, "city_0_low", "city_0_high", 400.0)
+    } else {
+        split_city(b, "city_1_low", "city_1_high", 400.0)
+    }
+}
+
+priv fn build_city_far() -> CastCity {
+    let far = cbag_new()
+    let r = rng_new(77)
+    let cols: [u32] = [0x2e272bu32, 0x352c2fu32, 0x282227u32]
+    for i in 0..46 {
+        let a = r.next() * 6.28
+        let d = 42.0 + r.next() * 95.0
+        let x = std.f32.sin(a) * d
+        let z = MID + std.f32.cos(a) * d * 1.05
+        let w = 3.0 + r.next() * 5.0
+        let top = -9.0 + r.next() * 13.0 - (if d < 60.0 { 6.0 } else { 0.0 }) + (if d > 95.0 { 6.0 } else { 0.0 })
+        let h = top + 34.0
+        let depth_f = 0.7 + r.next() * 0.6
+        let ry: f32 = if r.next() < 0.8 { 0.0 } else { 0.4 }
+        let rz: f32 = if r.next() < 0.12 { 0.12 } else { 0.0 }
+        far.put(prim_box(w, h, w * depth_f), cols[i % 3], v3(x, top - h * 0.5, z), v3(0.0, ry, rz), ONE3, 0.0, 0.0)
+        if i % 3 == 0 {
+            far.put(prim_box(w * 0.5, 2.5, w * 0.4), 0x2e272bu32, v3(x + w * 0.15, top + 1.1, z), ZERO3, ONE3, 0.0, 0.0)
+        }
+        if i % 4 == 0 {
+            far.put(prim_cyl(0.5, 0.8, 9.0, 8), 0x3a2c2cu32, v3(x - w * 0.2, top + 4.0, z), ZERO3, ONE3, 0.0, 0.0)
+            far.put(prim_cyl(0.54, 0.54, 0.3, 8), 0xff5a3au32, v3(x - w * 0.2, top + 8.5, z), ZERO3, ONE3, 0.0, 0.8)
+        }
+        for _ in 0..7 {
+            if r.next() < 0.55 {
+                let is_red = r.next() < 0.3
+                let wx = x - w * 0.36 + r.next() * w * 0.72
+                let wy = top - 1.5 - r.next() * 14.0
+                for ei in 0..2 {
+                    let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+                    far.put(prim_box(0.5, 0.7, 0.06), if is_red { 0xe2503au32 } else { PAL_WIN }, v3(wx, wy, z + e * w * 0.66), ZERO3, ONE3, 0.0, 0.8)
+                }
+            }
+        }
+    }
+    far.pack("city_far", 160.0)
+}
+
+priv fn build_city_siren() -> CastCity {
+    let b = cbag_new()
+    b.put(prim_cyl(0.3, 0.34, 0.4, 10), 0xff4a3au32, v3(0.0, 0.2, 0.0), ZERO3, ONE3, 0.0, 1.0)
+    b.put(prim_box(1.5, 0.12, 0.12), 0xff9a7au32, v3(0.0, 0.25, 0.0), ZERO3, ONE3, 0.0, 1.0)
+    b.pack("city_siren", 4000.0)
+}
+
+priv fn build_home_kiln() -> (CastCity, CastCity) {
+    let b = cbag_new()
+    let stacks: [(f32, f32, f32)] = [(-5.5, 2.0, 2.6), (5.5, 2.6, 2.0), (-5.6, 4.4, 1.5)]
+    for i in 0..stacks.len() {
+        let x = stacks[i].0; let z = stacks[i].1; let h = stacks[i].2
+        b.put(prim_cyl(0.42, 0.62, h, 9), 0x8a4f3au32, v3(x, h * 0.5, z), ZERO3, ONE3, 0.12, 0.0)
+        b.put(prim_cyl(0.5, 0.5, 0.14, 9), 0x3d3a40u32, v3(x, h, z), ZERO3, ONE3, 0.0, 0.0)
+        b.put(prim_cyl(0.36, 0.36, 0.05, 9), 0xff8a3cu32, v3(x, h + 0.08, z), ZERO3, ONE3, 0.0, 1.0)
+        b.put(prim_box(0.4, 0.4, 0.1), 0xff8a3cu32, v3(x, 0.4, z + 0.6), ZERO3, ONE3, 0.0, 1.0)
+    }
+    for i in 0..6 {
+        b.put(prim_box(0.7, 0.18, 0.3), 0x6d4436u32, v3(4.9 + (i % 2).to_f32() * 0.72, 0.09 + (i / 2).to_f32() * 0.18, 20.4), v3(0.0, (i % 2).to_f32(), 0.0), ONE3, 0.0, 0.0)
+    }
+    b.put(prim_cyl(0.3, 0.42, 0.5, 8), 0x3d3a40u32, v3(-5.0, 0.25, 20.6), ZERO3, ONE3, 0.0, 0.0)
+    b.put(prim_cyl(0.28, 0.28, 0.04, 8), 0xff8a3cu32, v3(-5.0, 0.52, 20.6), ZERO3, ONE3, 0.0, 1.0)
+    split_city(b, "home_kiln_low", "home_kiln_high", 1000.0)
+}
+
+priv fn build_home_glass() -> (CastCity, CastCity) {
+    let b = cbag_new()
+    let houses: [(f32, f32, f32)] = [(-5.4, 2.6, 1.0), (5.4, 1.9, 0.8)]
+    let panes: [(f32, f32, f32)] = [(-0.66, 1.5, 0.9), (0.2, 0.9, 0.9), (0.66, 1.7, -0.9), (-0.2, 1.2, -0.9)]
+    for hi in 0..houses.len() {
+        let x = houses[hi].0; let z = houses[hi].1; let s = houses[hi].2
+        for i in 0..5 {
+            b.put(prim_box(0.07, 2.2 * s, 0.07), 0x4f6358u32, v3(x - 0.9 * s + i.to_f32() * 0.45 * s, 1.1 * s, z - 0.9), ZERO3, ONE3, 0.0, 0.0)
+            b.put(prim_box(0.07, 2.2 * s, 0.07), 0x4f6358u32, v3(x - 0.9 * s + i.to_f32() * 0.45 * s, 1.1 * s, z + 0.9), ZERO3, ONE3, 0.0, 0.0)
+        }
+        b.put(prim_box(2.0 * s, 0.08, 0.08), 0x4f6358u32, v3(x, 2.2 * s, z - 0.9), ZERO3, ONE3, 0.0, 0.0)
+        b.put(prim_box(2.0 * s, 0.08, 0.08), 0x4f6358u32, v3(x, 2.2 * s, z + 0.9), ZERO3, ONE3, 0.0, 0.0)
+        for pi in 0..panes.len() {
+            let k = panes[pi].0; let h = panes[pi].1; let q = panes[pi].2
+            b.put(prim_box(0.4 * s, h * s, 0.03), 0xa9c95au32, v3(x + k * s, h * s * 0.5 + 0.1, z + q), v3(0.0, 0.0, k * 0.1), ONE3, 0.0, 0.55)
+        }
+        for i in 0..4 {
+            b.put(prim_cone(0.16, 0.5 + i.to_f32() * 0.12, 5), 0x5f8f5au32, v3(x - 0.5 + i.to_f32() * 0.33, 0.3, z), ZERO3, ONE3, 0.0, 0.0)
+        }
+    }
+    for i in 0..9 {
+        let sign: f32 = if i % 2 == 1 { 1.0 } else { -1.0 }
+        b.put(prim_cone(0.12, 0.4 + (i % 3).to_f32() * 0.25, 4), 0xa9c95au32, v3(sign * (4.7 + (i % 4).to_f32() * 0.35), 0.15, 19.6 + (i % 3).to_f32() * 0.55), v3(0.3 - i.to_f32() * 0.07, i.to_f32(), 0.2), v3(1.0, 1.0, 0.3), 0.0, 0.5)
+    }
+    split_city(b, "home_glass_low", "home_glass_high", 1000.0)
+}
+
+priv fn build_home_night() -> (CastCity, CastCity) {
+    let b = cbag_new()
+    b.put(prim_box(1.5, 1.35, 3.3), 0x8c3a33u32, v3(-5.55, 0.95, 2.9), ZERO3, ONE3, 0.0, 0.0)
+    b.put(prim_box(1.56, 0.12, 3.4), 0xd9cdb4u32, v3(-5.55, 1.66, 2.9), ZERO3, ONE3, 0.0, 0.0)
+    b.put(prim_box(1.54, 0.16, 3.34), 0xefb73au32, v3(-5.55, 0.62, 2.9), ZERO3, ONE3, 0.0, 0.0)
+    for i in 0..4 {
+        for ei in 0..2 {
+            let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+            b.put(prim_box(0.04, 0.5, 0.58), 0xffd98au32, v3(-5.55 + e * 0.76, 1.18, 1.72 + i.to_f32() * 0.79), ZERO3, ONE3, 0.0, 0.8)
+        }
+    }
+    for ei in 0..2 {
+        let e: f32 = if ei == 0 { -1.0 } else { 1.0 }
+        b.put(prim_box(1.3, 0.3, 0.5), 0x26232au32, v3(-5.55, 0.15, 2.9 + e), ZERO3, ONE3, 0.0, 0.0)
+    }
+    let lamps: [(f32, f32)] = [(5.7, 1.4), (5.7, 4.6), (5.4, 20.3)]
+    for li in 0..lamps.len() {
+        let x = lamps[li].0; let z = lamps[li].1
+        b.put(prim_cyl(0.05, 0.08, 2.4, 6), 0x26232au32, v3(x, 1.2, z), ZERO3, ONE3, 0.0, 0.0)
+        b.put(prim_box(0.7, 0.07, 0.07), 0x26232au32, v3(x - 0.3, 2.4, z), ZERO3, ONE3, 0.0, 0.0)
+        b.put(prim_sph(0.15, 7, 5), 0xffe2a0u32, v3(x - 0.6, 2.27, z), ZERO3, ONE3, 0.0, 1.0)
+    }
+    let bzs: [f32] = [19.8, 20.8]
+    for zi in 0..2 {
+        let z = bzs[zi]
+        b.put(prim_box(1.2, 0.3, 0.12), 0xefb73au32, v3(-5.0, 0.6, z), ZERO3, ONE3, 0.0, 0.0)
+        b.put(prim_box(0.1, 0.6, 0.3), 0x26232au32, v3(-5.45, 0.3, z), ZERO3, ONE3, 0.0, 0.0)
+        b.put(prim_box(0.1, 0.6, 0.3), 0x26232au32, v3(-4.55, 0.3, z), ZERO3, ONE3, 0.0, 0.0)
+    }
+    split_city(b, "home_night_low", "home_night_high", 1000.0)
+}
+
+priv fn build_home_due() -> (CastCity, CastCity) {
+    let b = cbag_new()
+    let cabs: [(f32, f32, u64)] = [(-5.5, 1.8, 4), (5.6, 2.3, 3), (-5.6, 4.2, 2)]
+    for ci in 0..cabs.len() {
+        let x = cabs[ci].0; let z = cabs[ci].1; let n = cabs[ci].2
+        for i in 0..n {
+            let ox = (i % 2).to_f32() * 0.1
+            b.put(prim_box(0.8, 0.62, 0.72), if i % 2 == 1 { 0x5f564eu32 } else { 0x6d6358u32 }, v3(x + ox, 0.31 + i.to_f32() * 0.63, z), v3(0.0, i.to_f32() * 0.12, 0.0), ONE3, 0.0, 0.0)
+            b.put(prim_box(0.32, 0.07, 0.03), 0xc9bda0u32, v3(x + ox, 0.36 + i.to_f32() * 0.63, z + 0.38), v3(0.0, i.to_f32() * 0.12, 0.0), ONE3, 0.0, 0.0)
+        }
+    }
+    let candles: [(f32, f32, f32)] = [
+        (-4.75, 2.6, 1.0), (5.0, 3.6, 1.3), (5.5, 20.1, 1.0),
+        (-5.0, 20.4, 1.5), (-5.5, 20.9, 0.9), (4.9, 0.9, 0.9)
+    ]
+    for ci in 0..candles.len() {
+        let x = candles[ci].0; let z = candles[ci].1; let s = candles[ci].2
+        for i in 0..3 {
+            let h = (0.25 + ((i * 7) % 3).to_f32() * 0.14) * s
+            let cx = x + (i.to_f32() - 1.0) * 0.22
+            let cz = z + (i % 2).to_f32() * 0.16
+            b.put(prim_cyl(0.08, 0.1, h, 7), 0xefe3c8u32, v3(cx, h * 0.5, cz), ZERO3, ONE3, 0.0, 0.0)
+            b.put(prim_cone(0.06, 0.18, 6), 0xff86a8u32, v3(cx, h + 0.09, cz), ZERO3, ONE3, 0.0, 1.0)
+        }
+    }
+    for i in 0..10 {
+        let sign: f32 = if i % 2 == 1 { 1.0 } else { -1.0 }
+        let fx = i.to_f32() * 0.37
+        let rx = fx - std.f32.floor(fx / 1.2) * 1.2
+        let fz = i.to_f32() * 2.3
+        let rz = fz - std.f32.floor(fz / 6.0) * 6.0
+        b.put(prim_box(0.3, 0.012, 0.4), 0xd9cdb4u32, v3(sign * (4.6 + rx), 0.03, 1.0 + rz), v3(0.0, i.to_f32(), 0.0), ONE3, 0.0, 0.0)
+    }
+    split_city(b, "home_due_low", "home_due_high", 1000.0)
+}
+
+pub fn all_city() -> Vec<CastCity> {
+    let out: Vec<CastCity> = []
+    let t0 = build_team_city(0)
+    out.push(t0.0); out.push(t0.1)
+    let t1 = build_team_city(1)
+    out.push(t1.0); out.push(t1.1)
+    out.push(build_city_far())
+    out.push(build_city_siren())
+    let hk = build_home_kiln()
+    out.push(hk.0); out.push(hk.1)
+    let hg = build_home_glass()
+    out.push(hg.0); out.push(hg.1)
+    let hn = build_home_night()
+    out.push(hn.0); out.push(hn.1)
+    let hd = build_home_due()
+    out.push(hd.0); out.push(hd.1)
+    out
+}

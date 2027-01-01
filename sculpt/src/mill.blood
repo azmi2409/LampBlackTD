@@ -1,0 +1,110 @@
+/// Oil pump (mill) geometry built in Blood on Bloodshot primitives.
+namespace bloodshot
+
+pub struct CastModel {
+    pub name: str
+    pub points: u64
+    pub tris: u64
+    pub data: Vec<u8>
+}
+
+priv struct ModelPart {
+    pub pos: Vec<V3>
+    pub nor: Vec<V3>
+    pub sm: Vec<V3>
+    pub col: Vec<V3>
+    pub pv: Vec<V3>
+    pub k0: Vec<f32>
+    pub k1: Vec<f32>
+    pub k2: Vec<f32>
+    pub k3: Vec<f32>
+    pub mt: Vec<f32>
+}
+
+priv fn model_new() -> ModelPart {
+    ModelPart { pos: [], nor: [], sm: [], col: [], pv: [], k0: [], k1: [], k2: [], k3: [], mt: [] }
+}
+
+priv fn ModelPart.add(mut m: ModelPart, s: Shape, hex: u32, p: V3, r: V3, pv: V3, k: f32, trim: f32, glow: f32, mt: f32) {
+    let xf = xf_trs(p, r, ONE3)
+    let col = rgb_hex(hex)
+    let n = s.p.len()
+    let tp: Vec<V3> = Vec.with_capacity(n)
+    let tn: Vec<V3> = Vec.with_capacity(n)
+    for i in 0..n {
+        tp.push(xf.point(s.p[i]))
+        tn.push(xf_normal(xf, s.n[i]))
+    }
+    // Smooth normals per shared vertex position (matching Build in models.js)
+    for i in 0..n {
+        let pi = tp[i]
+        let sum = ZERO3
+        for j in 0..n {
+            if std.f32.abs(tp[j].x - pi.x) < 0.002 && std.f32.abs(tp[j].y - pi.y) < 0.002 && std.f32.abs(tp[j].z - pi.z) < 0.002 {
+                sum = sum.add(tn[j])
+            }
+        }
+        let sm = if sum.length() > 1.0e-6 { sum.unit() } else { tn[i] }
+        m.pos.push(pi)
+        m.nor.push(tn[i])
+        m.sm.push(sm)
+        m.col.push(col)
+        m.pv.push(pv)
+        m.k0.push(k)
+        m.k1.push(0.0)
+        m.k2.push(trim)
+        m.k3.push(glow)
+        m.mt.push(mt)
+    }
+}
+
+pub fn build_mill() -> CastModel {
+    let m = model_new()
+    m.add(prim_box(0.7, 0.12, 1.1), 0x4b464fu32, v3(0.0, 0.06, 0.0), ZERO3, v3(0.0, 0.06, 0.0), 0.0, 0.0, 0.0, 1.0)
+    m.add(prim_box(0.07, 0.95, 0.09), 0x8a6a4au32, v3(0.15, 0.55, 0.0), v3(0.0, 0.0, 0.16), v3(0.15, 0.55, 0.0), 0.0, 0.0, 0.0, 1.0)
+    m.add(prim_box(0.07, 0.95, 0.09), 0x8a6a4au32, v3(-0.15, 0.55, 0.0), v3(0.0, 0.0, -0.16), v3(-0.15, 0.55, 0.0), 0.0, 0.0, 0.0, 1.0)
+    m.add(prim_cyl(0.13, 0.16, 0.36, 9), 0x5b463cu32, v3(0.0, 0.3, 0.42), ZERO3, v3(0.0, 0.3, 0.42), 0.0, 0.0, 0.0, 0.0)
+    let pv = v3(0.0, 1.02, 0.0)
+    m.add(prim_box(0.12, 0.13, 1.05), 0xffffffu32, v3(0.0, 1.04, 0.02), ZERO3, pv, 10.0, 1.0, 0.0, 1.0)
+    m.add(prim_box(0.17, 0.34, 0.16), 0x6d6a70u32, v3(0.0, 0.96, 0.54), ZERO3, pv, 10.0, 0.0, 0.0, 1.0)
+    m.add(prim_cyl(0.02, 0.02, 0.5, 5), 0xe9dfcau32, v3(0.0, 0.62, 0.56), ZERO3, pv, 10.0, 0.0, 0.0, 0.0)
+    m.add(prim_box(0.26, 0.26, 0.24), 0x55525au32, v3(0.0, 1.0, -0.5), ZERO3, pv, 10.0, 0.0, 0.0, 1.0)
+    m.add(prim_sph(0.06, 7, 5), 0xffd98au32, v3(0.0, 1.18, 0.0), ZERO3, v3(0.0, 1.18, 0.0), 0.0, 0.0, 1.0, 0.0)
+    let nv = m.pos.len()
+    let data: Vec<u8> = Vec.with_capacity(nv * 26)
+    for i in 0..nv {
+        put_q16(mut data, m.pos[i].x, 8000.0)
+        put_q16(mut data, m.pos[i].y, 8000.0)
+        put_q16(mut data, m.pos[i].z, 8000.0)
+    }
+    for i in 0..nv {
+        put_u8(mut data, m.nor[i].x * 0.5 + 0.5)
+        put_u8(mut data, m.nor[i].y * 0.5 + 0.5)
+        put_u8(mut data, m.nor[i].z * 0.5 + 0.5)
+    }
+    for i in 0..nv {
+        put_u8(mut data, m.sm[i].x * 0.5 + 0.5)
+        put_u8(mut data, m.sm[i].y * 0.5 + 0.5)
+        put_u8(mut data, m.sm[i].z * 0.5 + 0.5)
+    }
+    for i in 0..nv {
+        put_u8(mut data, m.col[i].x)
+        put_u8(mut data, m.col[i].y)
+        put_u8(mut data, m.col[i].z)
+    }
+    for i in 0..nv {
+        put_q16(mut data, m.pv[i].x, 8000.0)
+        put_q16(mut data, m.pv[i].y, 8000.0)
+        put_q16(mut data, m.pv[i].z, 8000.0)
+    }
+    for i in 0..nv {
+        data.push(std.num.clamp<f32>(m.k0[i] + 0.5, 0.0, 255.0).to_u8())
+        data.push(std.num.clamp<f32>(m.k1[i] + 0.5, 0.0, 255.0).to_u8())
+        put_u8(mut data, m.k2[i])
+        put_u8(mut data, m.k3[i])
+    }
+    for i in 0..nv {
+        put_u8(mut data, m.mt[i])
+    }
+    CastModel { name: "mill", points: nv, tris: nv / 3, data: move data }
+}

@@ -1,0 +1,842 @@
+/// Hard-surface geometry kit in Blood, built on Bloodshot's V3 and Transform3D.
+/// Provides chamfered boxes, extruded plates, turned lathes, drums, rings, Catmull-Rom hoses,
+/// riveted armor plating, and standard primitives for robots, fighter gear, oil pumps, and the city.
+namespace bloodshot
+
+pub const HPI: f32 = 1.57079633
+pub const TAU: f32 = 6.28318531
+pub const AX_X: V3 = V3 { x: 0.0, y: 0.0, z: -1.57079633 }
+pub const AX_Z: V3 = V3 { x: 1.57079633, y: 0.0, z: 0.0 }
+pub const ZERO3: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+pub const ONE3: V3 = V3 { x: 1.0, y: 1.0, z: 1.0 }
+
+@derive(Copy)
+pub struct V2 { pub x: f32, pub y: f32 }
+@inline pub fn v2(x: f32, y: f32) -> V2 { V2 { x, y } }
+
+/// Hex RGB color (#rrggbb) in sRGB [0, 1], matching Three.js r149 Color(hex).
+@inline pub fn rgb_hex(hex: u32) -> V3 {
+    let r = ((hex >> 16u32) & 255u32).to_f32() / 255.0
+    let g = ((hex >> 8u32) & 255u32).to_f32() / 255.0
+    let b = (hex & 255u32).to_f32() / 255.0
+    v3(r, g, b)
+}
+
+/// Three.js XYZ Euler rotation + scale + translation as Transform3D.
+pub fn xf_trs(p: V3, r: V3, s: V3) -> Transform3D {
+    let cx = std.f32.cos(r.x)
+    let sx = std.f32.sin(r.x)
+    let cy = std.f32.cos(r.y)
+    let sy = std.f32.sin(r.y)
+    let cz = std.f32.cos(r.z)
+    let sz = std.f32.sin(r.z)
+    let x = v3(cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz).mul(s.x)
+    let y = v3(-cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz).mul(s.y)
+    let z = v3(sy, -sx * cy, cx * cy).mul(s.z)
+    Transform3D { x, y, z, origin: p }
+}
+
+/// Orthonormal frame at `origin` rotating (0, 1, 0) onto unit `dir` via shortest-arc quaternion.
+pub fn xf_from_y(origin: V3, dir: V3) -> Transform3D {
+    let u = dir.unit()
+    let d = u.y
+    if d < -0.999999 {
+        return Transform3D { x: v3(-1.0, 0.0, 0.0), y: v3(0.0, -1.0, 0.0), z: v3(0.0, 0.0, 1.0), origin }
+    }
+    let w = 1.0 + d
+    let qv = v3(u.z, 0.0, -u.x)
+    let xf = Transform3D.quaternion(qv, w)
+    Transform3D { origin, ..xf }
+}
+
+@inline pub fn xf_det(m: Transform3D) -> f32 {
+    m.x.dot(m.y.cross(m.z))
+}
+
+/// Inverse-transpose 3x3 normal transform (handles non-uniform scale and mirrors).
+pub fn xf_normal(m: Transform3D, n: V3) -> V3 {
+    let cx = m.y.cross(m.z)
+    let cy = m.z.cross(m.x)
+    let cz = m.x.cross(m.y)
+    let det = m.x.dot(cx)
+    if std.f32.abs(det) < 1.0e-12 { return n.unit() }
+    let inv = 1.0 / det
+    cx.mul(n.x * inv).add(cy.mul(n.y * inv)).add(cz.mul(n.z * inv)).unit()
+}
+
+// ---- Hard-surface Shape ----
+
+pub struct Shape {
+    pub p: Vec<V3>
+    pub n: Vec<V3>
+    pub e: Vec<f32>
+    pub dim: Vec<f32>
+    pub plated: bool
+}
+
+pub fn shape_new() -> Shape {
+    Shape { p: [], n: [], e: [], dim: [], plated: false }
+}
+
+pub fn Shape.push_v(mut s: Shape, p: V3, n: V3, e: f32, dim: f32) {
+    s.p.push(p)
+    s.n.push(n)
+    s.e.push(e)
+    s.dim.push(dim)
+}
+
+/// Add a flat polygon, optionally oriented to face away from `mid`.
+pub fn Shape.poly_mid(mut s: Shape, pts: [V3], edge: f32, use_mid: bool, mid: V3) {
+    let m = pts.len()
+    if m < 3 { return }
+    let a = pts[0]
+    let u = pts[1].sub(a)
+    let v = pts[2].sub(a)
+    let nrm = u.cross(v).unit()
+    let rev = false
+    if use_mid {
+        let cx: f32 = 0.0
+        let cy: f32 = 0.0
+        let cz: f32 = 0.0
+        for i in 0..m {
+            cx += pts[i].x
+            cy += pts[i].y
+            cz += pts[i].z
+        }
+        let inv = 1.0 / m.to_f32()
+        let o = v3(cx * inv - mid.x, cy * inv - mid.y, cz * inv - mid.z)
+        if o.dot(nrm) < 0.0 {
+            nrm = nrm.mul(-1.0)
+            rev = true
+        }
+    }
+    for i in 1..(m - 1) {
+        let p0 = if rev { pts[m - 1] } else { pts[0] }
+        let p1 = if rev { pts[m - 1 - i] } else { pts[i] }
+        let p2 = if rev { pts[m - 2 - i] } else { pts[i + 1] }
+        s.push_v(p0, nrm, edge, 1.0)
+        s.push_v(p1, nrm, edge, 1.0)
+        s.push_v(p2, nrm, edge, 1.0)
+    }
+}
+
+pub fn Shape.poly(mut s: Shape, pts: [V3], edge: f32, mid: V3) {
+    s.poly_mid(pts, edge, true, mid)
+}
+
+pub fn Shape.poly_raw(mut s: Shape, pts: [V3], edge: f32) {
+    s.poly_mid(pts, edge, false, ZERO3)
+}
+
+priv fn cbox_warp(h: f32, tx: f32, tz: f32, lean: f32, px: f32, py: f32, pz: f32) -> V3 {
+    let t = py / h + 0.5
+    v3(px * (1.0 + (tx - 1.0) * t), py, pz * (1.0 + (tz - 1.0) * t) + lean * t)
+}
+
+/// Chamfered box with optional top taper (tx, tz) and forward lean.
+pub fn cbox_opt(w: f32, h: f32, d: f32, c_in: f32, tx: f32, tz: f32, lean: f32) -> Shape {
+    let s = shape_new()
+    let hw = w * 0.5
+    let hh = h * 0.5
+    let hd = d * 0.5
+    let c = std.f32.min(c_in, std.f32.min(hw * 0.8, std.f32.min(hh * 0.8, hd * 0.8)))
+    let mid = v3(0.0, 0.0, lean * 0.5)
+    for qi in 0..2 {
+        let q: f32 = if qi == 0 { -1.0 } else { 1.0 }
+        s.poly([
+            cbox_warp(h, tx, tz, lean, q * hw, -(hh - c), -(hd - c)),
+            cbox_warp(h, tx, tz, lean, q * hw, hh - c, -(hd - c)),
+            cbox_warp(h, tx, tz, lean, q * hw, hh - c, hd - c),
+            cbox_warp(h, tx, tz, lean, q * hw, -(hh - c), hd - c),
+        ], 0.0, mid)
+        s.poly([
+            cbox_warp(h, tx, tz, lean, -(hw - c), q * hh, -(hd - c)),
+            cbox_warp(h, tx, tz, lean, hw - c, q * hh, -(hd - c)),
+            cbox_warp(h, tx, tz, lean, hw - c, q * hh, hd - c),
+            cbox_warp(h, tx, tz, lean, -(hw - c), q * hh, hd - c),
+        ], 0.0, mid)
+        s.poly([
+            cbox_warp(h, tx, tz, lean, -(hw - c), -(hh - c), q * hd),
+            cbox_warp(h, tx, tz, lean, hw - c, -(hh - c), q * hd),
+            cbox_warp(h, tx, tz, lean, hw - c, hh - c, q * hd),
+            cbox_warp(h, tx, tz, lean, -(hw - c), hh - c, q * hd),
+        ], 0.0, mid)
+        for ri in 0..2 {
+            let r: f32 = if ri == 0 { -1.0 } else { 1.0 }
+            s.poly([
+                cbox_warp(h, tx, tz, lean, q * hw, r * (hh - c), -(hd - c)),
+                cbox_warp(h, tx, tz, lean, q * hw, r * (hh - c), hd - c),
+                cbox_warp(h, tx, tz, lean, q * (hw - c), r * hh, hd - c),
+                cbox_warp(h, tx, tz, lean, q * (hw - c), r * hh, -(hd - c)),
+            ], 1.0, mid)
+            s.poly([
+                cbox_warp(h, tx, tz, lean, q * hw, -(hh - c), r * (hd - c)),
+                cbox_warp(h, tx, tz, lean, q * hw, hh - c, r * (hd - c)),
+                cbox_warp(h, tx, tz, lean, q * (hw - c), hh - c, r * hd),
+                cbox_warp(h, tx, tz, lean, q * (hw - c), -(hh - c), r * hd),
+            ], 1.0, mid)
+            s.poly([
+                cbox_warp(h, tx, tz, lean, -(hw - c), q * hh, r * (hd - c)),
+                cbox_warp(h, tx, tz, lean, hw - c, q * hh, r * (hd - c)),
+                cbox_warp(h, tx, tz, lean, hw - c, q * (hh - c), r * hd),
+                cbox_warp(h, tx, tz, lean, -(hw - c), q * (hh - c), r * hd),
+            ], 1.0, mid)
+            for ti in 0..2 {
+                let t: f32 = if ti == 0 { -1.0 } else { 1.0 }
+                s.poly([
+                    cbox_warp(h, tx, tz, lean, q * hw, r * (hh - c), t * (hd - c)),
+                    cbox_warp(h, tx, tz, lean, q * (hw - c), r * hh, t * (hd - c)),
+                    cbox_warp(h, tx, tz, lean, q * (hw - c), r * (hh - c), t * hd),
+                ], 1.0, mid)
+            }
+        }
+    }
+    s.plated = true
+    s
+}
+
+pub fn cbox(w: f32, h: f32, d: f32, c: f32) -> Shape {
+    cbox_opt(w, h, d, c, 1.0, 1.0, 0.0)
+}
+
+pub fn slab(w: f32, h: f32, d: f32) -> Shape {
+    let s = shape_new()
+    let hw = w * 0.5
+    let hh = h * 0.5
+    let hd = d * 0.5
+    for qi in 0..2 {
+        let q: f32 = if qi == 0 { -1.0 } else { 1.0 }
+        s.poly([v3(q * hw, -hh, -hd), v3(q * hw, hh, -hd), v3(q * hw, hh, hd), v3(q * hw, -hh, hd)], 0.0, ZERO3)
+        s.poly([v3(-hw, q * hh, -hd), v3(hw, q * hh, -hd), v3(hw, q * hh, hd), v3(-hw, q * hh, hd)], 0.0, ZERO3)
+        s.poly([v3(-hw, -hh, q * hd), v3(hw, -hh, q * hd), v3(hw, hh, q * hd), v3(-hw, hh, q * hd)], 0.0, ZERO3)
+    }
+    s
+}
+
+// ---- 2D polygon helpers ----
+
+pub fn poly2_area(q: [V2]) -> f32 {
+    let n = q.len()
+    if n < 3 { return 0.0 }
+    let s: f32 = 0.0
+    for i in 0..n {
+        let a = q[i]
+        let b = q[(i + 1) % n]
+        s += a.x * b.y - b.x * a.y
+    }
+    s * 0.5
+}
+
+priv fn pt_in_tri2(p: V2, a: V2, b: V2, c: V2) -> bool {
+    let d1 = (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y)
+    let d2 = (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y)
+    let d3 = (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y)
+    let has_neg = d1 < -1.0e-7 || d2 < -1.0e-7 || d3 < -1.0e-7
+    let has_pos = d1 > 1.0e-7 || d2 > 1.0e-7 || d3 > 1.0e-7
+    !(has_neg && has_pos)
+}
+
+pub fn ear_clip(pts: [V2]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let n = pts.len()
+    if n < 3 { return out }
+    let idx: Vec<u64> = []
+    for i in 0..n { idx.push(i) }
+    let guard: u64 = 0
+    while idx.len() > 3 && guard < n * n + 16 {
+        guard += 1
+        let m = idx.len()
+        let clipped = false
+        for i in 0..m {
+            let i0 = idx[(i + m - 1) % m]
+            let i1 = idx[i]
+            let i2 = idx[(i + 1) % m]
+            let a = pts[i0]
+            let b = pts[i1]
+            let c = pts[i2]
+            let cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+            if cross <= 1.0e-8 { continue }
+            let ok = true
+            for j in 0..m {
+                let k = idx[j]
+                if k == i0 || k == i1 || k == i2 { continue }
+                if pt_in_tri2(pts[k], a, b, c) {
+                    ok = false
+                    break
+                }
+            }
+            if ok {
+                out.push(i0)
+                out.push(i1)
+                out.push(i2)
+                let next: Vec<u64> = []
+                for j in 0..m { if j != i { next.push(idx[j]) } }
+                idx = next
+                clipped = true
+                break
+            }
+        }
+        if !clipped { break }
+    }
+    if idx.len() == 3 {
+        out.push(idx[0])
+        out.push(idx[1])
+        out.push(idx[2])
+    }
+    out
+}
+
+pub fn plate(pts_in: [V2], d: f32, c: f32) -> Shape {
+    let s = shape_new()
+    let n = pts_in.len()
+    if n < 3 { return s }
+    let pts: Vec<V2> = []
+    if poly2_area(pts_in) < 0.0 {
+        for i in 0..n { pts.push(pts_in[n - 1 - i]) }
+    } else {
+        for i in 0..n { pts.push(pts_in[i]) }
+    }
+    let hd = d * 0.5
+    let inn: Vec<V2> = []
+    for i in 0..n {
+        let a = pts[(i + n - 1) % n]
+        let p = pts[i]
+        let b = pts[(i + 1) % n]
+        let l1 = std.f32.sqrt((p.x - a.x) * (p.x - a.x) + (p.y - a.y) * (p.y - a.y))
+        let l2 = std.f32.sqrt((b.x - p.x) * (b.x - p.x) + (b.y - p.y) * (b.y - p.y))
+        let n1x = -(p.y - a.y) / std.f32.max(l1, 1.0e-7)
+        let n1y = (p.x - a.x) / std.f32.max(l1, 1.0e-7)
+        let n2x = -(b.y - p.y) / std.f32.max(l2, 1.0e-7)
+        let n2y = (b.x - p.x) / std.f32.max(l2, 1.0e-7)
+        let k = c / std.f32.max(0.3, 1.0 + n1x * n2x + n1y * n2y)
+        inn.push(v2(p.x + (n1x + n2x) * k, p.y + (n1y + n2y) * k))
+    }
+    let tris = ear_clip(inn)
+    for qi in 0..2 {
+        let q: f32 = if qi == 0 { -1.0 } else { 1.0 }
+        let ti: u64 = 0
+        while ti + 2 < tris.len() {
+            let p0 = inn[tris[ti]]
+            let p1 = inn[tris[ti + 1]]
+            let p2 = inn[tris[ti + 2]]
+            s.poly([v3(p0.x, p0.y, q * hd), v3(p1.x, p1.y, q * hd), v3(p2.x, p2.y, q * hd)], 0.0, v3(p0.x, p0.y, 0.0))
+            ti += 3
+        }
+        for i in 0..n {
+            let j = (i + 1) % n
+            let a = pts[i]
+            let b = pts[j]
+            let z = q * (hd - c)
+            let p0 = v3(a.x, a.y, z)
+            let p1 = v3(b.x, b.y, z)
+            let p2 = v3(inn[j].x, inn[j].y, q * hd)
+            let p3 = v3(inn[i].x, inn[i].y, q * hd)
+            if q > 0.0 { s.poly_raw([p0, p1, p2, p3], 1.0) }
+            else { s.poly_raw([p3, p2, p1, p0], 1.0) }
+        }
+    }
+    for i in 0..n {
+        let a = pts[i]
+        let b = pts[(i + 1) % n]
+        s.poly_raw([v3(a.x, a.y, -hd + c), v3(b.x, b.y, -hd + c), v3(b.x, b.y, hd - c), v3(a.x, a.y, hd - c)], 0.0)
+    }
+    s.plated = true
+    s
+}
+
+@derive(Copy)
+pub struct Prof { pub r: f32, pub y: f32, pub e: f32 }
+@inline pub fn pr(r: f32, y: f32) -> Prof { Prof { r, y, e: 0.0 } }
+@inline pub fn pre(r: f32, y: f32) -> Prof { Prof { r, y, e: 1.0 } }
+
+pub fn turn(prof: [Prof], n: u64) -> Shape {
+    let s = shape_new()
+    if prof.len() < 2 || n < 3 { return s }
+    for i in 0..(prof.len() - 1) {
+        let r0 = prof[i].r
+        let y0 = prof[i].y
+        let edge = prof[i].e
+        let r1 = prof[i + 1].r
+        let y1 = prof[i + 1].y
+        let l = std.f32.sqrt((r1 - r0) * (r1 - r0) + (y1 - y0) * (y1 - y0))
+        if l < 1.0e-6 { continue }
+        let nr = (y1 - y0) / l
+        let ny = -(r1 - r0) / l
+        for k in 0..n {
+            let a = k.to_f32() / n.to_f32() * TAU
+            let b = (k + 1).to_f32() / n.to_f32() * TAU
+            let sa = std.f32.sin(a)
+            let ca = std.f32.cos(a)
+            let sb = std.f32.sin(b)
+            let cb = std.f32.cos(b)
+            let p0 = v3(sa * r0, y0, ca * r0)
+            let n0 = v3(sa * nr, ny, ca * nr)
+            let p1 = v3(sb * r0, y0, cb * r0)
+            let n1 = v3(sb * nr, ny, cb * nr)
+            let p2 = v3(sb * r1, y1, cb * r1)
+            let n2 = v3(sb * nr, ny, cb * nr)
+            let p3 = v3(sa * r1, y1, ca * r1)
+            let n3 = v3(sa * nr, ny, ca * nr)
+            if r0 < 1.0e-6 {
+                s.push_v(p0, n0, edge, 1.0)
+                s.push_v(p2, n2, edge, 1.0)
+                s.push_v(p3, n3, edge, 1.0)
+            } else if r1 < 1.0e-6 {
+                s.push_v(p0, n0, edge, 1.0)
+                s.push_v(p1, n1, edge, 1.0)
+                s.push_v(p2, n2, edge, 1.0)
+            } else {
+                s.push_v(p0, n0, edge, 1.0)
+                s.push_v(p1, n1, edge, 1.0)
+                s.push_v(p2, n2, edge, 1.0)
+                s.push_v(p0, n0, edge, 1.0)
+                s.push_v(p2, n2, edge, 1.0)
+                s.push_v(p3, n3, edge, 1.0)
+            }
+        }
+    }
+    s
+}
+
+pub fn drum_c(r: f32, h: f32, n: u64, c: f32) -> Shape {
+    turn([pr(0.0, -h * 0.5), pre(r - c, -h * 0.5), pr(r, -h * 0.5 + c), pre(r, h * 0.5 - c), pr(r - c, h * 0.5), pr(0.0, h * 0.5)], n)
+}
+
+pub fn drum(r: f32, h: f32, n: u64) -> Shape {
+    drum_c(r, h, n, std.f32.min(r, h) * 0.16)
+}
+
+pub fn ring(r: f32, w: f32, h: f32, n: u64) -> Shape {
+    let c = std.f32.min(w, h) * 0.25
+    let hw = w * 0.5
+    let hh = h * 0.5
+    turn([pr(r - hw, -hh), pre(r + hw - c, -hh), pr(r + hw, -hh + c), pre(r + hw, hh - c), pr(r + hw - c, hh), pr(r - hw, hh), pr(r - hw, -hh)], n)
+}
+
+priv fn catmull_eval(a: f32, b: f32, c: f32, d: f32, w: f32, w2: f32, w3: f32) -> f32 {
+    let v0 = (c - a) * 0.5
+    let v1 = (d - b) * 0.5
+    (2.0 * b - 2.0 * c + v0 + v1) * w3 + (-3.0 * b + 3.0 * c - 2.0 * v0 - v1) * w2 + v0 * w + b
+}
+
+priv fn catmull_point(pts: [V3], t: f32) -> V3 {
+    let n = pts.len()
+    let p = (n - 1).to_f32() * t
+    let int_p = std.f32.floor(p).to_u64()
+    let w = p - int_p.to_f32()
+    if int_p >= n - 1 { return pts[n - 1] }
+    let p0 = if int_p == 0 { pts[0] } else { pts[int_p - 1] }
+    let p1 = pts[int_p]
+    let p2 = pts[int_p + 1]
+    let p3 = if int_p + 2 >= n { pts[n - 1] } else { pts[int_p + 2] }
+    let w2 = w * w
+    let w3 = w2 * w
+    v3(
+        catmull_eval(p0.x, p1.x, p2.x, p3.x, w, w2, w3),
+        catmull_eval(p0.y, p1.y, p2.y, p3.y, w, w2, w3),
+        catmull_eval(p0.z, p1.z, p2.z, p3.z, w, w2, w3)
+    )
+}
+
+pub fn hose(pts: [V3], r: f32, seg: u64, n: u64) -> Shape {
+    let s = shape_new()
+    if pts.len() < 2 || seg < 1 || n < 3 { return s }
+    let centers: Vec<V3> = []
+    let tangents: Vec<V3> = []
+    for i in 0..(seg + 1) {
+        let t = i.to_f32() / seg.to_f32()
+        centers.push(catmull_point(pts, t))
+        let t0 = std.f32.max(0.0, t - 0.001)
+        let t1 = std.f32.min(1.0, t + 0.001)
+        tangents.push(catmull_point(pts, t1).sub(catmull_point(pts, t0)).unit())
+    }
+    let normals: Vec<V3> = []
+    let binormals: Vec<V3> = []
+    let t0 = tangents[0]
+    let ref_v = if std.f32.abs(t0.x) <= std.f32.abs(t0.y) && std.f32.abs(t0.x) <= std.f32.abs(t0.z) { v3(1.0, 0.0, 0.0) }
+        else if std.f32.abs(t0.y) <= std.f32.abs(t0.z) { v3(0.0, 1.0, 0.0) }
+        else { v3(0.0, 0.0, 1.0) }
+    let n0 = t0.cross(ref_v).unit()
+    let b0 = t0.cross(n0).unit()
+    normals.push(n0)
+    binormals.push(b0)
+    for i in 1..(seg + 1) {
+        let prev_t = tangents[i - 1]
+        let cur_t = tangents[i]
+        let prev_n = normals[i - 1]
+        let ax = prev_t.cross(cur_t)
+        let cur_n = prev_n
+        if ax.length() > 1.0e-5 {
+            let ax_u = ax.unit()
+            let ang = std.f32.acos(std.num.clamp<f32>(prev_t.dot(cur_t), -1.0, 1.0))
+            let ca = std.f32.cos(ang)
+            let sa = std.f32.sin(ang)
+            cur_n = prev_n.mul(ca).add(ax_u.cross(prev_n).mul(sa)).add(ax_u.mul(ax_u.dot(prev_n) * (1.0 - ca))).unit()
+        }
+        normals.push(cur_n)
+        binormals.push(cur_t.cross(cur_n).unit())
+    }
+    for i in 0..seg {
+        for j in 0..n {
+            let a0 = j.to_f32() / n.to_f32() * TAU
+            let a1 = (j + 1).to_f32() / n.to_f32() * TAU
+            let ca0 = std.f32.cos(a0)
+            let sa0 = std.f32.sin(a0)
+            let ca1 = std.f32.cos(a1)
+            let sa1 = std.f32.sin(a1)
+            let n00 = normals[i].mul(-ca0).add(binormals[i].mul(sa0)).unit()
+            let n01 = normals[i].mul(-ca1).add(binormals[i].mul(sa1)).unit()
+            let n10 = normals[i + 1].mul(-ca0).add(binormals[i + 1].mul(sa0)).unit()
+            let n11 = normals[i + 1].mul(-ca1).add(binormals[i + 1].mul(sa1)).unit()
+            let p00 = centers[i].add(n00.mul(r))
+            let p01 = centers[i].add(n01.mul(r))
+            let p10 = centers[i + 1].add(n10.mul(r))
+            let p11 = centers[i + 1].add(n11.mul(r))
+            s.push_v(p00, n00, 0.0, 1.0)
+            s.push_v(p10, n10, 0.0, 1.0)
+            s.push_v(p11, n11, 0.0, 1.0)
+            s.push_v(p00, n00, 0.0, 1.0)
+            s.push_v(p11, n11, 0.0, 1.0)
+            s.push_v(p01, n01, 0.0, 1.0)
+        }
+    }
+    s
+}
+
+// ---- Riveted armor plating on flat painted faces ----
+
+priv fn hull_2d(pts_in: [V2]) -> Vec<V2> {
+    let n = pts_in.len()
+    if n < 3 { return [] }
+    let q: Vec<V2> = []
+    for i in 0..n { q.push(pts_in[i]) }
+    for i in 1..n {
+        let key = q[i]
+        let j = i
+        while j > 0 && (q[j - 1].x > key.x || (q[j - 1].x == key.x && q[j - 1].y > key.y)) {
+            q[j] = q[j - 1]
+            j -= 1
+        }
+        q[j] = key
+    }
+    let lower: Vec<V2> = []
+    for i in 0..n {
+        let c = q[i]
+        while lower.len() > 1 {
+            let a = lower[lower.len() - 2]
+            let b = lower[lower.len() - 1]
+            if (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 1.0e-7 {
+                let _ = lower.pop() ?? v2(0.0, 0.0)
+            } else { break }
+        }
+        lower.push(c)
+    }
+    let _ = lower.pop() ?? v2(0.0, 0.0)
+    let upper: Vec<V2> = []
+    for ri in 0..n {
+        let c = q[n - 1 - ri]
+        while upper.len() > 1 {
+            let a = upper[upper.len() - 2]
+            let b = upper[upper.len() - 1]
+            if (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 1.0e-7 {
+                let _ = upper.pop() ?? v2(0.0, 0.0)
+            } else { break }
+        }
+        upper.push(c)
+    }
+    let _ = upper.pop() ?? v2(0.0, 0.0)
+    for i in 0..upper.len() { lower.push(upper[i]) }
+    lower
+}
+
+priv fn clip_2d(q: [V2], axis_y: bool, at: f32, way: f32) -> Vec<V2> {
+    let n = q.len()
+    let out: Vec<V2> = []
+    for i in 0..n {
+        let a = q[i]
+        let b = q[(i + 1) % n]
+        let ax = if axis_y { a.y } else { a.x }
+        let bx = if axis_y { b.y } else { b.x }
+        let x = (ax - at) * way
+        let y = (bx - at) * way
+        if x >= 0.0 { out.push(a) }
+        if x * y < -1.0e-12 {
+            let t = x / (x - y)
+            out.push(v2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t))
+        }
+    }
+    hull_2d(out)
+}
+
+priv fn shrink_2d(q: [V2], by: f32) -> Vec<V2> {
+    let n = q.len()
+    if n < 3 { return [] }
+    let lx: Vec<f32> = []
+    let ly: Vec<f32> = []
+    let lc: Vec<f32> = []
+    for i in 0..n {
+        let a = q[i]
+        let b = q[(i + 1) % n]
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        let l = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 1.0e-9)
+        let nx = -dy / l
+        let ny = dx / l
+        lx.push(nx)
+        ly.push(ny)
+        lc.push(nx * a.x + ny * a.y + by)
+    }
+    let out: Vec<V2> = []
+    for i in 0..n {
+        let p = (i + n - 1) % n
+        let d = lx[p] * ly[i] - ly[p] * lx[i]
+        if std.f32.abs(d) < 1.0e-4 { return [] }
+        let cx = (lc[p] * ly[i] - ly[p] * lc[i]) / d
+        let cy = (lx[p] * lc[i] - lc[p] * lx[i]) / d
+        for j in 0..n {
+            if lx[j] * cx + ly[j] * cy <= lc[j] - 1.0e-6 { return [] }
+        }
+        out.push(v2(cx, cy))
+    }
+    out
+}
+
+priv struct ArmorSide {
+    pub k0: i64, pub k1: i64, pub k2: i64, pub k3: i64
+    pub n: V3
+    pub area: f32
+    pub pts: Vec<V3>
+}
+
+pub fn armor(s: Shape) -> Shape {
+    let out = Shape { p: s.p.clone(), n: s.n.clone(), e: s.e.clone(), dim: s.dim.clone(), plated: false }
+    let sides: Vec<ArmorSide> = []
+    let i: u64 = 0
+    while i + 2 < s.p.len() {
+        let a = s.p[i]
+        let b = s.p[i + 1]
+        let c = s.p[i + 2]
+        let cr = b.sub(a).cross(c.sub(a))
+        let area = cr.length() * 0.5
+        if area >= 1.0e-7 {
+            let nrm = cr.unit()
+            let k0 = std.f32.round(nrm.x * 50.0).to_i64()
+            let k1 = std.f32.round(nrm.y * 50.0).to_i64()
+            let k2 = std.f32.round(nrm.z * 50.0).to_i64()
+            let k3 = std.f32.round(nrm.dot(a) * 500.0).to_i64()
+            let found = false
+            for si in 0..sides.len() {
+                if sides[si].k0 == k0 && sides[si].k1 == k1 && sides[si].k2 == k2 && sides[si].k3 == k3 {
+                    sides[si].area = sides[si].area + area
+                    sides[si].pts.push(a)
+                    sides[si].pts.push(b)
+                    sides[si].pts.push(c)
+                    found = true
+                    break
+                }
+            }
+            if !found {
+                let pts: Vec<V3> = [a, b, c]
+                sides.push(ArmorSide { k0, k1, k2, k3, n: nrm, area, pts })
+            }
+        }
+        i += 3
+    }
+    for si in 0..sides.len() {
+        let nrm = sides[si].n
+        let area = sides[si].area
+        if area <= 0.002 { continue }
+        let pts = sides[si].pts
+        let o = pts[0]
+        let long = ZERO3
+        let best_d: f32 = 0.0
+        for pi in 0..pts.len() {
+            let d = pts[pi].sub(o)
+            let d2 = d.dot(d)
+            if d2 > best_d {
+                best_d = d2
+                long = d
+            }
+        }
+        let long_u = long.unit()
+        let side_v = if std.f32.abs(nrm.y) > 0.8 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }
+        let base_u = if std.f32.abs(side_v.dot(nrm)) < 0.95 { side_v } else { long_u }
+        let u = base_u.sub(nrm.mul(side_v.dot(nrm))).unit()
+        let v = nrm.cross(u)
+        let proj: Vec<V2> = []
+        for pi in 0..pts.len() {
+            let d = pts[pi].sub(o)
+            proj.push(v2(d.dot(u), d.dot(v)))
+        }
+        let flat = hull_2d(proj)
+        if flat.len() < 3 { continue }
+        if std.f32.abs(poly2_area(flat) - area) > area * 0.03 { continue }
+        let umin = flat[0].x
+        let umax = flat[0].x
+        let vmin = flat[0].y
+        let vmax = flat[0].y
+        for pi in 1..flat.len() {
+            if flat[pi].x < umin { umin = flat[pi].x }
+            if flat[pi].x > umax { umax = flat[pi].x }
+            if flat[pi].y < vmin { vmin = flat[pi].y }
+            if flat[pi].y > vmax { vmax = flat[pi].y }
+        }
+        let lu = umax - umin
+        let lw = vmax - vmin
+        if std.f32.min(lu, lw) < 0.042 { continue }
+        let axis_y = !(lu > lw)
+        let lo = if axis_y { vmin } else { umin }
+        let hi = if axis_y { vmax } else { umax }
+        let rows_f = std.f32.round((hi - lo) / 0.3)
+        let rows: u64 = if rows_f < 1.0 { 1 } else if rows_f > 3.0 { 3 } else { rows_f.to_u64() }
+        let gap = std.f32.min(0.02, std.f32.min(lu, lw) * 0.12)
+        let rise = gap * 0.5
+        for r in 0..rows {
+            let cut = (hi - lo) / rows.to_f32()
+            let from = lo + r.to_f32() * cut
+            let to = from + cut
+            let part = shrink_2d(clip_2d(clip_2d(flat, axis_y, from, 1.0), axis_y, to, -1.0), gap)
+            let top = shrink_2d(part, rise * 0.8)
+            if part.len() < 3 || top.len() != part.len() || poly2_area(top) < 0.0008 { continue }
+            let pn = part.len()
+            for pi in 0..pn {
+                let pj = (pi + 1) % pn
+                let a = o.add(u.mul(part[pi].x)).add(v.mul(part[pi].y))
+                let b = o.add(u.mul(part[pj].x)).add(v.mul(part[pj].y))
+                let c = o.add(u.mul(top[pj].x)).add(v.mul(top[pj].y)).add(nrm.mul(rise))
+                let d = o.add(u.mul(top[pi].x)).add(v.mul(top[pi].y)).add(nrm.mul(rise))
+                let tn1 = b.sub(a).cross(c.sub(a)).unit()
+                out.push_v(a, tn1, 1.0, 0.3)
+                out.push_v(b, tn1, 1.0, 0.3)
+                out.push_v(c, tn1, 1.0, 1.35)
+                let tn2 = c.sub(a).cross(d.sub(a)).unit()
+                out.push_v(a, tn2, 1.0, 0.3)
+                out.push_v(c, tn2, 1.0, 1.35)
+                out.push_v(d, tn2, 1.0, 1.35)
+                if pi > 1 {
+                    let t0 = o.add(u.mul(top[0].x)).add(v.mul(top[0].y)).add(nrm.mul(rise))
+                    let t1 = o.add(u.mul(top[pi - 1].x)).add(v.mul(top[pi - 1].y)).add(nrm.mul(rise))
+                    let t2 = o.add(u.mul(top[pi].x)).add(v.mul(top[pi].y)).add(nrm.mul(rise))
+                    let tnt = t1.sub(t0).cross(t2.sub(t0)).unit()
+                    out.push_v(t0, tnt, 0.0, 1.0)
+                    out.push_v(t1, tnt, 0.0, 1.0)
+                    out.push_v(t2, tnt, 0.0, 1.0)
+                }
+            }
+            let nails = shrink_2d(top, 0.02)
+            if nails.len() == top.len() && poly2_area(nails) > 0.002 && nails.len() < 7 {
+                for ni in 0..nails.len() {
+                    let nc = nails[ni]
+                    let nr: f32 = 0.0075
+                    for k in 0..5 {
+                        let a0 = k.to_f32() * 1.256637
+                        let a1 = ((k + 1) % 5).to_f32() * 1.256637
+                        let p0 = o.add(u.mul(nc.x + std.f32.cos(a0) * nr)).add(v.mul(nc.y + std.f32.sin(a0) * nr)).add(nrm.mul(rise))
+                        let p1 = o.add(u.mul(nc.x + std.f32.cos(a1) * nr)).add(v.mul(nc.y + std.f32.sin(a1) * nr)).add(nrm.mul(rise))
+                        let p2 = o.add(u.mul(nc.x)).add(v.mul(nc.y)).add(nrm.mul(rise + 0.006))
+                        let tnn = p1.sub(p0).cross(p2.sub(p0)).unit()
+                        out.push_v(p0, tnn, 1.0, 0.4)
+                        out.push_v(p1, tnn, 1.0, 0.4)
+                        out.push_v(p2, tnn, 1.0, 1.25)
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+// ---- Standard primitives for oil pump & city world ----
+
+pub fn prim_box(w: f32, h: f32, d: f32) -> Shape { slab(w, h, d) }
+
+pub fn prim_cyl(rt: f32, rb: f32, h: f32, n: u64) -> Shape {
+    let hh = h * 0.5
+    turn([pr(0.0, -hh), pr(rb, -hh), pr(rt, hh), pr(0.0, hh)], n)
+}
+
+pub fn prim_cone(r: f32, h: f32, n: u64) -> Shape {
+    let hh = h * 0.5
+    turn([pr(0.0, -hh), pr(r, -hh), pr(0.0, hh)], n)
+}
+
+pub fn prim_sph(r: f32, ws: u64, hs: u64) -> Shape {
+    let prof: Vec<Prof> = []
+    for i in 0..(hs + 1) {
+        let phi = i.to_f32() / hs.to_f32() * 3.14159265
+        let rad = std.f32.sin(phi) * r
+        let y = -std.f32.cos(phi) * r
+        prof.push(pr(rad, y))
+    }
+    turn(prof, ws)
+}
+
+pub fn prim_ico(r: f32, detail: u64) -> Shape {
+    let t = (1.0 + std.f32.sqrt(5.0)) * 0.5
+    let raw: Vec<V3> = [
+        v3(-1.0, t, 0.0).unit(), v3(1.0, t, 0.0).unit(), v3(-1.0, -t, 0.0).unit(), v3(1.0, -t, 0.0).unit(),
+        v3(0.0, -1.0, t).unit(), v3(0.0, 1.0, t).unit(), v3(0.0, -1.0, -t).unit(), v3(0.0, 1.0, -t).unit(),
+        v3(t, 0.0, -1.0).unit(), v3(t, 0.0, 1.0).unit(), v3(-t, 0.0, -1.0).unit(), v3(-t, 0.0, 1.0).unit(),
+    ]
+    let f: Vec<u64> = [
+        0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11,
+        1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
+        3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9,
+        4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1,
+    ]
+    let tris: Vec<V3> = []
+    let ti: u64 = 0
+    while ti + 2 < f.len() {
+        tris.push(raw[f[ti]])
+        tris.push(raw[f[ti + 1]])
+        tris.push(raw[f[ti + 2]])
+        ti += 3
+    }
+    for _ in 0..detail {
+        let next: Vec<V3> = []
+        let j: u64 = 0
+        while j + 2 < tris.len() {
+            let a = tris[j]
+            let b = tris[j + 1]
+            let c = tris[j + 2]
+            let ab = a.add(b).unit()
+            let bc = b.add(c).unit()
+            let ca = c.add(a).unit()
+            next.push(a); next.push(ab); next.push(ca)
+            next.push(b); next.push(bc); next.push(ab)
+            next.push(c); next.push(ca); next.push(bc)
+            next.push(ab); next.push(bc); next.push(ca)
+            j += 3
+        }
+        tris = next
+    }
+    let s = shape_new()
+    let j: u64 = 0
+    while j + 2 < tris.len() {
+        let a = tris[j].mul(r)
+        let b = tris[j + 1].mul(r)
+        let c = tris[j + 2].mul(r)
+        let tn = b.sub(a).cross(c.sub(a)).unit()
+        s.push_v(a, tn, 0.0, 1.0)
+        s.push_v(b, tn, 0.0, 1.0)
+        s.push_v(c, tn, 0.0, 1.0)
+        j += 3
+    }
+    s
+}
+
+// ---- Binary packing helpers ----
+
+pub fn put_u16(mut out: Vec<u8>, v: u32) {
+    out.push((v & 255u32).to_u8())
+    out.push(((v >> 8u32) & 255u32).to_u8())
+}
+
+pub fn put_q16(mut out: Vec<u8>, v: f32, scale: f32) {
+    let q = (std.num.clamp<f32>(v * scale, -32760.0, 32760.0) + 32768.5).to_u32()
+    put_u16(mut out, q)
+}
+
+pub fn put_u8(mut out: Vec<u8>, v: f32) {
+    out.push(std.num.clamp<f32>(v * 255.0 + 0.5, 0.0, 255.0).to_u8())
+}
