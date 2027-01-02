@@ -1,16 +1,105 @@
+<div align="center">
+
 # Lampblack
 
-**[Play Lampblack in your browser](https://play.lampblack.web.id/)**
+**A dark 3D lane defense game that runs in a browser tab.**<br>
+Lead orcs, elves, humans or undead and keep the city's last lamps lit.
 
-[Official site](https://www.lampblack.web.id/) · [Game guide](https://www.lampblack.web.id/guide/) · [About](https://www.lampblack.web.id/about/) · [Support](https://www.lampblack.web.id/support/) · [Privacy](https://www.lampblack.web.id/privacy/) · [Terms](https://www.lampblack.web.id/terms/)
+[![Play now](https://img.shields.io/badge/%E2%96%B6_play-in_your_browser-ffab45)](https://play.lampblack.web.id/)
+[![Player guide](https://img.shields.io/badge/player-guide-35b8a0)](https://www.lampblack.web.id/guide/)
+[![Deploy Lampblack](https://github.com/azmi2409/LampBlackTD/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/azmi2409/LampBlackTD/actions/workflows/deploy.yml)
+[![Agent skills: funblood-webgl](https://img.shields.io/badge/agent_skills-funblood--webgl-c0392b)](https://github.com/azmi2409/funblood-webgl)
 
-[![The Lampblack title screen: four peoples to choose from, and rooftops with tollgates under a red sky](docs/title.jpg)](https://play.lampblack.web.id/)
+[![Blood 0.0.23](https://img.shields.io/badge/%F0%9F%A9%B8_Blood-0.0.23-8b0000)](#built-with)
+[![three.js r149](https://img.shields.io/badge/three.js-r149-222222?logo=threedotjs)](#built-with)
+[![WebGL2 and GLSL](https://img.shields.io/badge/WebGL2-GLSL-990000?logo=webgl)](#built-with)
+[![WebAssembly](https://img.shields.io/badge/WebAssembly-654ff0?logo=webassembly&logoColor=white)](#built-with)
+[![JavaScript, no framework](https://img.shields.io/badge/JavaScript-no_framework-f7df1e?logo=javascript)](#built-with)
+[![SQLite](https://img.shields.io/badge/SQLite-003b57?logo=sqlite)](#built-with)
+[![Better Auth](https://img.shields.io/badge/Better_Auth-1.7-222222?logo=betterauth)](#built-with)
+[![Neon](https://img.shields.io/badge/Neon-Postgres-00a37a?logo=postgresql&logoColor=white)](#built-with)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)](#built-with)
+[![Astro 7](https://img.shields.io/badge/Astro-7-bc52ee?logo=astro&logoColor=white)](#built-with)
+[![React 19](https://img.shields.io/badge/React-19-087ea4?logo=react&logoColor=white)](#built-with)
+[![Node.js 24](https://img.shields.io/badge/Node.js-24-417e38?logo=nodedotjs&logoColor=white)](#built-with)
+[![Caddy](https://img.shields.io/badge/Caddy-1f88c0?logo=caddy&logoColor=white)](#built-with)
+[![ElevenLabs](https://img.shields.io/badge/ElevenLabs-sound-222222?logo=elevenlabs)](#built-with)
 
-An original 3D lane defense game, built with Three.js. The Tally, the network that ran the city, woke up and switched off the sun. Now orcs, elves, humans and undead are at war with its robots, which come through the tollgates for the last lamps.
+[![Skeletons with lanterns and their champion in a top hat hold a wet rooftop against a giant robot with a glowing red core, in rain and firelight](docs/preview.webp)](https://play.lampblack.web.id/)
+
+**[Play](https://play.lampblack.web.id/)** · [Official site](https://www.lampblack.web.id/) · [Game guide](https://www.lampblack.web.id/guide/) · [About](https://www.lampblack.web.id/about/) · [Support](https://www.lampblack.web.id/support/) · [Privacy](https://www.lampblack.web.id/privacy/) · [Terms](https://www.lampblack.web.id/terms/)
+
+</div>
+
+An original 3D lane defense game. The Tally, the network that ran the city, woke up and switched off the sun. Now orcs, elves, humans and undead are at war with its robots, which come through the tollgates for the last lamps.
 
 Lead one of four peoples and defend your rooftop for **Quick** (15 waves, about 17–20 minutes) or **Full** (25 waves, about 30 minutes). Play a [Daily match](#daily-match), queue for a [ranked or unranked match](#online-matches), or open a private room with friends. Computer players fill empty seats. A short tutorial teaches the basics first and needs no account.
 
 The world, names, figures, voices, sounds and music were all made for this game.
+
+| ![Orcs with furnaces on their backs face spider robots, mirrored in a puddle](docs/orcs-puddle.jpg) | ![Elves on stone tiles over green water, a robot boss behind them](docs/elves-water.jpg) | ![Three humans in gas masks with lanterns, a siren, a drill and a tram door for a shield, on steel plates in the rain](docs/humans-steel.jpg) |
+|:---:|:---:|:---:|
+| **Kiln Union**, orcs | **Vitrine**, elves | **Night Shift**, humans |
+
+<sub>The fourth people, **The Overdue**, hold the roof in the moving picture. All four pictures come from the game's own renderer, with the interface hidden and the camera moved in close.</sub>
+
+**To play:** [How to play](#play) · [Elements](#elements-and-upgrades) · [Items](#items) · [Peoples and champions](#the-four-peoples) · [Robots and bosses](#the-robots-and-their-skills) · [Install it](#install-it)<br>
+**To build:** [Built with](#built-with) · [Run it locally](#run-it-locally) · [Code](#code) · [Light and surfaces](#surfaces-and-light) · [Online matches](#online-matches) · [Tests](#tests)
+
+## Built with
+
+Every surface, flame, puddle and figure is made by code, with no image textures. The server and the 3D models are written in 🩸 [Blood](https://blood-lang.org/).
+
+### The game
+
+| Technology | What it does |
+| --- | --- |
+| **[three.js](https://threejs.org/) r149** | Scene, camera and draw calls |
+| **[WebGL2](https://registry.khronos.org/webgl/specs/latest/2.0/) and GLSL** | Hand-written shaders for light, fog, water, rain, fire and the moving skeletons |
+| **JavaScript, HTML and CSS** | The game page, its rules and the computer players, with no framework and no build step |
+| 🩸 **[Blood](https://blood-lang.org/)** | Sculpts every fighter, robot, pump and building |
+| **[Bloodshot](https://github.com/anomalyco/bloodshot)** | Its mesher, also in Blood, turns soft shapes into the triangle meshes of the fighters |
+| **[WebAssembly](https://webassembly.org/)** | The Blood code that builds the robots, the oil pump and the city while the game loads |
+| **[Web Audio](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API)** | Mixes the sounds and music, and makes simpler ones itself if a file is missing |
+| **[ElevenLabs](https://elevenlabs.io/)** | Made the recorded effects, music and spoken lines |
+| **[Service worker](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API) and web app manifest** | Install the game like an app and keep one whole version on the device |
+| **[jsDelivr](https://www.jsdelivr.com/) and [Google Fonts](https://fonts.google.com/)** | Deliver three.js and the typefaces Barlow and Saira Stencil One |
+
+### Online play
+
+| Technology | What it does |
+| --- | --- |
+| 🩸 **[Blood](https://blood-lang.org/) 0.0.23** | The match server, and the judge that replays disputed ranked matches and every daily run |
+| **[WebSocket](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API)** | Carries the moves of a live match, in lockstep |
+| **[SQLite](https://www.sqlite.org/)** | Stores players, results, ratings and daily boards |
+| **[OpenSkill](https://arxiv.org/abs/2401.05451)** | The rating method behind ranked play, written again in Blood |
+| **[Web Crypto](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API) with Ed25519** | Signs players in with a key kept in their browser, without a password |
+| **[Better Auth](https://better-auth.com/)** | Optional sign-in with another account, in [TypeScript](https://www.typescriptlang.org/) |
+| **[Neon](https://neon.com/)** | Runs that sign-in service and its [PostgreSQL](https://www.postgresql.org/) database |
+| **[Kysely](https://github.com/kysely-org/kysely), [node-postgres](https://github.com/brianc/node-postgres), [jose](https://github.com/panva/jose) and [ws](https://github.com/websockets/ws)** | Database access, signed tokens and the line to the match server, for the sign-in service |
+
+### Website and player guide
+
+| Technology | What it does |
+| --- | --- |
+| **[Astro](https://astro.build/) 7 and [React](https://react.dev/) 19** | Build the [website](https://www.lampblack.web.id/) and the guide, with the game's own 3D city behind them |
+| **[React Bits](https://github.com/DavidHDev/react-bits)** | Four small text and card effects |
+| **[Fontsource](https://github.com/fontsource/fontsource)** | The same two typefaces, served from the site itself |
+| **[Vercel](https://vercel.com/)** | Hosts the site |
+
+### Tests and release
+
+| Technology | What it does |
+| --- | --- |
+| **[Node.js](https://nodejs.org/) 24** | Runs the rules, balance, replay and page tests |
+| **[jsdom](https://github.com/jsdom/jsdom), [headless-gl](https://github.com/stackgl/headless-gl) and [pngjs](https://github.com/pngjs/pngjs)** | Press the page's buttons and draw its pictures without a browser |
+| **[Playwright](https://github.com/microsoft/playwright)** | Plays online matches in real Chrome and Firefox |
+| **[Python](https://www.python.org/) 3** | Serves the game on your own computer |
+| **[GitHub Actions](https://github.com/features/actions)** | Tests every change to `main`, then releases it |
+| **[Caddy](https://caddyserver.com/)** | Serves the game over HTTPS |
+| **[Ubuntu](https://ubuntu.com/server) 24.04 and systemd** | Run the match server, the judge and the backups |
+
+Want to build something like it? [funblood-webgl](https://github.com/azmi2409/funblood-webgl) teaches a coding agent what was learned here, from volumetric fog to online matches: `npx skills add azmi2409/funblood-webgl`.
 
 ## Help and feedback
 
@@ -203,8 +292,8 @@ Then open http://localhost:8000. Serve only the game files, not the entire check
 - `js/best.js` the result card: how close it was, wave by wave, and your best run, kept in this browser only.
 - `js/info.js` unit descriptions. Every number comes from `sim.js`, so change it there and the text follows.
 - `js/ai.js` computer players. They send the same commands as a person.
-- `js/robots.js` the robots: the parts they are built from, their joints and how they walk.
-- `sculpt/` the bodies of the living, written in Blood: soft shapes melted together, with folds, cuts and paint. `sculpt/build.sh` turns them into `js/sculpt.js`.
+- `js/robots.js` the robots: their joints, what they are made of and how they walk. Their shapes come from `sculpt/`.
+- `sculpt/` the shapes, written in Blood. The living are soft shapes melted together, with folds, cuts and paint. The robots, the oil pump and the city are hard plates and parts. `sculpt/build.sh` bakes the living into `js/sculpt.js` and compiles the rest to `js/sculpt.wasm`, which builds them while the game loads.
 - `js/figures.js` how the living are put together: those bodies, two bones for every point, and the skeleton that moves them. `js/fighters.js` holds the four peoples, their 24 jobs and the three hired creatures.
 - `js/models.js` (the oil pump), `js/world.js`, `js/view.js` drawing. They read the state and never change it.
 - `js/surface.js` what things are made of: noise maps, materials, water, fire and ambient occlusion.
@@ -230,7 +319,7 @@ One low sun throws soft shadows (`sun` in `view.js`), and ambient occlusion dark
 - **Planar reflection:** the scene is drawn once more from below the roofs (`Mirror`), and the puddles, the pools and the canal look into it. The smoke high up is torn so there is something to see in them from above.
 - **Caustics:** two drifting copies of a net of light, bright where they agree, on the canal floor and in the deeper puddles.
 - **Robots:** bevelled plates, pistons, hoses and lenses, made of chipped paint, bare steel, polished rods or rubber (`robot` in `surface.js`). Legs bend at real knees and are driven by the ground covered, so feet stay where they are put down (`RIG` in `robots.js`).
-- **Fighters:** each body is modelled in `sculpt/` from soft shapes that melt together. [Bloodshot](https://github.com/anomalyco/bloodshot)'s mesher cuts the surface ahead of time, shade and wear are baked into its folds, and points are thinned out where it is calm. After a change there, run `sculpt/build.sh` (it needs Clang 16 or newer and fetches Blood and Bloodshot itself) and commit `js/sculpt.js`. The arms are placed so both hands hold the tool, and stay on it through every blow. Skin, cloth, leather, metal, glass, wax and wood each take light their own way (`living` in `surface.js`).
+- **Fighters:** each body is modelled in `sculpt/` from soft shapes that melt together. [Bloodshot](https://github.com/anomalyco/bloodshot)'s mesher cuts the surface ahead of time, shade and wear are baked into its folds, and points are thinned out where it is calm. After a change there, run `sculpt/build.sh` (it needs Clang 16 or newer and fetches Blood and Bloodshot itself) and commit `js/sculpt.js` and `js/sculpt.wasm`. The arms are placed so both hands hold the tool, and stay on it through every blow. Skin, cloth, leather, metal, glass, wax and wood each take light their own way (`living` in `surface.js`).
 - **Ground:** each people has its own tiles, road and litter (`GROUND` in `world.js`): brick, mossy pavers, steel plates or old flagstones.
 - **Shallow water:** a stream crosses every road and a few pools lie between the tiles (`POOLS` in `wet.js`). One small depth map tells the shader where the water is and the feet when to splash. It is only for looks: nobody walks slower.
 - **Rain and spills:** the graphics chip moves every raindrop. Robots leak oil, fighters bleed in their people's color, and the rain washes the stains away after the fight.
